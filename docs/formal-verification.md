@@ -250,13 +250,43 @@ with identical authenticated status values are equivalent at the join
 boundary. Request uniqueness and the selection of current signed snapshots
 depend on verifier-owned nonce and freshness policy.
 
+## Signed root-status admission and rollback protection
+
+The snapshot API harnesses call `verify_root_status_snapshot` with a modeled
+P-256 signature decision. They quantify over valid snapshot intervals,
+nonzero snapshot sequences, and arbitrary verifier clocks, age bounds, and
+sequence floors. They check that admitting a snapshot requires the pinned
+authority, a nonzero age bound, a sequence at or above the supplied floor, a
+valid signature, and current time inside the signed interval and age bound.
+Expiry is exclusive and the maximum age is inclusive. A verified snapshot
+enforces the same time limits again when used. Native tests use actual P-256
+signatures, change each signed field independently, and cover both exact
+age-bound acceptance and rejection one second later.
+
+A second API harness admits two authentic, fresh snapshots in sequence and
+reloads the newer verified sequence as the deployment's floor. The older
+snapshot then returns `SequenceRollback`, even though its signature and
+validity interval are still acceptable. The verifier deployment owns writing
+and reloading this floor. The model supplies the persisted value to the API.
+
+The authority publisher uses a separate durable anchor. Its harness invokes
+the production anchor check with a modeled per-feed read and proves that a
+successful read must match the exact sequence and signing digest of the
+candidate. Older publications, same-sequence digest conflicts, missing
+records, and anchor failures fail closed when checking a publication. The
+publisher also requires a matching anchor for crash-recovery intents. The
+publisher's filesystem tests exercise restart, stale publication restoration,
+and recovery on disk. The external anchor provides durability and atomic
+compare-and-advance under its deployment contract.
+
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
 ```sh
 cargo install --locked kani-verifier@0.68.0
 cargo kani setup
 cargo fetch --locked
-CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-api --lib --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-api --lib --features native --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -p reallyme-zk-root-status-authority --lib --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-platform-ffi --lib --output-format terse
 git diff --exit-code -- Cargo.lock

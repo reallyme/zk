@@ -25,7 +25,10 @@ use reallyme_zk_proto_codec::common_credential_root_active_set_publication::{
 };
 use zeroize::Zeroizing;
 
-use crate::anchor::{RootStatusAnchorValue, RootStatusFeedId, RootStatusSequenceAnchor};
+use crate::anchor::{
+    load_matching_anchor, require_anchor_match, RootStatusAnchorValue, RootStatusFeedId,
+    RootStatusSequenceAnchor,
+};
 use crate::intent::RootStatusIntent;
 use crate::secure_files::{self, FileAccess, StoreFile};
 
@@ -250,7 +253,8 @@ impl RootStatusPublicationStore {
         if signer.public_key() != self.authority {
             return Err(error(RootStatusPublisherReason::Signer));
         }
-        let digest = intent.anchor_value()?.signing_digest();
+        let expected_anchor = intent.anchor_value()?;
+        let digest = expected_anchor.signing_digest();
         let signature = signer.sign_digest(&digest)?;
         let snapshot = ZkRootStatusSnapshot::try_from_authority_signed_parts(
             intent.active_set().root(),
@@ -277,9 +281,7 @@ impl RootStatusPublicationStore {
         // A separate writer may have advanced the independent feed anchor
         // while the signer or filesystem was busy. Never return an already
         // stale publication as safe for distribution.
-        if self.anchor.load(self.feed_id)? != Some(intent.anchor_value()?) {
-            return Err(error(RootStatusPublisherReason::AnchorMismatch));
-        }
+        load_matching_anchor(self.anchor.as_ref(), self.feed_id, Some(expected_anchor))?;
         self.clear_intent()?;
         Ok(publication)
     }
@@ -333,11 +335,7 @@ impl RootStatusPublicationStore {
                 RootStatusAnchorValue::try_from_parts(signed.sequence(), signed.signing_digest())
             })
             .transpose()?;
-        let remote = self.anchor.load(self.feed_id)?;
-        if local != remote {
-            return Err(error(RootStatusPublisherReason::AnchorMismatch));
-        }
-        Ok(remote)
+        load_matching_anchor(self.anchor.as_ref(), self.feed_id, local)
     }
 
     fn reconcile(&self, signer: &dyn RootStatusSigner) -> Result<bool, RootStatusPublisherError> {
@@ -374,9 +372,7 @@ impl RootStatusPublicationStore {
         }
         let bytes = read_publication(&self.directory_file, StoreFile::Intent)?;
         let intent = RootStatusIntent::decode(&bytes, self.feed_id)?;
-        if Some(intent.anchor_value()?) != remote {
-            return Err(error(RootStatusPublisherReason::AnchorMismatch));
-        }
+        require_anchor_match(Some(intent.anchor_value()?), remote)?;
         let expected_sequence = local.map_or(Some(FIRST_SEQUENCE), |snapshot| {
             snapshot.sequence().checked_add(1)
         });

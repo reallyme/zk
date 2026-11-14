@@ -17,6 +17,7 @@ on:
       - "crates/platform-ffi/**"
       - "crates/proto/**"
       - "crates/proto-codec/**"
+      - "crates/root-status-authority/**"
       - ".github/workflows/formal-verification.yml"
   push:
     branches:
@@ -31,6 +32,7 @@ on:
       - "crates/platform-ffi/**"
       - "crates/proto/**"
       - "crates/proto-codec/**"
+      - "crates/root-status-authority/**"
       - ".github/workflows/formal-verification.yml"
 
 permissions:
@@ -58,10 +60,14 @@ jobs:
           cargo kani setup
       - name: Fetch workspace dependencies
         run: cargo fetch --locked --target x86_64-unknown-linux-gnu
-      - name: Verify the ZK API and common-credential-root joins
+      - name: Verify the ZK API, common-credential-root joins, and signed snapshot admission
         env:
           CARGO_NET_OFFLINE: "true"
-        run: cargo kani -Z stubbing -p reallyme-zk-api --lib --jobs 2 --output-format terse
+        run: cargo kani -Z stubbing -p reallyme-zk-api --lib --features native --jobs 2 --output-format terse
+      - name: Verify the root-status publisher's durable anchor checks
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: cargo kani -p reallyme-zk-root-status-authority --lib --output-format terse
       - name: Verify claim bundle and common-credential-root dispatch
         env:
           CARGO_NET_OFFLINE: "true"

@@ -144,24 +144,7 @@ pub fn verify_root_status_snapshot(
     if snapshot.sequence() < trust.minimum_sequence {
         return Err(error(ZkRootStatusVerificationReason::SequenceRollback));
     }
-    let normalized_signature =
-        normalize_common_credential_root_p256_signature_low_s(*snapshot.signature())
-            .map_err(|_| error(ZkRootStatusVerificationReason::SignatureInvalid))?;
-    if normalized_signature != *snapshot.signature() {
-        return Err(error(ZkRootStatusVerificationReason::SignatureInvalid));
-    }
-
-    let mut public_key = [0_u8; P256_SEC1_UNCOMPRESSED_BYTES];
-    public_key[0] = P256_SEC1_UNCOMPRESSED_PREFIX;
-    public_key[1..P256_X_END].copy_from_slice(&trust.authority.x);
-    public_key[P256_X_END..P256_Y_END].copy_from_slice(&trust.authority.y);
-    let signature_der = crypto_p256::p256_ecdsa_jose_signature_to_der(snapshot.signature())
-        .map_err(|_| error(ZkRootStatusVerificationReason::SignatureInvalid))?;
-    // The typed owner makes the prehashed verification contract explicit and
-    // zeroizes the status digest when verification leaves this scope.
-    let digest = crypto_p256::P256Sha256Digest::new(snapshot.signing_digest());
-    crypto_p256::verify_p256_sha256_digest_low_s_der(&signature_der, &digest, &public_key)
-        .map_err(|_| error(ZkRootStatusVerificationReason::SignatureInvalid))?;
+    verify_snapshot_signature(&snapshot, trust.authority)?;
 
     let verified = ZkVerifiedRootStatusSnapshot {
         root: snapshot.status_root(),
@@ -174,9 +157,38 @@ pub fn verify_root_status_snapshot(
     Ok(verified)
 }
 
+#[cfg(any(feature = "native", feature = "wasm"))]
+fn verify_snapshot_signature(
+    snapshot: &ZkRootStatusSnapshot,
+    authority: ZkStatusAuthorityPublicKey,
+) -> Result<(), ZkRootStatusVerificationError> {
+    let normalized_signature =
+        normalize_common_credential_root_p256_signature_low_s(*snapshot.signature())
+            .map_err(|_| error(ZkRootStatusVerificationReason::SignatureInvalid))?;
+    if normalized_signature != *snapshot.signature() {
+        return Err(error(ZkRootStatusVerificationReason::SignatureInvalid));
+    }
+
+    let mut public_key = [0_u8; P256_SEC1_UNCOMPRESSED_BYTES];
+    public_key[0] = P256_SEC1_UNCOMPRESSED_PREFIX;
+    public_key[1..P256_X_END].copy_from_slice(&authority.x);
+    public_key[P256_X_END..P256_Y_END].copy_from_slice(&authority.y);
+    let signature_der = crypto_p256::p256_ecdsa_jose_signature_to_der(snapshot.signature())
+        .map_err(|_| error(ZkRootStatusVerificationReason::SignatureInvalid))?;
+    // The typed owner makes the prehashed verification contract explicit and
+    // zeroizes the status digest when verification leaves this scope.
+    let digest = crypto_p256::P256Sha256Digest::new(snapshot.signing_digest());
+    crypto_p256::verify_p256_sha256_digest_low_s_der(&signature_der, &digest, &public_key)
+        .map_err(|_| error(ZkRootStatusVerificationReason::SignatureInvalid))
+}
+
 const fn error(reason: ZkRootStatusVerificationReason) -> ZkRootStatusVerificationError {
     ZkRootStatusVerificationError { reason }
 }
+
+#[cfg(all(kani, any(feature = "native", feature = "wasm")))]
+#[path = "verification_proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "verification_tests.rs"]

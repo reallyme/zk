@@ -87,3 +87,29 @@ pub trait RootStatusSequenceAnchor: Send + Sync {
         next: RootStatusAnchorValue,
     ) -> Result<(), RootStatusPublisherError>;
 }
+
+/// Confirm the candidate against the latest durable record for its feed.
+/// Propagate an unavailable anchor so callers cannot substitute an empty record.
+pub(crate) fn load_matching_anchor(
+    anchor: &dyn RootStatusSequenceAnchor,
+    feed_id: RootStatusFeedId,
+    candidate: Option<RootStatusAnchorValue>,
+) -> Result<Option<RootStatusAnchorValue>, RootStatusPublisherError> {
+    let persisted = anchor.load(feed_id)?;
+    require_anchor_match(candidate, persisted)?;
+    Ok(persisted)
+}
+
+pub(crate) fn require_anchor_match(
+    candidate: Option<RootStatusAnchorValue>,
+    persisted: Option<RootStatusAnchorValue>,
+) -> Result<(), RootStatusPublisherError> {
+    if candidate != persisted {
+        return Err(error(RootStatusPublisherReason::AnchorMismatch));
+    }
+    Ok(())
+}
+
+#[cfg(kani)]
+#[path = "anchor_proofs.rs"]
+mod proofs;

@@ -4,7 +4,10 @@
 
 #![cfg(feature = "native")]
 
-use super::{verify_root_status_snapshot, ZkRootStatusTrustPolicy, ZkRootStatusVerificationReason};
+use super::{
+    verify_root_status_snapshot, ZkRootStatusTrustPolicy, ZkRootStatusVerificationError,
+    ZkRootStatusVerificationReason,
+};
 use crate::{
     common_root::{
         normalize_common_credential_root_p256_signature_low_s, ZkRootStatusSnapshot,
@@ -27,6 +30,8 @@ enum TestError {
     Snapshot(#[from] ZkRootStatusSnapshotError),
     #[error("test signature normalization failed")]
     Signature(#[from] ZkError),
+    #[error("test snapshot verification failed")]
+    Verification(#[from] ZkRootStatusVerificationError),
     #[error("test high-S twin failed")]
     SignatureMath,
     #[error("test public key length invalid")]
@@ -160,20 +165,31 @@ fn signed_status_requires_exact_authority_digest_sequence_and_time() -> Result<(
             .map(|error| error.reason()),
         Some(ZkRootStatusVerificationReason::SequenceRollback)
     );
-    let altered = ZkRootStatusSnapshot::try_from_parts(
-        [0x43; 32],
-        snapshot.issued_unix(),
-        snapshot.expires_unix(),
-        snapshot.sequence(),
-        signer,
-        *snapshot.signature(),
-    )?;
-    assert_eq!(
-        verify_root_status_snapshot(altered, trust, NOW_UNIX)
-            .err()
-            .map(|error| error.reason()),
-        Some(ZkRootStatusVerificationReason::SignatureInvalid)
-    );
+    let root = snapshot.status_root();
+    let issued = snapshot.issued_unix();
+    let expires = snapshot.expires_unix();
+    let sequence = snapshot.sequence();
+    for (root, issued, expires, sequence) in [
+        ([0x43; 32], issued, expires, sequence),
+        (root, NOW_UNIX, expires, sequence),
+        (root, issued, NOW_UNIX + 61, sequence),
+        (root, issued, expires, SEQUENCE + 1),
+    ] {
+        let altered = ZkRootStatusSnapshot::try_from_parts(
+            root,
+            issued,
+            expires,
+            sequence,
+            signer,
+            *snapshot.signature(),
+        )?;
+        assert_eq!(
+            verify_root_status_snapshot(altered, trust, NOW_UNIX)
+                .err()
+                .map(|error| error.reason()),
+            Some(ZkRootStatusVerificationReason::SignatureInvalid)
+        );
+    }
     for time in [NOW_UNIX - 3, NOW_UNIX + 60] {
         assert_eq!(
             verify_root_status_snapshot(snapshot, trust, time)
@@ -182,6 +198,49 @@ fn signed_status_requires_exact_authority_digest_sequence_and_time() -> Result<(
             Some(ZkRootStatusVerificationReason::Stale)
         );
     }
+    Ok(())
+}
+
+#[test]
+fn signed_snapshot_must_satisfy_both_reloaded_floor_and_inclusive_age_bound(
+) -> Result<(), TestError> {
+    const MAXIMUM_AGE: u64 = 30;
+    let issued = NOW_UNIX - MAXIMUM_AGE;
+    let expires = NOW_UNIX + 60;
+    let (previous, signer) = signed_snapshot([0x42; 32], issued, expires, SEQUENCE)?;
+    let (current, _) = signed_snapshot([0x43; 32], issued, expires, SEQUENCE + 1)?;
+    let trust = ZkRootStatusTrustPolicy {
+        authority: signer,
+        minimum_sequence: SEQUENCE,
+        maximum_age_seconds: MAXIMUM_AGE,
+    };
+    assert!(verify_root_status_snapshot(previous, trust, NOW_UNIX).is_ok());
+    let verified = verify_root_status_snapshot(current, trust, NOW_UNIX)?;
+    let restored = ZkRootStatusTrustPolicy {
+        minimum_sequence: verified.sequence(),
+        ..trust
+    };
+    assert!(verify_root_status_snapshot(current, restored, NOW_UNIX).is_ok());
+    assert_eq!(
+        verify_root_status_snapshot(previous, restored, NOW_UNIX)
+            .err()
+            .map(ZkRootStatusVerificationError::reason),
+        Some(ZkRootStatusVerificationReason::SequenceRollback)
+    );
+    // The signed interval still has time left, but the deployment age bound has passed.
+    let too_old = NOW_UNIX + 1;
+    assert_eq!(
+        verify_root_status_snapshot(current, restored, too_old)
+            .err()
+            .map(ZkRootStatusVerificationError::reason),
+        Some(ZkRootStatusVerificationReason::Stale)
+    );
+    assert_eq!(
+        verified
+            .validate_at(too_old)
+            .map_err(ZkRootStatusVerificationError::reason),
+        Err(ZkRootStatusVerificationReason::Stale)
+    );
     Ok(())
 }
 
