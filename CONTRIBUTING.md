@@ -28,6 +28,9 @@ Run the matching Swift, Kotlin, or JavaScript tests when changing a provider.
 The boundary check requires sibling repositories; a skipped check does not
 establish integration compatibility.
 
+Run the [formal verification checks](docs/formal-verification.md) when changing
+the API boundaries they cover.
+
 ## Circuit and contract changes
 
 Circuit changes must include matching artifact manifests, verification-key

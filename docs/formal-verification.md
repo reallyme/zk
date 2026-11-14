@@ -1,0 +1,70 @@
+# Formal verification
+
+## Scope
+
+The production proof path uses Noir 1.0.0 and linked Barretenberg. A circuit
+obligation relates the constraints of an exact compiled circuit to a statement
+specification. A Rust obligation relates the inputs and results of a production
+API or verifier function to the relevant policy. A complete presentation needs
+both guarantees and an authenticated verification key.
+
+## Priorities
+
+| Priority | Target | Method and proof obligation |
+| --- | --- | --- |
+| P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
+| P0 | Circuit statement, claim commitments, and Merkle membership | Specify the Poseidon2 credential-subject claim v1 statement independently. Check that satisfying the exact compiled constraints implies that statement. Start with range, padding, path depth and index, byte ordering, and hash preimage construction. Decompose hash and signature gadgets at explicit interfaces. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
+| P0 | Verification-key authorization and verifier acceptance | Model-check production Rust artifact admission, stage and suite selection, and result propagation. Treat the cryptographic backend result as an external input. Prove that success requires an authorized artifact identity and a successful verification of the exact public inputs for every required stage. |
+| P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
+| P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
+
+## Initial circuit statement
+
+For `poseidon2:credential_subject_claim_v1:claim:v1`, a satisfying assignment
+must establish all of the following.
+
+- The issuer key verifies a subject binding that includes the private subject
+  key and the credential envelope hash.
+- The public session binding commits to the same subject key, challenge,
+  audience, transaction digest, and expiry. The public credential binding
+  commits to the issuer key, envelope hash, private Merkle root, and those
+  same request fields.
+- The disclosed value has a length from 1 to 64 bytes, with zero padding
+  after the declared length. The claim digest commits to the declared length,
+  value prefix, and nonzero salt. The leaf commits to the public claim-name
+  hash and the claim digest under a distinct domain.
+- A six-level path reconstructs the private Merkle root from that leaf.
+  The index is below 64 and its bits select the left/right order from leaf
+  to root, least significant bit first.
+
+The baseline presentation verifier joins this stage to the subject session,
+credential envelope, and credential root stages. An issuer-authenticated
+root and a trusted issuer are complete-bundle obligations. Justifying
+binding across different hash preimages requires collision-resistance
+assumptions. Proof-system soundness and signature unforgeability are
+cryptographic assumptions.
+
+## Implemented Rust checks
+
+| Harness | Checked inputs and property |
+| --- | --- |
+| `claim_v1_rejects_invalid_request_digests` | Every expected session binding for the Poseidon2 claim stage. A zero nonce or audience digest, and an explicitly supplied zero digest or absence sentinel, fail with a binding error. |
+| `decoded_session_binding_requires_matching_request_digests` | Every pair of expected and decoded bindings and both transaction-capability settings at the production comparison. A transaction-bound circuit must carry the supplied digest or the reserved absence sentinel. |
+| `claim_v1_descriptor_enforces_layout_length_and_revision` | The v1 claim descriptor fixes the nonce, audience, and transaction ranges and accepts exactly 332 bytes. Every other revision fails as unsupported. |
+| `compact_public_input_transport_length_is_bounded` | Every `usize` length at the transport gate, including zero and values above the maximum, with the exact typed result. |
+| `bundle_expiry_enforces_a_strict_bounded_lifetime` | Every pair of `u64` timestamps at the API's bundle lifetime helper, compared with a widened signed subtraction. A successful result requires expiry strictly after the verifier clock and within the configured maximum. |
+
+The proof harnesses cover the Rust checks listed above. Existing integration
+tests exercise the full decoder. Further obligations include the circuit
+statement, the decoder's end-to-end field mapping, linked verifier behavior,
+artifact authorization, timing behavior, the raw ABIs, and clock trust.
+
+Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
+
+```sh
+cargo install --locked kani-verifier@0.68.0
+cargo kani setup
+cargo fetch --locked
+CARGO_NET_OFFLINE=true cargo kani -p reallyme-zk-api --lib --output-format terse
+git diff --exit-code -- Cargo.lock
+```

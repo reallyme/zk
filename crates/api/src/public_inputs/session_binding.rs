@@ -89,15 +89,28 @@ impl ZkSessionBinding {
     ) -> Result<ZkDecodedPublicInputs, ZkError> {
         self.validate_for_circuit(circuit_ref)?;
         let decoded = ZkDecodedPublicInputs::try_decode(circuit_ref, public_inputs)?;
-        if !bool::from(decoded.challenge().ct_eq(&self.nonce_hash))
-            || !bool::from(decoded.audience_hash().ct_eq(&self.audience_hash))
+        self.validate_decoded_binding(
+            Self {
+                nonce_hash: decoded.challenge(),
+                audience_hash: decoded.audience_hash(),
+                transaction_data_hash: decoded.transaction_data_hash(),
+            },
+            transaction_data_supported(circuit_ref)?,
+        )?;
+        Ok(decoded)
+    }
+
+    pub(super) fn validate_decoded_binding(
+        self,
+        decoded: Self,
+        transaction_data_supported: bool,
+    ) -> Result<(), ZkError> {
+        if !bool::from(decoded.nonce_hash.ct_eq(&self.nonce_hash))
+            || !bool::from(decoded.audience_hash.ct_eq(&self.audience_hash))
         {
             return Err(ZkError::new(ZkErrorReason::BindingMismatch));
         }
-        match (
-            transaction_data_supported(circuit_ref)?,
-            decoded.transaction_data_hash(),
-        ) {
+        match (transaction_data_supported, decoded.transaction_data_hash) {
             (true, Some(actual))
                 if bool::from(self.transaction_data_public_input().ct_eq(&actual)) => {}
             (true, Some(_)) | (true, None) => {
@@ -106,7 +119,7 @@ impl ZkSessionBinding {
             (false, Some(_)) => return Err(ZkError::new(ZkErrorReason::BindingMismatch)),
             (false, None) => {}
         }
-        Ok(decoded)
+        Ok(())
     }
 }
 

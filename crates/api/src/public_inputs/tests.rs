@@ -168,6 +168,47 @@ fn binding_validation_decodes_named_fields_instead_of_prefixes() -> Result<(), Z
 }
 
 #[test]
+fn poseidon2_claim_v1_decodes_the_wire_binding_fields() -> Result<(), ZkError> {
+    let circuit_ref = ZkCircuitRef {
+        credential_hash_algorithm: ZkCredentialHashAlgorithm::Poseidon2,
+        family: ZkCircuitFamily::CredentialSubjectClaimV1,
+        stage: ZkCircuitStage::Claim,
+        revision: 1,
+    };
+    let expected = ZkSessionBinding {
+        nonce_hash: [1; 32],
+        audience_hash: [2; 32],
+        transaction_data_hash: Some([3; 32]),
+    };
+
+    // Encode the v1 wire layout directly. Using the production descriptor
+    // here could hide an offset regression shared by the writer and decoder.
+    let mut wire = [0; 332];
+    wire[64..96].copy_from_slice(&expected.nonce_hash);
+    wire[96..128].copy_from_slice(&expected.audience_hash);
+    wire[128..160].copy_from_slice(&[3; 32]);
+    let inputs = ZkPublicInputs::try_copy_from_slice(&wire)?;
+    let decoded = expected.decode_and_validate(circuit_ref, &inputs)?;
+    assert_eq!(decoded.challenge(), expected.nonce_hash);
+    assert_eq!(decoded.audience_hash(), expected.audience_hash);
+    assert_eq!(
+        decoded.transaction_data_hash(),
+        expected.transaction_data_hash
+    );
+
+    for first_byte in [64, 96, 128] {
+        let mut tampered = wire;
+        tampered[first_byte] ^= 1;
+        let inputs = ZkPublicInputs::try_copy_from_slice(&tampered)?;
+        assert!(matches!(
+            expected.decode_and_validate(circuit_ref, &inputs),
+            Err(error) if error.reason() == ZkErrorReason::BindingMismatch
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn binding_validation_rejects_mismatches_at_every_digest_position() -> Result<(), ZkError> {
     let binding = ZkSessionBinding {
         nonce_hash: [1_u8; 32],

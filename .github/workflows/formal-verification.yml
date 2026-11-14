@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+#
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Formal Verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "crates/api/**"
+      - ".github/workflows/formal-verification.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "crates/api/**"
+      - ".github/workflows/formal-verification.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formal-verification-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  kani:
+    name: Kani API boundary proofs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the workspace Rust toolchain
+        run: rustup show active-toolchain
+      - name: Install Kani and its verification toolchain
+        run: |
+          cargo install --locked kani-verifier@0.68.0
+          cargo kani setup
+      - name: Fetch workspace dependencies
+        run: cargo fetch --locked --target x86_64-unknown-linux-gnu
+      - name: Verify the ZK API
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: cargo kani -p reallyme-zk-api --lib --jobs 2 --output-format terse
+      - name: Verify the workspace lockfile
+        run: git diff --exit-code -- Cargo.lock

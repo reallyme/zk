@@ -412,6 +412,9 @@ impl core::fmt::Debug for ZkPresentationBoundClaimStatement {
     }
 }
 
+#[cfg(kani)]
+mod proofs;
+
 #[cfg(test)]
 mod tests;
 

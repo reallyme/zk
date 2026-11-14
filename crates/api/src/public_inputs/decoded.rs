@@ -155,7 +155,7 @@ impl ZkDecodedPublicInputs {
         public_inputs: &ZkPublicInputs,
     ) -> Result<Self, ZkError> {
         let descriptor = ZkPublicInputDescriptor::for_circuit(circuit_ref)?;
-        descriptor.validate(public_inputs)?;
+        descriptor.validate_encoded_len(public_inputs.as_bytes().len())?;
 
         Ok(Self {
             challenge: read_hash(descriptor, public_inputs, ZkPublicInputName::Challenge)?,

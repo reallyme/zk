@@ -205,5 +205,8 @@ use session_binding::{
 };
 pub use session_binding::{ZkSessionBinding, ABSENT_TRANSACTION_DATA_HASH};
 
+#[cfg(kani)]
+mod proofs;
+
 #[cfg(test)]
 mod tests;

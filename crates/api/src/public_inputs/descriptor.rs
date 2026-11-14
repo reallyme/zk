@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::{ZkPublicInputName, ZkPublicInputType, ZkPublicInputs};
+use super::{ZkPublicInputName, ZkPublicInputType};
 use crate::{
     capabilities::circuit_ref_capabilities,
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage},
@@ -273,8 +273,8 @@ impl ZkPublicInputDescriptor {
         Err(ZkError::new(ZkErrorReason::InvalidPublicInputName))
     }
 
-    pub(crate) fn validate(self, public_inputs: &ZkPublicInputs) -> Result<(), ZkError> {
-        if public_inputs.as_bytes().len() != self.encoded_len()? {
+    pub(super) fn validate_encoded_len(self, length: usize) -> Result<(), ZkError> {
+        if length != self.encoded_len()? {
             return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
         }
         Ok(())
