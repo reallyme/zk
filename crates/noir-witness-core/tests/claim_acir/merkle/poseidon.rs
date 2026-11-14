@@ -17,19 +17,20 @@ use super::{
     affine::{evaluate, solve_single_unknown, Affine, Values},
     canonical,
     equations::Equations,
-    ClaimAcirError, ClaimAcirErrorReason, Digest, Stage, DIGEST_LEN, HASH_COUNT, PREIMAGE_LEN,
+    ClaimAcirError, ClaimAcirErrorReason, Digest, InnerStage, Stage, DIGEST_LEN, HASH_COUNT,
+    PREIMAGE_LEN,
 };
 
-const RATE: usize = 3;
-const STATE_LEN: usize = 4;
+pub(super) const RATE: usize = 3;
+pub(super) const STATE_LEN: usize = 4;
 const BYTE_RADIX: u32 = 256;
-const IV_SHIFT: u32 = 64;
+pub(super) const IV_SHIFT: u32 = 64;
 const NODE_PREIMAGE_BYTES: u128 = 69;
 
 pub(super) fn trace(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
-) -> Result<[Stage; HASH_COUNT], ClaimAcirError> {
+) -> Result<(InnerStage, [Stage; HASH_COUNT]), ClaimAcirError> {
     let mut hashes = Vec::new();
     let mut stages: Vec<Stage> = Vec::new();
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace);
@@ -77,12 +78,10 @@ pub(super) fn trace(
                 let mut digest: Digest = limbs.as_slice().try_into().map_err(|_| invalid)?;
                 prove_recomposition(equations, *result, &digest)?;
                 digest.reverse();
-                let inner = stages.last().map(|previous: &Stage| previous.digest);
                 stages.push(Stage {
                     end,
                     digest,
                     hashes: std::mem::take(&mut hashes),
-                    inner,
                 });
             }
             _ => {}
@@ -103,6 +102,21 @@ pub(super) fn trace(
     ) {
         return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding));
     }
+    let inner = InnerStage {
+        first_hash: *inner_stage.hashes.first().ok_or(invalid)?,
+        leaf_start,
+        digest: inner_stage.digest,
+        field_output: inner_stage
+            .hashes
+            .last()
+            .and_then(|position| match opcodes.get(*position) {
+                Some(Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Poseidon2Permutation {
+                    outputs,
+                    ..
+                })) => outputs.first().copied(),
+                _ => None,
+            }),
+    };
     let stages: [Stage; HASH_COUNT] = stages.split_off(start).try_into().map_err(|_| invalid)?;
     if stages
         .iter()
@@ -121,7 +135,7 @@ pub(super) fn trace(
             return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding));
         }
     }
-    Ok(stages)
+    Ok((inner, stages))
 }
 
 fn prove_recomposition(

@@ -54,7 +54,7 @@ pub(in crate::merkle) fn check(
         }
     }
     assert_eq!(
-        prove(lane, &reversed_direction, inputs),
+        prove(lane, &reversed_direction, inputs).map(|_| ()),
         Err(ClaimAcirError(ClaimAcirErrorReason::InvalidHashWiring {
             level: 0
         }))
@@ -69,7 +69,7 @@ pub(in crate::merkle) fn check(
                 if *a == -*b && (*left == root_byte || *right == root_byte)))
     });
     assert_eq!(
-        prove(lane, &missing_root, inputs),
+        prove(lane, &missing_root, inputs).map(|_| ()),
         Err(ClaimAcirError(ClaimAcirErrorReason::MissingRootEquality {
             position: 0
         }))
@@ -95,7 +95,7 @@ pub(in crate::merkle) fn check(
         .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidMutation))?;
     *changed = FunctionInput::Constant(F::zero());
     assert_eq!(
-        prove(lane, &bad_hash, inputs),
+        prove(lane, &bad_hash, inputs).map(|_| ()),
         Err(ClaimAcirError(ClaimAcirErrorReason::InvalidHashWiring {
             level: 5
         }))
@@ -140,7 +140,7 @@ fn check_noncanonical_digest(
     }).cloned());
     assert!(missing_comparison.len() < opcodes.len());
     assert_eq!(
-        prove(HashLane::Poseidon2, &missing_comparison, inputs),
+        prove(HashLane::Poseidon2, &missing_comparison, inputs).map(|_| ()),
         Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding))
     );
     Ok(())

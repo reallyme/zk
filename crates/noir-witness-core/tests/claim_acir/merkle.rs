@@ -15,6 +15,8 @@ mod affine;
 mod canonical;
 #[path = "merkle/equations.rs"]
 mod equations;
+#[path = "merkle/inner.rs"]
+pub(super) mod inner;
 #[path = "merkle/mutations.rs"]
 mod mutations;
 #[path = "merkle/poseidon.rs"]
@@ -52,7 +54,7 @@ pub(super) fn prove(
     lane: HashLane,
     opcodes: &[Opcode<FieldElement>],
     inputs: &ClaimInputs,
-) -> Result<(), ClaimAcirError> {
+) -> Result<InnerStage, ClaimAcirError> {
     super::constraints::prove_shape(opcodes, inputs)?;
     // A 32-bit quotient times a radix of at most 2^31, plus the
     // corresponding remainder, fits below 2^64. This bound also covers
@@ -61,12 +63,12 @@ pub(super) fn prove(
         return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
     }
     let equations = Equations::new(opcodes);
-    let stages = match lane {
+    let (claim, stages) = match lane {
         HashLane::Poseidon2 => poseidon::trace(opcodes, &equations)?,
         HashLane::Sha256 => sha::trace(opcodes, &equations)?,
     };
     let [leaf, nodes @ ..] = &stages;
-    if !verify_leaf(lane, opcodes, &equations, leaf, inputs) {
+    if !verify_leaf(lane, opcodes, &equations, leaf, &claim.digest, inputs) {
         return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidLeafWiring));
     }
     let mut current = leaf.digest;
@@ -140,7 +142,7 @@ pub(super) fn prove(
             }));
         }
     }
-    Ok(())
+    Ok(claim)
 }
 
 pub(super) fn check_mutations(
@@ -155,7 +157,13 @@ struct Stage {
     end: usize,
     digest: Digest,
     hashes: Vec<usize>,
-    inner: Option<Digest>,
+}
+
+pub(super) struct InnerStage {
+    first_hash: usize,
+    leaf_start: usize,
+    digest: Digest,
+    field_output: Option<Witness>,
 }
 
 fn digest_range(start: u32) -> Result<Digest, ClaimAcirError> {
@@ -180,6 +188,7 @@ fn verify_leaf(
     opcodes: &[Opcode<FieldElement>],
     equations: &Equations<'_>,
     leaf: &Stage,
+    inner: &Digest,
     inputs: &ClaimInputs,
 ) -> bool {
     let Ok(name) = digest_range(inputs.name_start) else {
@@ -194,12 +203,9 @@ fn verify_leaf(
     let Some(before) = opcodes.get(..leaf.end) else {
         return false;
     };
-    let Some(inner) = leaf.inner else {
-        return false;
-    };
     let symbols: Values = name
         .iter()
-        .chain(&inner)
+        .chain(inner)
         .map(|witness| (*witness, Affine::witness(*witness)))
         .collect();
     let mut values = equations.constants.clone();
@@ -208,7 +214,7 @@ fn verify_leaf(
         return false;
     }
     values.extend(symbols.clone());
-    let preimage = tagged_preimage(LEAF_TAG, &name, &inner);
+    let preimage = tagged_preimage(LEAF_TAG, &name, inner);
     match lane {
         HashLane::Poseidon2 => poseidon::verify_hash(before, leaf, values, &preimage, LEAF_TAG),
         HashLane::Sha256 => sha::verify_hash(before, leaf, values, &symbols, &preimage),

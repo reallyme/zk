@@ -31,4 +31,6 @@ pub(super) enum ClaimAcirErrorReason {
     MissingDirection { level: u32 },
     InvalidDigestEncoding,
     MissingRootEquality { position: u32 },
+    MissingNonzeroSalt,
+    InvalidClaimDigest { length: u32 },
 }

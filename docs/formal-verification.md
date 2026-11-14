@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Target | Method and proof obligation |
 | --- | --- | --- |
 | P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
-| P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover value bounds, zero padding, path depth, leaf index, direction, and root reconstruction in both hash lanes. Extend the proof to the variable-length claim digest and the issuer, session, and credential bindings. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
+| P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the variable-length claim digest and Merkle reconstruction in both hash lanes. Extend the proof to the issuer, session, and credential bindings. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
 | P0 | Verification-key authorization and verifier acceptance | Model-check production Rust artifact admission, stage and suite selection, and result propagation. Treat the cryptographic backend result as an external input. Prove that success requires an authorized artifact identity and a successful verification of the exact public inputs for every required stage. |
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
@@ -56,6 +56,9 @@ assignment meets all of these conditions.
 - The public claim length is in `1..=64`, and each of the 64 public value
   elements fits in a byte.
 - Each value element at or beyond the declared length is zero.
+- The 16-byte private salt contains at least one nonzero byte. The claim
+  digest hashes `CLM1 || u32_be(length) || value[0..length] || salt`.
+- The leaf hashes `LEAF1 || name_hash || claim_digest`.
 - The private path length equals six, and the private leaf index is in
   `0..64`.
 - Each path step uses the corresponding index bit, least significant bit
@@ -65,7 +68,8 @@ assignment meets all of these conditions.
 - The reconstructed digest after six steps equals all 32 bytes of the
   private root.
 
-The proof uses a subset of the emitted `AssertZero` and `RANGE` opcodes.
+The proof derives bounds and equalities from emitted `AssertZero` and
+`RANGE` opcodes.
 For the comparisons, the selected range checks keep the two sides of each
 linear equation close enough that equality in the circuit field implies
 equality over the integers. The zero-padding checks combine these comparisons
@@ -82,12 +86,19 @@ root equality to check that each lane rejects those changes. A fourth
 mutation removes part of the Poseidon2 digest comparison with the field
 modulus while preserving byte ranges and field recomposition.
 
-The leaf check starts at the inner claim digest and verifies the
-`LEAF1` tag, public claim-name hash, and inner digest at the leaf hash
-input. The variable-length inner hash, signature validity, and public
-commitment relationships remain separate obligations. The check assumes
-faithful ABI metadata and backend enforcement of the ACIR opcodes,
-including SHA-256 compression and the Poseidon2 permutation.
+For the claim digest, the checker considers all 64 lengths. It tracks
+symbolic value and salt bytes through the emitted memory operations and
+hash inputs. It verifies SHA-256 padding and compression chaining across
+the one-block and two-block cases, and Poseidon2's length-derived initial
+state and rate-three absorption. It traces the resulting big-endian digest
+to the exact bytes consumed by the leaf. Mutations reverse the length
+encoding, reorder prefix bytes, replace a salt byte, and remove the
+equation that excludes the all-zero salt.
+
+The check assumes faithful ABI metadata and backend enforcement of ACIR
+semantics, including memory operations, SHA-256 compression, and the
+Poseidon2 permutation. Signature validity and the public commitment
+relationships remain separate obligations.
 
 Run locally with the pinned Nargo executable and a populated Cargo cache.
 

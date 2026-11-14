@@ -15,24 +15,23 @@ use acir::{
 use super::{
     affine::{evaluate, prove_packing, Affine, Values},
     equations::Equations,
-    ClaimAcirError, ClaimAcirErrorReason, Digest, Stage, BYTE_BITS, HASH_COUNT, PREIMAGE_LEN,
+    ClaimAcirError, ClaimAcirErrorReason, Digest, InnerStage, Stage, BYTE_BITS, HASH_COUNT,
 };
 
-const WORD_BYTES: usize = 4;
-const STATE_WORDS: usize = 8;
-const BLOCK_BYTES: usize = 64;
-const PADDED_BYTES: usize = 2 * BLOCK_BYTES;
-const BYTE_RADIX: u32 = 256;
+pub(super) const WORD_BYTES: usize = 4;
+pub(super) const STATE_WORDS: usize = 8;
+pub(super) const BLOCK_BYTES: usize = 64;
+pub(super) const BYTE_RADIX: u32 = 256;
 const HALF_WORD_RADIX: u32 = 65_536;
 const HIGH_BYTE_RADIX: u32 = 16_777_216;
-const INITIAL_STATE: [u32; STATE_WORDS] = [
+pub(super) const INITIAL_STATE: [u32; STATE_WORDS] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
 pub(super) fn trace(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
-) -> Result<[Stage; HASH_COUNT], ClaimAcirError> {
+) -> Result<(InnerStage, [Stage; HASH_COUNT]), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace);
     let hashes: Vec<_> = opcodes
         .iter()
@@ -46,6 +45,16 @@ pub(super) fn trace(
         })
         .collect();
     let start = hashes.len().checked_sub(HASH_COUNT * 2).ok_or(invalid)?;
+    let leaf_start = *hashes.get(start).ok_or(invalid)?;
+    let first_hash = *hashes
+        .get(start.checked_sub(2).ok_or(invalid)?)
+        .ok_or(invalid)?;
+    let inner = InnerStage {
+        first_hash,
+        leaf_start,
+        digest: inner_cut(opcodes.get(..leaf_start).ok_or(invalid)?, equations)?,
+        field_output: None,
+    };
     let mut stages = Vec::new();
     let (pairs, remainder) = hashes.get(start..).ok_or(invalid)?.as_chunks::<2>();
     if !remainder.is_empty() {
@@ -62,14 +71,9 @@ pub(super) fn trace(
             end: second.checked_add(1).ok_or(invalid)?,
             digest,
             hashes: vec![*first, *second],
-            inner: if stages.is_empty() {
-                Some(inner_cut(opcodes.get(..*first).ok_or(invalid)?, equations)?)
-            } else {
-                None
-            },
         });
     }
-    stages.try_into().map_err(|_| invalid)
+    Ok((inner, stages.try_into().map_err(|_| invalid)?))
 }
 
 fn inner_cut(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> Result<Digest, ClaimAcirError> {
@@ -99,8 +103,8 @@ fn inner_cut(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> Result<Digest,
         else {
             continue;
         };
-        // Use the hint only to locate candidate witnesses for the inner
-        // digest boundary. The variable-length hash is outside this proof.
+        // The hint locates candidate bytes. The claim digest checker
+        // separately derives those bytes from the output constraints.
         if word.mul_terms.len() != 2 {
             continue;
         }
@@ -192,23 +196,9 @@ pub(super) fn verify_hash(
     let Some(start) = stage.end.checked_sub(before.len()) else {
         return false;
     };
-    let mut padded = preimage.to_vec();
-    padded.push(Affine::constant(F::from(0x80_u32)));
-    let bit_count = u64::try_from(PREIMAGE_LEN)
-        .ok()
-        .and_then(|bytes| bytes.checked_mul(8));
-    let Some(bit_count) = bit_count else {
+    let Some(padded) = padded_message(preimage) else {
         return false;
     };
-    let length = bit_count.to_be_bytes();
-    let Some(length_offset) = PADDED_BYTES.checked_sub(length.len()) else {
-        return false;
-    };
-    if padded.len() > length_offset {
-        return false;
-    }
-    padded.resize(length_offset, Affine::default());
-    padded.extend(length.map(|byte| Affine::constant(F::from(u32::from(byte)))));
 
     let mut state = INITIAL_STATE.map(|word| Affine::constant(F::from(word)));
     let mut cursor = 0;
@@ -239,15 +229,7 @@ pub(super) fn verify_hash(
             || !inputs
                 .iter()
                 .zip(block.as_chunks::<WORD_BYTES>().0)
-                .all(|(input, bytes)| {
-                    let mut expected = Affine::default();
-                    for byte in bytes {
-                        let previous = expected;
-                        expected = byte.clone();
-                        expected.add_scaled(&previous, F::from(BYTE_RADIX));
-                    }
-                    evaluate(*input, &values) == Some(expected)
-                })
+                .all(|(input, bytes)| evaluate(*input, &values) == Some(pack_word(bytes)))
         {
             return false;
         }
@@ -271,4 +253,27 @@ pub(super) fn verify_hash(
         cursor = next;
     }
     true
+}
+
+pub(super) fn padded_message(preimage: &[Affine]) -> Option<Vec<Affine>> {
+    let bit_count = u64::try_from(preimage.len()).ok()?.checked_mul(8)?;
+    let length = bit_count.to_be_bytes();
+    let appended = 1_usize.checked_add(length.len())?;
+    let blocks = preimage.len().checked_add(appended)?.div_ceil(BLOCK_BYTES);
+    let length_offset = blocks.checked_mul(BLOCK_BYTES)?.checked_sub(length.len())?;
+    let mut padded = preimage.to_vec();
+    padded.push(Affine::constant(F::from(0x80_u32)));
+    padded.resize(length_offset, Affine::default());
+    padded.extend(length.map(|byte| Affine::constant(F::from(u32::from(byte)))));
+    Some(padded)
+}
+
+pub(super) fn pack_word(bytes: &[Affine; WORD_BYTES]) -> Affine {
+    let mut word = Affine::default();
+    for byte in bytes {
+        let previous = word;
+        word = byte.clone();
+        word.add_scaled(&previous, F::from(BYTE_RADIX));
+    }
+    word
 }

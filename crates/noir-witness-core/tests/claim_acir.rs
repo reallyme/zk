@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Checks claim shape and Merkle reconstruction against fresh, pinned Noir ACIR.
+//! Checks claim shape, digest, and Merkle reconstruction against pinned Noir ACIR.
 
 use std::{
     env,
@@ -35,7 +35,8 @@ const CLAIM_V1: &str = "families/credential_subject_claim_v1/claim";
 
 #[test]
 #[ignore = "requires both fresh, pinned Noir claim artifacts; run scripts/check-claim-acir.sh"]
-fn credential_subject_claim_v1_acir_enforces_shape_and_merkle_path() -> Result<(), ClaimAcirError> {
+fn credential_subject_claim_v1_acir_enforces_digest_and_merkle_path() -> Result<(), ClaimAcirError>
+{
     let root = env::var_os(CIRCUITS_ROOT_ENV)
         .map(PathBuf::from)
         .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
@@ -53,11 +54,13 @@ fn credential_subject_claim_v1_acir_enforces_shape_and_merkle_path() -> Result<(
             return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
         }
         let inputs = ClaimInputs::from_abi(&artifact.abi, circuit)?;
+        let inner = merkle::prove(lane, &circuit.opcodes, &inputs)?;
         assert_eq!(
-            merkle::prove(lane, &circuit.opcodes, &inputs),
+            merkle::inner::prove(lane, &circuit.opcodes, &inputs, &inner),
             Ok(()),
             "{lane:?}"
         );
+        merkle::inner::mutations::check(lane, &circuit.opcodes, &inputs, &inner)?;
         mutations::check(circuit, &inputs)?;
         merkle::check_mutations(lane, &circuit.opcodes, &inputs)?;
     }

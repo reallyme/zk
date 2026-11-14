@@ -15,7 +15,13 @@ use acir::{
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Affine {
     constant: F,
-    terms: BTreeMap<Witness, F>,
+    terms: BTreeMap<Symbol, F>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Symbol {
+    Witness(Witness),
+    WordByte { word: Witness, position: u32 },
 }
 
 impl Affine {
@@ -29,7 +35,20 @@ impl Affine {
     pub(super) fn witness(witness: Witness) -> Self {
         Self {
             constant: F::zero(),
-            terms: BTreeMap::from([(witness, F::one())]),
+            terms: BTreeMap::from([(Symbol::Witness(witness), F::one())]),
+        }
+    }
+
+    pub(super) fn word(word: Witness) -> Self {
+        // A compression output is an arbitrary u32. Represent its unique
+        // bytes directly so bounded decompositions can recover each one.
+        let terms = (0..4)
+            .zip([1_u32, 256, 65_536, 16_777_216])
+            .map(|(position, weight)| (Symbol::WordByte { word, position }, F::from(weight)))
+            .collect();
+        Self {
+            constant: F::zero(),
+            terms,
         }
     }
 
@@ -61,11 +80,13 @@ impl Affine {
 
     // Determine which lanes of a word can be nonzero. Only a byte
     // multiplied by a byte-place weight can be treated as byte-aligned.
-    fn occupied_bytes(&self, byte_symbols: &BTreeMap<Witness, Affine>) -> Option<u32> {
+    fn occupied_bytes(&self, byte_symbols: &Values) -> Option<u32> {
         let mut mask = self.constant.try_to_u32()?;
         for (symbol, coefficient) in &self.terms {
-            if !byte_symbols.contains_key(symbol) {
-                return None;
+            if let Symbol::Witness(witness) = symbol {
+                if !byte_symbols.contains_key(witness) {
+                    return None;
+                }
             }
             let weight = coefficient.try_to_u32()?;
             if ![1, 256, 65_536, 16_777_216].contains(&weight) {
@@ -78,6 +99,36 @@ impl Affine {
             mask |= byte_mask;
         }
         Some(mask)
+    }
+
+    pub(super) fn split(&self, shift: u32, byte_symbols: &Values) -> Option<(Self, Self)> {
+        let radix = 1_u64.checked_shl(shift)?;
+        if let Some(value) = self.scalar() {
+            let value = value.try_to_u64()?;
+            return Some((
+                Self::constant(F::from(value / radix)),
+                Self::constant(F::from(value % radix)),
+            ));
+        }
+        self.occupied_bytes(byte_symbols)?;
+        let constant = self.constant.try_to_u64()?;
+        let mut quotient = Self::constant(F::from(constant / radix));
+        let mut remainder = Self::constant(F::from(constant % radix));
+        for (&symbol, weight) in &self.terms {
+            let weight = weight.try_to_u64()?;
+            if weight >= radix {
+                if weight % radix != 0 {
+                    return None;
+                }
+                quotient.terms.insert(symbol, F::from(weight / radix));
+            } else {
+                if weight.checked_mul(u64::from(u8::MAX))? >= radix {
+                    return None;
+                }
+                remainder.terms.insert(symbol, F::from(weight));
+            }
+        }
+        Some((quotient, remainder))
     }
 }
 
@@ -107,47 +158,63 @@ pub(super) fn solve_single_unknown(
             return None;
         }
     }
-    let mut result = Affine::constant(expression.q_c);
-    let mut unknown = BTreeMap::new();
-    for &(coefficient, witness) in &expression.linear_combinations {
-        match values.get(&witness) {
-            Some(value) => result.add_scaled(value, coefficient),
-            None => {
-                let term = unknown.entry(witness).or_insert(F::zero());
-                *term += coefficient;
-            }
-        }
-    }
-    for &(coefficient, left, right) in &expression.mul_terms {
-        // A known zero factor eliminates even an unconstrained hint.
-        let left_value = values.get(&left);
-        let right_value = values.get(&right);
-        if left_value
-            .and_then(Affine::scalar)
-            .is_some_and(|value| value.is_zero())
-            || right_value
-                .and_then(Affine::scalar)
-                .is_some_and(|value| value.is_zero())
-        {
-            continue;
-        }
-        result.add_scaled(&Affine::product(left_value?, right_value?)?, coefficient);
-    }
-    let mut nonzero = unknown
-        .into_iter()
-        .filter(|(_, coefficient)| !coefficient.is_zero());
+    let (result, unknown) = reduce(expression, values)?;
+    let mut nonzero = unknown.into_iter();
     let (witness, coefficient) = nonzero.next()?;
     if nonzero.next().is_some() {
         return None;
     }
-    let mut solved = Affine::default();
+    Some((witness, solve_linear(coefficient, &result)))
+}
+
+/// Substitute established values, retaining linear terms in unresolved
+/// witnesses. A product with a scalar factor is still linear in its witness.
+pub(super) fn reduce(
+    expression: &Expression<F>,
+    values: &Values,
+) -> Option<(Affine, Vec<(Witness, F)>)> {
+    let mut result = Affine::constant(expression.q_c);
+    let mut unknown: Vec<(Witness, F)> = Vec::new();
+    let mut add_unknown = |witness: Witness, coefficient: F| {
+        if !coefficient.is_zero() {
+            if let Some((_, total)) = unknown.iter_mut().find(|(entry, _)| *entry == witness) {
+                *total += coefficient;
+            } else {
+                unknown.push((witness, coefficient));
+            }
+        }
+    };
+    for &(coefficient, witness) in &expression.linear_combinations {
+        match values.get(&witness) {
+            Some(value) => result.add_scaled(value, coefficient),
+            None => add_unknown(witness, coefficient),
+        }
+    }
+    for &(coefficient, left, right) in &expression.mul_terms {
+        let left_value = values.get(&left);
+        let right_value = values.get(&right);
+        match (left_value, right_value) {
+            (Some(left), Some(right)) => {
+                result.add_scaled(&Affine::product(left, right)?, coefficient)
+            }
+            (Some(value), None) => add_unknown(right, value.scalar()? * coefficient),
+            (None, Some(value)) => add_unknown(left, value.scalar()? * coefficient),
+            (None, None) => return None,
+        }
+    }
+    unknown.retain(|(_, coefficient)| !coefficient.is_zero());
+    Some((result, unknown))
+}
+
+pub(super) fn solve_linear(coefficient: F, result: &Affine) -> Affine {
     let scale = if coefficient == F::one() || coefficient == -F::one() {
         -coefficient
     } else {
         -coefficient.inverse()
     };
-    solved.add_scaled(&result, scale);
-    Some((witness, solved))
+    let mut solved = Affine::default();
+    solved.add_scaled(result, scale);
+    solved
 }
 
 pub(super) fn prove_packing(opcodes: &[Opcode<F>], values: &mut Values, byte_symbols: &Values) {
@@ -155,7 +222,6 @@ pub(super) fn prove_packing(opcodes: &[Opcode<F>], values: &mut Values, byte_sym
 
     // The compiler emits an AND of complemented byte lanes. De Morgan's
     // law reduces it to a packed sum when the lanes are disjoint.
-    let all_bits = Affine::constant(F::from(u32::MAX));
     let ranges = super::equations::RangeBounds::from_opcodes(opcodes);
     for _ in 0..2 {
         // A compiler-generated product can precede the linear equation
@@ -167,29 +233,10 @@ pub(super) fn prove_packing(opcodes: &[Opcode<F>], values: &mut Values, byte_sym
                 Opcode::BlackBoxFuncCall(BlackBoxFuncCall::AND {
                     lhs,
                     rhs,
-                    num_bits: 32,
+                    num_bits,
                     output,
-                }) => {
-                    let complemented = |input| {
-                        let mut value = all_bits.clone();
-                        value.add_scaled(&evaluate(input, values)?, -F::one());
-                        Some(value)
-                    };
-                    complemented(*lhs)
-                        .zip(complemented(*rhs))
-                        .and_then(|(left, right)| {
-                            if left.occupied_bytes(byte_symbols)?
-                                & right.occupied_bytes(byte_symbols)?
-                                != 0
-                            {
-                                return None;
-                            }
-                            let mut value = all_bits.clone();
-                            value.add_scaled(&left, -F::one());
-                            value.add_scaled(&right, -F::one());
-                            Some((*output, value))
-                        })
-                }
+                }) => bit_and(*lhs, *rhs, *num_bits, values, byte_symbols)
+                    .map(|value| (*output, value)),
                 _ => None,
             };
             if let Some((witness, value)) = solved {
@@ -197,6 +244,47 @@ pub(super) fn prove_packing(opcodes: &[Opcode<F>], values: &mut Values, byte_sym
             }
         }
     }
+}
+
+pub(super) fn bit_and(
+    lhs: FunctionInput<F>,
+    rhs: FunctionInput<F>,
+    bits: u32,
+    values: &Values,
+    byte_symbols: &Values,
+) -> Option<Affine> {
+    if bits > u32::BITS {
+        return None;
+    }
+    let mask = (1_u64.checked_shl(bits)?).checked_sub(1)?;
+    let left = evaluate(lhs, values)?;
+    let right = evaluate(rhs, values)?;
+    if let Some((left, right)) = left
+        .scalar()
+        .and_then(|value| value.try_to_u64())
+        .zip(right.scalar().and_then(|value| value.try_to_u64()))
+    {
+        return (left <= mask && right <= mask).then(|| Affine::constant(F::from(left & right)));
+    }
+    // The compiler emits an AND of complemented byte lanes. De Morgan's
+    // law reduces it to a packed sum when the lanes are disjoint.
+    if bits != u32::BITS {
+        return None;
+    }
+    let all_bits = Affine::constant(F::from(u32::MAX));
+    let complement = |input: &Affine| {
+        let mut result = all_bits.clone();
+        result.add_scaled(input, -F::one());
+        result
+    };
+    let (left, right) = (complement(&left), complement(&right));
+    if left.occupied_bytes(byte_symbols)? & right.occupied_bytes(byte_symbols)? != 0 {
+        return None;
+    }
+    let mut value = all_bits;
+    value.add_scaled(&left, -F::one());
+    value.add_scaled(&right, -F::one());
+    Some(value)
 }
 
 pub(super) fn evaluates_nonzero(expression: &Expression<F>, values: &Values) -> bool {
