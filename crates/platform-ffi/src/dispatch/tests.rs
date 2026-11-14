@@ -427,6 +427,8 @@ fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError
                 }
             }
 
+            common_root_joins::reject_mixed_valid_slots(&context, &request)?;
+
             // Mutate the original proof and a canonical public byte in each
             // slot, including the second proof of every shared-key pair.
             for (tampered_slot, mutate_public_input) in (0..ZkCommonCredentialRootProofSlot::ALL
@@ -709,3 +711,6 @@ fn demo_asset_root(repository: &std::path::Path) -> PathBuf {
         _ => repository.join(DEFAULT_DEMO_ASSET_RELATIVE_ROOT),
     }
 }
+
+#[path = "tests/common_root_joins.rs"]
+mod common_root_joins;

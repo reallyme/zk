@@ -167,7 +167,7 @@ pub fn check_common_credential_root_v1_joins(
     };
 
     let mut previous_credential_binding = None;
-    for (slot, expected) in policy.claims.iter().enumerate() {
+    let mut check_role = |slot: usize, expected: &ZkCommonCredentialRootClaimExpectation<'_>| {
         let lineage = Fields::new(inputs.lineage[slot], LINEAGE_FIELDS)?;
         let claim = Fields::new(inputs.selected_claim[slot], claim_fields)?;
         let issuer_status = Fields::new(
@@ -206,17 +206,13 @@ pub fn check_common_credential_root_v1_joins(
             return Err(error(ZkErrorReason::BindingMismatch));
         }
         let issuer_status_validation_time = issuer_status.u64(291)?;
-        let status_age = policy
-            .status_validation_time_unix
-            .checked_sub(issuer_status_validation_time)
-            .ok_or(error(ZkErrorReason::PresentationExpired))?;
-        if issuer_status_validation_time < policy.request_time_unix
-            || issuer_status_validation_time >= expiry
-            || issuer_status_validation_time > policy.status_validation_time_unix
-            || status_age > policy.status_validation_max_age_seconds
-        {
-            return Err(error(ZkErrorReason::PresentationExpired));
-        }
+        check_issuer_status_time(
+            issuer_status_validation_time,
+            expiry,
+            policy.request_time_unix,
+            policy.status_validation_time_unix,
+            policy.status_validation_max_age_seconds,
+        )?;
         if lineage.bytes32(96)? != root_join
             || lineage.bytes32(225)? != claim.bytes32(field_index(claim_offset, 225)?)?
             || expiry != claim.u64(field_index(claim_offset, 160)?)?
@@ -232,21 +228,46 @@ pub fn check_common_credential_root_v1_joins(
             return Err(error(ZkErrorReason::BindingMismatch));
         }
 
-        let value_length = usize::try_from(claim.u32(field_index(claim_offset, 257)?)?)
-            .map_err(|_| error(ZkErrorReason::LengthOverflow))?;
-        if value_length == 0 || value_length > CLAIM_VALUE_BYTES {
-            return Err(error(ZkErrorReason::InvalidProofEncoding));
-        }
-        let value = claim.bytes64(field_index(claim_offset, 258)?)?;
-        if value[value_length..].iter().any(|byte| *byte != 0) {
-            return Err(error(ZkErrorReason::InvalidProofEncoding));
-        }
-        if value_length != expected.value.len()
-            || value[..value_length] != *expected.value
-            || claim.bytes32(field_index(claim_offset, 322)?)? != expected.claim_name_hash
-        {
+        check_claim_value(claim, claim_offset, expected.value)?;
+        if claim.bytes32(field_index(claim_offset, 322)?)? != expected.claim_name_hash {
             return Err(error(ZkErrorReason::BindingMismatch));
         }
+        Ok(())
+    };
+    let [first, second] = &policy.claims;
+    check_role(0, first)?;
+    check_role(1, second)
+}
+
+fn check_claim_value(claim: Fields<'_>, offset: usize, expected: &[u8]) -> Result<(), ZkError> {
+    let len = usize::try_from(claim.u32(field_index(offset, 257)?)?)
+        .map_err(|_| error(ZkErrorReason::LengthOverflow))?;
+    if len == 0 || len > CLAIM_VALUE_BYTES {
+        return Err(error(ZkErrorReason::InvalidProofEncoding));
+    }
+    let value = claim.bytes64(field_index(offset, 258)?)?;
+    if value[len..].iter().any(|byte| *byte != 0) {
+        return Err(error(ZkErrorReason::InvalidProofEncoding));
+    }
+    if len != expected.len() || value[..len] != *expected {
+        return Err(error(ZkErrorReason::BindingMismatch));
+    }
+    Ok(())
+}
+
+fn check_issuer_status_time(
+    checked_at: u64,
+    expiry: u64,
+    request_time: u64,
+    verifier_time: u64,
+    maximum_age: u64,
+) -> Result<(), ZkError> {
+    // The checked subtraction rejects timestamps beyond the verifier clock.
+    let age = verifier_time
+        .checked_sub(checked_at)
+        .ok_or(error(ZkErrorReason::PresentationExpired))?;
+    if checked_at < request_time || checked_at >= expiry || age > maximum_age {
+        return Err(error(ZkErrorReason::PresentationExpired));
     }
     Ok(())
 }

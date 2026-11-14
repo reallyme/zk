@@ -214,7 +214,41 @@ checks every serialized field and key across all 36 mode, lane, and slot
 combinations. The opt-in linked regression uses real proofs and accepts all
 four presentations. It requires `InvalidProof` after independently changing
 a proof byte or one canonical public-input byte in each slot, for 72
-negative cases. The cross-slot join equations remain a separate obligation.
+negative cases.
+
+## Common-credential-root cross-slot joins
+
+The Rust verifier checks joins after all nine proofs verify against the
+selected SHA-256 or Poseidon2 circuits. Both lanes use the same join checker.
+The Kani harnesses exercise the production checker with modeled decoded
+fields for both persona ABIs. The modeled readers check the expected slot
+and field offsets. All model claims have the same disclosed value.
+Regression tests exercise the real raw-field decoders and claim-value
+validation.
+
+- The request harness varies all 512 slot subsets and selects a foreign
+  nonce, audience, or transaction-data hash. Only the empty substitution
+  passes the active request.
+- The role harness independently chooses the credential for each of the
+  six lineage, selected-claim, and issuer-status streams. It uses the same
+  subject, issuer, and status policy for both credentials. Success requires one
+  coherent triple per role, distinct credential bindings, and the requested
+  claim order when the two policies distinguish the roles.
+- The snapshot harness varies the global status root and either issuer's
+  status root, list length, list identity, URL hash, or purpose. The
+  verifier-owned values must match. A separate harness proves the issuer
+  status time window and maximum age for arbitrary `u64` timestamps.
+
+The linked regression swaps intact proof and public-input pairs between
+credential roles, replays the proofs against a different active challenge,
+and supplies different verifier-owned status roots. It checks join rejection
+in both hash lanes and persona modes.
+
+These claims concern the authenticated values the proofs expose. A complete
+role exchange is equivalent when the role policies are identical. Snapshots
+with identical authenticated status values are equivalent at the join
+boundary. Request uniqueness and the selection of current signed snapshots
+depend on verifier-owned nonce and freshness policy.
 
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
@@ -222,7 +256,7 @@ Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 cargo install --locked kani-verifier@0.68.0
 cargo kani setup
 cargo fetch --locked
-CARGO_NET_OFFLINE=true cargo kani -p reallyme-zk-api --lib --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-api --lib --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-platform-ffi --lib --output-format terse
 git diff --exit-code -- Cargo.lock

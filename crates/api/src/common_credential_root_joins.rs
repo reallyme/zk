@@ -9,3 +9,7 @@ include!("common_credential_root_joins/part_02.rs");
 include!("common_credential_root_joins/part_03.rs");
 include!("common_credential_root_joins/part_04.rs");
 include!("common_credential_root_joins/part_05.rs");
+
+#[cfg(kani)]
+#[path = "common_credential_root_joins/proofs.rs"]
+mod proofs;

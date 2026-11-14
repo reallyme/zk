@@ -7,3 +7,6 @@
 include!("tests/part_01.rs");
 include!("tests/part_02.rs");
 include!("tests/part_03.rs");
+
+#[path = "tests/join_substitution.rs"]
+mod join_substitution;

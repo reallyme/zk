@@ -58,10 +58,10 @@ jobs:
           cargo kani setup
       - name: Fetch workspace dependencies
         run: cargo fetch --locked --target x86_64-unknown-linux-gnu
-      - name: Verify the ZK API
+      - name: Verify the ZK API and common-credential-root joins
         env:
           CARGO_NET_OFFLINE: "true"
-        run: cargo kani -p reallyme-zk-api --lib --jobs 2 --output-format terse
+        run: cargo kani -Z stubbing -p reallyme-zk-api --lib --jobs 2 --output-format terse
       - name: Verify claim bundle and common-credential-root dispatch
         env:
           CARGO_NET_OFFLINE: "true"
