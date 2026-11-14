@@ -19,8 +19,8 @@ use reallyme_zk_proto_codec::{
     },
 };
 
-use super::common_credential_root::common_credential_root_release_manifest_pin;
 use crate::retained_witness::{RetainedStageWitnessStore, MAX_RETAINED_STAGE_WITNESSES};
+use crate::trust_root::CommonRootArtifactPin;
 
 #[cfg(feature = "diagnostic-exact-source")]
 use super::exact_source::{
@@ -34,6 +34,10 @@ use super::{
 
 #[path = "release_admission.rs"]
 mod release_admission;
+
+#[cfg(unix)]
+#[path = "common_root_release_tests.rs"]
+mod common_root_release_tests;
 
 #[test]
 fn production_coordinate_mapping_rejects_every_imported_bundle_stage() {
@@ -208,24 +212,30 @@ fn matching_index_digest_cannot_admit_a_retired_capability_registry() -> Result<
 #[test]
 fn current_release_index_rejects_unpromoted_common_credential_root_refs() -> Result<(), ZkError> {
     let release_index = substituted_release_index()?;
-    let common_credential_root_ref = ZkCommonCredentialRootPersonaMode::PrivatePersona.source_ref(
+    let bytes = encode_release_index(&release_index)?;
+    let admitted = decode_pinned_release_index(&bytes, Digest32::sha256(&bytes).as_bytes())?;
+    let mode = ZkCommonCredentialRootPersonaMode::PrivatePersona;
+    let common_credential_root_ref = mode.source_ref(
         ZkCredentialHashAlgorithm::Sha256,
         ZkCommonCredentialRootProofSlot::RootAttestation,
     );
-    let session_ref = ZkCommonCredentialRootPersonaMode::PrivatePersona.source_ref(
+    let session_ref = mode.source_ref(
         ZkCredentialHashAlgorithm::Sha256,
         ZkCommonCredentialRootProofSlot::Session,
     );
 
-    let common_credential_root_error = common_credential_root_release_manifest_pin(
-        &release_index,
-        common_credential_root_ref,
-        ZkProofSuite::PRODUCTION,
-    )
-    .err()
-    .map(|error| error.reason());
-    let session_pin = common_credential_root_release_manifest_pin(
-        &release_index,
+    let common_credential_root_error = admitted
+        .common_root_artifact(
+            mode,
+            ZkCommonCredentialRootProofSlot::RootAttestation,
+            common_credential_root_ref,
+            ZkProofSuite::PRODUCTION,
+        )
+        .err()
+        .map(|error| error.reason());
+    let session_pin = admitted.common_root_artifact(
+        mode,
+        ZkCommonCredentialRootProofSlot::Session,
         session_ref,
         ZkProofSuite::PRODUCTION,
     )?;
@@ -234,7 +244,8 @@ fn current_release_index_rejects_unpromoted_common_credential_root_refs() -> Res
         common_credential_root_error,
         Some(ZkErrorReason::ArtifactMismatch)
     );
-    assert!(!session_pin.is_zero());
+    assert!(matches!(session_pin, CommonRootArtifactPin::Session(pin)
+        if pin.pin().circuit_ref() == session_ref && !pin.pin().manifest_sha256().is_zero()));
     Ok(())
 }
 

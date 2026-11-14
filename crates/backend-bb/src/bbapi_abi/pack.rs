@@ -4,6 +4,9 @@
 
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 
+#[cfg(kani)]
+mod proofs;
+
 use crate::{
     bbapi_abi::message::{
         BbapiLimits, BN254_FR_MODULUS, MAX_BBAPI_ARRAY_ENTRIES, MAX_BBAPI_MAP_ENTRIES,

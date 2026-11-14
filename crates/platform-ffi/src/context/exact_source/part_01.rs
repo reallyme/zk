@@ -19,9 +19,7 @@ use reallyme_zk_artifacts::{
     VerifiedArtifactBytes,
 };
 use reallyme_zk_backend_bb::BbExactCircuitArtifacts;
-use reallyme_zk_proto_codec::release::{
-    ReleaseCommonCredentialRootArtifactPin, ReleasePersonaCredentialEvidenceArtifactPin,
-};
+use reallyme_zk_proto_codec::release::ReleasePersonaCredentialEvidenceArtifactPin;
 
 use super::{map_filesystem_error, secure_open};
 
@@ -99,13 +97,12 @@ pub(crate) fn claim_bundle4_exact_artifacts(
     BbExactCircuitArtifacts::try_new(circuit_ref, artifact_identity, bytecode, verification_key)
 }
 
-/// Loads only the exact program and VK admitted by the signed release index.
-pub(crate) fn common_credential_root_release_artifacts(
+/// Loads the exact program and VK selected from the admitted release index.
+pub(super) fn common_credential_root_release_artifacts(
     artifact_root: &Path,
-    pin: ReleaseCommonCredentialRootArtifactPin,
-    proof_suite: ZkProofSuite,
+    selected: crate::trust_root::PinnedCommonRootArtifact,
 ) -> Result<BbExactCircuitArtifacts, ZkError> {
-    proof_suite.require_production()?;
+    let pin = selected.pin();
     ensure_directory_not_symlink(artifact_root)?;
     let layout = CommonCredentialRootArtifactLayout::try_new(artifact_root, pin.circuit_ref())?;
     let source_lock =
@@ -119,23 +116,12 @@ pub(crate) fn common_credential_root_release_artifacts(
     let program = read_bounded_regular_file(&layout.program(), ArtifactKind::AcirBytecode)?;
     let verification_key =
         read_bounded_regular_file(&layout.verification_key(), ArtifactKind::VerificationKey)?;
-    if !pin.bytecode_sha256().matches_sha256(&program)
-        || !pin
-            .verification_key_sha256()
-            .matches_sha256(&verification_key)
-    {
-        return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-    }
     let bytecode = VerifiedArtifactBytes::try_from_bytes(
         ArtifactKind::AcirBytecode,
         program,
         pin.bytecode_sha256(),
     )?;
-    let key = VerifiedArtifactBytes::try_from_bytes(
-        ArtifactKind::VerificationKey,
-        verification_key,
-        pin.verification_key_sha256(),
-    )?;
+    let key = selected.verify_key(verification_key)?;
     BbExactCircuitArtifacts::try_new(
         pin.circuit_ref(),
         pin.artifact_identity_sha256(),

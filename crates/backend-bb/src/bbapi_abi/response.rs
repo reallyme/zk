@@ -15,6 +15,10 @@ use reallyme_zk_api::{
 use reallyme_zk_artifacts::VerifiedArtifactBytes;
 use zeroize::Zeroizing;
 
+#[cfg(all(test, feature = "native"))]
+#[path = "response/raw_command_tests.rs"]
+mod raw_command_tests;
+
 use crate::{
     bbapi_abi::{
         message::{

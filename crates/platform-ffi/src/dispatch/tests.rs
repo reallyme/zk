@@ -386,6 +386,7 @@ fn prepared_circuit_ref_to_proto(circuit_ref: ZkCircuitRef) -> Result<pb::ZkCirc
 #[test]
 #[ignore = "requires generated common-credential-root candidate fixtures and staged mobile assets"]
 fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError> {
+    const RAW_FIELD_TAIL: usize = 31;
     let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let root = demo_asset_root(&repository);
     let artifact_root = root.join("artifacts");
@@ -426,9 +427,12 @@ fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError
                 }
             }
 
-            // Tamper both new issuer-status proofs as well as the first stage.
-            // A stale verifier that silently ignores appended slots must fail.
-            for tampered_slot in [0_usize, 7, 8] {
+            // Mutate the original proof and a canonical public byte in each
+            // slot, including the second proof of every shared-key pair.
+            for (tampered_slot, mutate_public_input) in (0..ZkCommonCredentialRootProofSlot::ALL
+                .len())
+                .flat_map(|slot| [(slot, false), (slot, true)])
+            {
                 let mut tampered = pb::ZkProviderOperationRequest::decode(&mut request.as_slice())
                     .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
                 if let Some(
@@ -445,10 +449,15 @@ fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError
                         .proofs
                         .get_mut(tampered_slot)
                         .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
-                    let byte = proof
-                        .proof
-                        .first_mut()
-                        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
+                    let byte = if mutate_public_input {
+                        proof
+                            .public_inputs
+                            .as_option_mut()
+                            .and_then(|inputs| inputs.raw_fields.get_mut(RAW_FIELD_TAIL))
+                    } else {
+                        proof.proof.first_mut()
+                    }
+                    .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
                     *byte ^= 1;
                     operation.presentation = buffa::MessageField::some(presentation);
                 } else {
@@ -457,7 +466,11 @@ fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError
                 let tampered_request = tampered.encode_to_vec();
                 let response = dispatch_operation(&context, &tampered_request)?;
                 let outcome = decode_operation_response(response.as_slice())?.into_outcome();
-                assert!(matches!(outcome, ZkProviderOperationOutcome::Failure(_)));
+                assert!(matches!(
+                    outcome,
+                    ZkProviderOperationOutcome::Failure(error)
+                        if error.reason() == ZkErrorReason::InvalidProof
+                ));
             }
         }
     }

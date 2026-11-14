@@ -62,11 +62,11 @@ jobs:
         env:
           CARGO_NET_OFFLINE: "true"
         run: cargo kani -p reallyme-zk-api --lib --jobs 2 --output-format terse
-      - name: Verify claim bundle key admission and stage dispatch
+      - name: Verify claim bundle and common-credential-root dispatch
         env:
           CARGO_NET_OFFLINE: "true"
         run: cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --output-format terse
-      - name: Verify platform release-index and stage-manifest admission
+      - name: Verify platform release admission and common-credential-root pins
         env:
           CARGO_NET_OFFLINE: "true"
         run: cargo kani -Z stubbing -p reallyme-zk-platform-ffi --lib --jobs 2 --output-format terse

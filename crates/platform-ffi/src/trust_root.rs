@@ -15,6 +15,10 @@ use reallyme_zk_proto_codec::{
     release::{decode_release_index, ReleaseArtifactPin, ReleaseIndex},
 };
 
+mod common_root;
+#[cfg(feature = "native")]
+pub(crate) use common_root::{verify_pinned_key, CommonRootArtifactPin, PinnedCommonRootArtifact};
+
 #[cfg(kani)]
 mod proofs;
 
@@ -37,12 +41,16 @@ impl AdmittedReleaseIndex {
         let pin = select_stage_manifest_pin(self.0.artifact_manifests(), circuit_ref)?;
         Ok(PinnedStageManifest {
             pin,
-            compatibility: ReleaseCompatibility {
-                toolchain: self.0.toolchain(),
-                proof_suite: self.0.proof_suite(),
-                registry: self.0.capability_registry_sha256(),
-            },
+            compatibility: self.compatibility(),
         })
+    }
+
+    fn compatibility(&self) -> ReleaseCompatibility {
+        ReleaseCompatibility {
+            toolchain: self.0.toolchain(),
+            proof_suite: self.0.proof_suite(),
+            registry: self.0.capability_registry_sha256(),
+        }
     }
 }
 
@@ -156,8 +164,16 @@ fn select_stage_manifest_pin(
     pins: &[ReleaseArtifactPin],
     circuit_ref: ZkCircuitRef,
 ) -> Result<ReleaseArtifactPin, ZkError> {
+    select_exact_pin(pins, circuit_ref, ReleaseArtifactPin::circuit_ref)
+}
+
+fn select_exact_pin<T: Copy>(
+    pins: &[T],
+    circuit_ref: ZkCircuitRef,
+    source_ref: impl Fn(T) -> ZkCircuitRef,
+) -> Result<T, ZkError> {
     pins.iter()
         .copied()
-        .find(|pin| pin.circuit_ref() == circuit_ref)
+        .find(|&pin| source_ref(pin) == circuit_ref)
         .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))
 }

@@ -3,16 +3,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use reallyme_zk_api::{
-    artifacts::ZkArtifactManifestDigest,
-    circuits::{ZkCircuitFamily, ZkCircuitRef},
+    circuits::ZkCircuitRef,
     common_root::{ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootProofSlot},
-    errors::{ZkError, ZkErrorReason},
+    errors::ZkError,
     proofs::ZkProofSuite,
 };
+use reallyme_zk_artifacts::VerifiedArtifactBytes;
 use reallyme_zk_backend_bb::{
-    BarretenbergCommonCredentialRootArtifactResolver, BbExactCircuitArtifacts,
+    BarretenbergArtifactStore, BarretenbergCommonCredentialRootArtifactResolver,
+    BbExactCircuitArtifacts, NativeFilesystemArtifactStore,
 };
-use reallyme_zk_proto_codec::release::ReleaseIndex;
+
+use crate::trust_root::{verify_pinned_key, CommonRootArtifactPin};
 
 use super::{exact_source, PlatformContext};
 
@@ -24,54 +26,35 @@ impl BarretenbergCommonCredentialRootArtifactResolver for PlatformContext {
         circuit_ref: ZkCircuitRef,
         proof_suite: ZkProofSuite,
     ) -> Result<BbExactCircuitArtifacts, ZkError> {
-        if self.release_index.index().proof_suite() != proof_suite {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        if persona_mode.source_ref(circuit_ref.credential_hash_algorithm, slot) != circuit_ref {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        match circuit_ref.family {
-            ZkCircuitFamily::PrivatePersonaClaimV1 => {
-                let _manifest_pin = common_credential_root_release_manifest_pin(
-                    self.release_index.index(),
-                    circuit_ref,
-                    proof_suite,
+        match self.release_index.common_root_artifact(
+            persona_mode,
+            slot,
+            circuit_ref,
+            proof_suite,
+        )? {
+            CommonRootArtifactPin::Session(pinned) => {
+                // Carry the selected manifest through the filesystem read and
+                // use its digests for both artifacts needed by the raw lane.
+                let manifest = self.load_stage_manifest(&pinned)?;
+                let store = NativeFilesystemArtifactStore::try_new(&self.artifact_root)?;
+                let bytecode = VerifiedArtifactBytes::try_from_bounded(
+                    store.bytecode_bytes(&manifest)?,
+                    manifest.digests().bytecode_sha256,
                 )?;
-                self.production_exact_artifacts_for_ref(circuit_ref, proof_suite)
-            }
-            ZkCircuitFamily::CommonCredentialRootV1 => {
-                let pin = self
-                    .release_index
-                    .index()
-                    .common_credential_root_artifacts()
-                    .iter()
-                    .copied()
-                    .find(|pin| pin.circuit_ref() == circuit_ref)
-                    .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))?;
-                exact_source::common_credential_root_release_artifacts(
-                    &self.artifact_root,
-                    pin,
-                    proof_suite,
+                let key = verify_pinned_key(
+                    store.verification_key_bytes(&manifest)?,
+                    manifest.digests().verification_key_sha256,
+                )?;
+                BbExactCircuitArtifacts::try_new(
+                    manifest.circuit_ref(),
+                    manifest.manifest_sha256(),
+                    bytecode,
+                    key,
                 )
             }
-            _ => Err(ZkError::new(ZkErrorReason::UnsupportedCircuit)),
+            CommonRootArtifactPin::Raw(pin) => {
+                exact_source::common_credential_root_release_artifacts(&self.artifact_root, pin)
+            }
         }
     }
-}
-
-pub(super) fn common_credential_root_release_manifest_pin(
-    release_index: &ReleaseIndex,
-    circuit_ref: ZkCircuitRef,
-    proof_suite: ZkProofSuite,
-) -> Result<ZkArtifactManifestDigest, ZkError> {
-    if release_index.proof_suite() != proof_suite {
-        return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-    }
-    release_index
-        .artifact_manifests()
-        .iter()
-        .copied()
-        .find(|pin| pin.circuit_ref() == circuit_ref)
-        .map(|pin| pin.manifest_sha256())
-        .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))
 }

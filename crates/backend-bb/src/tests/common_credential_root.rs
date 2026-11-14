@@ -26,6 +26,9 @@ use super::{
     StaticArtifactResolver,
 };
 
+#[path = "common_root_dispatch.rs"]
+mod common_root_dispatch;
+
 const COMMON_CREDENTIAL_ROOT_FIELD_BYTES: usize = 32;
 const COMMON_CREDENTIAL_ROOT_NOW: u64 = 1_900_000_000;
 const COMMON_CREDENTIAL_ROOT_EXPIRY: u64 = COMMON_CREDENTIAL_ROOT_NOW + 180;

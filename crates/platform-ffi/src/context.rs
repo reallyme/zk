@@ -16,10 +16,11 @@ use reallyme_zk_api::{
     proofs::{ZkProofSuite, ZkWitness},
 };
 use reallyme_zk_artifacts::{ArtifactPackageLayout, ProductionBundleManifest};
+#[cfg(feature = "diagnostic-exact-source")]
+use reallyme_zk_backend_bb::BbExactCircuitArtifacts;
 use reallyme_zk_backend_bb::{
-    BarretenbergArtifactResolver, BarretenbergProverCrs, BarretenbergVerifierCrs,
-    BbExactCircuitArtifacts, ManifestBackedArtifactResolver, NativeBarretenbergBackend,
-    NativeFilesystemArtifactStore,
+    BarretenbergProverCrs, BarretenbergVerifierCrs, ManifestBackedArtifactResolver,
+    NativeBarretenbergBackend, NativeFilesystemArtifactStore,
 };
 use reallyme_zk_proto_codec::artifact::MAX_ZK_ARTIFACT_MANIFEST_BYTES;
 use zeroize::Zeroizing;
@@ -30,7 +31,7 @@ pub(crate) use crate::trust_root::RELEASE_INDEX_SHA256_BYTES;
 use crate::{
     input::crs_lengths_for_mode,
     retained_witness::RetainedStageWitnessStore,
-    trust_root::{decode_pinned_release_index, AdmittedReleaseIndex},
+    trust_root::{decode_pinned_release_index, AdmittedReleaseIndex, PinnedStageManifest},
 };
 
 mod common_credential_root;
@@ -183,27 +184,6 @@ impl PlatformContext {
         exact_source::claim_bundle4_exact_artifacts(&self.artifact_root, circuit_ref, proof_suite)
     }
 
-    pub(crate) fn production_exact_artifacts_for_ref(
-        &self,
-        circuit_ref: ZkCircuitRef,
-        proof_suite: ZkProofSuite,
-    ) -> Result<BbExactCircuitArtifacts, ZkError> {
-        let (bundle_kind, stage) = coordinates_for_circuit_ref(circuit_ref)?;
-        let resolver = self.resolver(
-            bundle_kind,
-            circuit_ref.credential_hash_algorithm,
-            proof_suite,
-        )?;
-        let artifacts =
-            resolver.resolve_stage_artifacts(bundle_kind, stage, circuit_ref, proof_suite)?;
-        BbExactCircuitArtifacts::try_new(
-            circuit_ref,
-            artifacts.manifest().manifest_sha256(),
-            artifacts.bytecode().clone(),
-            artifacts.verification_key().clone(),
-        )
-    }
-
     pub(crate) fn retain_stage_witness(
         &self,
         circuit_ref: ZkCircuitRef,
@@ -251,6 +231,13 @@ impl PlatformContext {
     ) -> Result<reallyme_zk_artifacts::ProductionArtifactManifest, ZkError> {
         let circuit_ref = bundle_kind.source_ref(credential_hash_algorithm, stage);
         let pinned = self.release_index.stage_manifest(circuit_ref)?;
+        self.load_stage_manifest(&pinned)
+    }
+
+    fn load_stage_manifest(
+        &self,
+        pinned: &PinnedStageManifest,
+    ) -> Result<reallyme_zk_artifacts::ProductionArtifactManifest, ZkError> {
         let pin = pinned.pin();
         let layout = ArtifactPackageLayout::try_new(
             &self.artifact_root,

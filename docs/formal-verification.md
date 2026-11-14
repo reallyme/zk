@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
 | P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the issuer-subject, session, and credential bindings, the variable-length claim digest, and Merkle reconstruction in both hash lanes. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
-| P0 | Verification-key authorization and verifier acceptance | The four-stage Rust verifier checks the configured key pin, proof identity, exact input handoff, and every required stage result. Platform release admission checks the configured index, current metadata, and exact stage-manifest pin. Extend coverage to the raw common-credential-root verifier. |
+| P0 | Verification-key authorization and verifier acceptance | The compact and raw Rust verifiers check configured key pins, proof identity, original inputs, and every required proof result. Platform release admission checks the configured index, current metadata, and exact circuit pins. |
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
 
@@ -159,8 +159,8 @@ trust root. The harnesses model SHA-256 on the short key fixtures, use a
 fixed capability record during fixture construction, and model stage
 verification as an external outcome. The deployment relies on collision
 resistance, authentic release admission, and the linked library's proof
-verification. The raw verification lanes and the complete compact decoder's
-field mapping remain separate obligations.
+verification. The complete compact decoder's field mapping remains a
+separate obligation.
 
 ## Platform release-index admission
 
@@ -185,9 +185,36 @@ manifests with a stale registry, different toolchain, or different circuit
 despite matching the configured bytes.
 
 The caller must obtain the index digest from a trusted distribution channel.
-The proof assumes the canonical protobuf codec and SHA-256 and covers compact
-stage manifests. Raw common-credential-root and persona-evidence artifact
-admission use separate paths.
+The proof assumes the canonical protobuf codec and SHA-256. The raw
+common-credential-root resolver also uses this admitted index.
+
+## Nine-slot common-credential-root verification
+
+The provider requires all nine slots in order. The two lineage proofs, two
+selected claims, and two issuer-status proofs share a circuit within each pair
+and still require two successful verifications. The private persona session
+takes its key pin from its compact stage manifest. Every other slot takes its
+verification-key digest from the exact raw circuit entry in the admitted
+release index.
+
+Kani checks the route for each slot in both persona modes and hash lanes.
+It checks exact pin selection across the raw release matrix, key digest and
+kind admission, typed artifact identity equality, and the nine-slot loop's
+first-error behavior. A dispatch harness checks that every slot forwards the
+same proof, input, and admitted key owners and returns the backend outcome.
+It models already validated input layout and circuit capabilities during
+fixture construction. The raw framing harness checks two symbolic canonical
+fields. Key admission models SHA-256 over two-byte keys.
+
+Native regressions use real SHA-256, an encoded release index and source
+lock, and substitute an on-disk key at every slot. The provider tests check
+that the original proof and public-input owners reach the backend, including
+the second slot of each shared-circuit pair. The raw command regression
+checks every serialized field and key across all 36 mode, lane, and slot
+combinations. The opt-in linked regression uses real proofs and accepts all
+four presentations. It requires `InvalidProof` after independently changing
+a proof byte or one canonical public-input byte in each slot, for 72
+negative cases. The cross-slot join equations remain a separate obligation.
 
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
