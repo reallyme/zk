@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Target | Method and proof obligation |
 | --- | --- | --- |
 | P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
-| P0 | Circuit statement, claim commitments, and Merkle membership | Specify the Poseidon2 credential-subject claim v1 statement independently. Check that satisfying the exact compiled constraints implies that statement. Start with range, padding, path depth and index, byte ordering, and hash preimage construction. Decompose hash and signature gadgets at explicit interfaces. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
+| P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover value bounds, zero padding, path depth, and index range in both hash lanes. Extend the proof to byte ordering and hash preimage construction. Decompose hash and signature gadgets at explicit interfaces. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
 | P0 | Verification-key authorization and verifier acceptance | Model-check production Rust artifact admission, stage and suite selection, and result propagation. Treat the cryptographic backend result as an external input. Prove that success requires an authorized artifact identity and a successful verification of the exact public inputs for every required stage. |
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
@@ -44,6 +44,42 @@ binding across different hash preimages requires collision-resistance
 assumptions. Proof-system soundness and signature unforgeability are
 cryptographic assumptions.
 
+## Compiled claim constraints
+
+The production circuit CI job recompiles the SHA-256 and Poseidon2
+credential-subject claim v1 circuits using the Nargo executable pinned by the
+[toolchain lock](../circuits/toolchain-lock.json). The checker reads the
+serialized ACIR witness indexes and cross-checks them against the claim ABI,
+including argument types and visibility. It establishes that every satisfying
+assignment meets all of these conditions.
+
+- The public claim length is in `1..=64`, and each of the 64 public value
+  elements fits in a byte.
+- Each value element at or beyond the declared length is zero.
+- The private path length equals six, and the private leaf index is in
+  `0..64`.
+
+The proof uses a subset of the emitted `AssertZero` and `RANGE` opcodes.
+For the comparisons, the selected range checks keep the two sides of each
+linear equation close enough that equality in the circuit field implies
+equality over the integers. The zero-padding checks combine these comparisons
+with the emitted product constraints. The checker leaves Brillig outputs
+arbitrary and uses no execution trace. Tests remove constraints from each
+compiled program to verify that the affected checks fail.
+
+These implications establish claim and path shape at the ACIR level. The
+remaining circuit obligations include path direction and hash reconstruction,
+claim preimage encoding, signature validity, and the public commitment
+relationships. The check assumes the compiled artifact's ABI metadata is
+faithful and the backend enforces the ACIR opcodes.
+
+Run locally with the pinned Nargo executable and a populated Cargo cache.
+
+```sh
+cargo fetch --locked
+scripts/check-claim-acir.sh /absolute/path/to/nargo
+```
+
 ## Implemented Rust checks
 
 | Harness | Checked inputs and property |
@@ -54,10 +90,10 @@ cryptographic assumptions.
 | `compact_public_input_transport_length_is_bounded` | Every `usize` length at the transport gate, including zero and values above the maximum, with the exact typed result. |
 | `bundle_expiry_enforces_a_strict_bounded_lifetime` | Every pair of `u64` timestamps at the API's bundle lifetime helper, compared with a widened signed subtraction. A successful result requires expiry strictly after the verifier clock and within the configured maximum. |
 
-The proof harnesses cover the Rust checks listed above. Existing integration
-tests exercise the full decoder. Further obligations include the circuit
-statement, the decoder's end-to-end field mapping, linked verifier behavior,
-artifact authorization, timing behavior, the raw ABIs, and clock trust.
+The proof harnesses cover the Rust checks listed above. Integration tests
+exercise the full decoder. Further Rust obligations include the decoder's
+end-to-end field mapping, linked verifier behavior, artifact authorization,
+timing behavior, the raw ABIs, and clock trust.
 
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 

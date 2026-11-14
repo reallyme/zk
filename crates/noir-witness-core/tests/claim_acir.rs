@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Checks independently specified claim bounds against fresh, pinned Noir ACIR.
+
+use std::{
+    env,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+use noirc_artifacts::program::ProgramArtifact;
+use reallyme_zk_noir_witness_core::MAX_COMPILED_PROGRAM_ARTIFACT_JSON_BYTES;
+
+#[path = "claim_acir/constraints.rs"]
+mod constraints;
+#[path = "claim_acir/error.rs"]
+mod error;
+#[path = "claim_acir/layout.rs"]
+mod layout;
+#[path = "claim_acir/mutations.rs"]
+mod mutations;
+
+use constraints::prove_shape;
+use error::{ClaimAcirError, ClaimAcirErrorReason};
+use layout::ClaimInputs;
+
+const CIRCUITS_ROOT_ENV: &str = "REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT";
+const PINNED_NOIR_VERSION: &str = "1.0.0+275d3ab1a5c916c6ea73e8d6b943f685f574500c";
+const COMPILED_CLAIM: &str = "target/credential_credential_subject_claim_v1_claim.json";
+const CLAIM_V1: &str = "families/credential_subject_claim_v1/claim";
+
+#[test]
+#[ignore = "requires both fresh, pinned Noir claim artifacts; run scripts/check-claim-acir.sh"]
+fn credential_subject_claim_v1_acir_enforces_shape() -> Result<(), ClaimAcirError> {
+    let root = env::var_os(CIRCUITS_ROOT_ENV)
+        .map(PathBuf::from)
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
+    for lane in ["poseidon2", "sha256"] {
+        let artifact = load_artifact(&root.join(lane).join(CLAIM_V1).join(COMPILED_CLAIM))?;
+        let [circuit] = artifact.bytecode.functions.as_slice() else {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
+        };
+        if circuit.function_name != "main" {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
+        }
+        let inputs = ClaimInputs::from_abi(&artifact.abi, circuit)?;
+        assert_eq!(prove_shape(&circuit.opcodes, &inputs), Ok(()), "{lane}");
+        mutations::check(circuit, &inputs)?;
+    }
+    Ok(())
+}
+
+fn load_artifact(path: &Path) -> Result<ProgramArtifact, ClaimAcirError> {
+    let artifact =
+        File::open(path).map_err(|_| ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
+    let limit = MAX_COMPILED_PROGRAM_ARTIFACT_JSON_BYTES
+        .checked_add(1)
+        .and_then(|limit| u64::try_from(limit).ok())
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactTooLarge))?;
+    let mut bytes = Vec::new();
+    artifact
+        .take(limit)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
+    if bytes.len() > MAX_COMPILED_PROGRAM_ARTIFACT_JSON_BYTES {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::ArtifactTooLarge));
+    }
+
+    // The runner compiles from local source with the pinned executable. This
+    // path only reads its build artifacts and never opens witness files.
+    let artifact: ProgramArtifact = serde_json::from_slice(&bytes)
+        .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::InvalidArtifact))?;
+    if artifact.noir_version != PINNED_NOIR_VERSION {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidArtifact));
+    }
+    Ok(artifact)
+}

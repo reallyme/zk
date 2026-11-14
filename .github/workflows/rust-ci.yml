@@ -1102,6 +1102,10 @@ jobs:
         working-directory: zk
         run: cargo test --locked --offline --no-run -p reallyme-zk-noir-witness-core
 
+      - name: Verify claim bounds from compiled Noir constraints
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO"
+
       - name: Check frozen mobile demo inputs against circuit fixtures
         working-directory: zk
         run: >-
