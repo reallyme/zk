@@ -279,6 +279,33 @@ publisher's filesystem tests exercise restart, stale publication restoration,
 and recovery on disk. The external anchor provides durability and atomic
 compare-and-advance under its deployment contract.
 
+## Durable prepared-presentation nonce consumption
+
+The prepared-presentation verifier submits the authenticated nonce, audience,
+and request expiry to `ZkPersonaCredentialEvidenceReplayStore` after checking
+the presentation proofs, current status, and live holder signature. It returns
+accepted evidence only after the store acknowledges consumption.
+
+Identity's encrypted OpenID4VP verifier store holds one mutex across replay
+lookup, durable replacement, and publication of the updated in-memory state.
+Its Kani harnesses exercise both possible lock orders for two attempts with
+the same authenticated challenge. A successful write permits at most one
+acknowledgment. Reloading the committed snapshot rejects the retry. Separate
+harnesses cover pruning under a durable clock floor and a write that reports
+failure before or after replacing the durable state. The Kani model assumes
+the mutex serializes transactions. It projects the nonce table onto the two
+keys in each scenario and models filesystem writes and reloads.
+
+Native store tests exercise the encrypted file and mutex directly. The linked
+OpenID4VP proof matrix races two validations of the same presentation and
+checks replay rejection after reopening the verifier store, in both hash lanes
+and persona modes. Run the store harnesses from the Identity checkout.
+
+```sh
+CARGO_NET_OFFLINE=true cargo kani -p reallyme-identity-openid4vp-product-store \
+  --lib --harness prepared_nonce::proofs --jobs 2 --output-format terse
+```
+
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
 ```sh
