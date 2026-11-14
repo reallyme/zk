@@ -13,15 +13,15 @@ both guarantees and an authenticated verification key.
 | Priority | Target | Method and proof obligation |
 | --- | --- | --- |
 | P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
-| P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the variable-length claim digest and Merkle reconstruction in both hash lanes. Extend the proof to the issuer, session, and credential bindings. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
+| P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the issuer-subject, session, and credential bindings, the variable-length claim digest, and Merkle reconstruction in both hash lanes. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
 | P0 | Verification-key authorization and verifier acceptance | Model-check production Rust artifact admission, stage and suite selection, and result propagation. Treat the cryptographic backend result as an external input. Prove that success requires an authorized artifact identity and a successful verification of the exact public inputs for every required stage. |
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
 
 ## Initial circuit statement
 
-For `poseidon2:credential_subject_claim_v1:claim:v1`, a satisfying assignment
-must establish all of the following.
+For `credential_subject_claim_v1:claim:v1` in either hash lane, a satisfying
+assignment must establish all of the following.
 
 - The issuer key verifies a subject binding that includes the private subject
   key and the credential envelope hash.
@@ -68,6 +68,17 @@ assignment meets all of these conditions.
 - The reconstructed digest after six steps equals all 32 bytes of the
   private root.
 
+The binding checks verify the lane's hash of these ordered preimages.
+Here `request` is `challenge || audience_hash || transaction_data_hash ||
+u64_be(expiry_unix)`, and each key is serialized as its 32-byte X coordinate
+followed by its 32-byte Y coordinate.
+
+| Binding | Preimage | Required constraint |
+| --- | --- | --- |
+| Issuer-subject | `BINDSUB1 \|\| envelope_hash \|\| subject_key` | The enabled P-256 ECDSA opcode uses the public issuer key, private signature, and exact digest. Its output equals one. |
+| Session | `SESSB1 \|\| subject_key \|\| request` | All 32 digest bytes equal the public session binding. |
+| Credential | `CREDB1 \|\| issuer_key \|\| envelope_hash \|\| merkle_root \|\| request` | All 32 digest bytes equal the public credential binding. |
+
 The proof derives bounds and equalities from emitted `AssertZero` and
 `RANGE` opcodes.
 For the comparisons, the selected range checks keep the two sides of each
@@ -95,10 +106,15 @@ to the exact bytes consumed by the leaf. Mutations reverse the length
 encoding, reorder prefix bytes, replace a salt byte, and remove the
 equation that excludes the all-zero salt.
 
-The check assumes faithful ABI metadata and backend enforcement of ACIR
-semantics, including memory operations, SHA-256 compression, and the
-Poseidon2 permutation. Signature validity and the public commitment
-relationships remain separate obligations.
+The binding mutations substitute issuer verification inputs, disable the
+signature opcode, remove its success assertion, remove a byte equality
+from each public binding, reverse the high and low expiry bytes, and
+substitute the envelope and Merkle root in the hash preimages. The check
+assumes faithful ABI metadata and backend enforcement of ACIR
+semantics, including memory operations, SHA-256 compression, the
+Poseidon2 permutation, and P-256 signature verification. Issuer trust and
+matching the public request fields to the active session remain verifier
+obligations.
 
 Run locally with the pinned Nargo executable and a populated Cargo cache.
 

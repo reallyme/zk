@@ -33,17 +33,7 @@ pub(super) fn trace(
     equations: &Equations<'_>,
 ) -> Result<(InnerStage, [Stage; HASH_COUNT]), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace);
-    let hashes: Vec<_> = opcodes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, opcode)| {
-            matches!(
-                opcode,
-                Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Sha256Compression { .. })
-            )
-            .then_some(index)
-        })
-        .collect();
+    let hashes: Vec<_> = compression_positions(opcodes).collect();
     let start = hashes.len().checked_sub(HASH_COUNT * 2).ok_or(invalid)?;
     let leaf_start = *hashes.get(start).ok_or(invalid)?;
     let first_hash = *hashes
@@ -74,6 +64,16 @@ pub(super) fn trace(
         });
     }
     Ok((inner, stages.try_into().map_err(|_| invalid)?))
+}
+
+pub(super) fn compression_positions(opcodes: &[Opcode<F>]) -> impl Iterator<Item = usize> + '_ {
+    opcodes.iter().enumerate().filter_map(|(index, opcode)| {
+        matches!(
+            opcode,
+            Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Sha256Compression { .. })
+        )
+        .then_some(index)
+    })
 }
 
 fn inner_cut(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> Result<Digest, ClaimAcirError> {
@@ -143,7 +143,7 @@ fn inner_cut(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> Result<Digest,
     bytes.try_into().map_err(|_| invalid)
 }
 
-fn digest_bytes(
+pub(super) fn digest_bytes(
     words: &[Witness; STATE_WORDS],
     equations: &Equations<'_>,
 ) -> Result<Digest, ClaimAcirError> {

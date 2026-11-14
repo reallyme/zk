@@ -15,9 +15,24 @@ pub(super) const INTEGER_BITS: u32 = 32;
 
 pub(super) const DIGEST_BYTES: u32 = 32;
 pub(super) const DIGEST_LEN: usize = 32;
-const SIGNATURE_BYTES: u32 = 64;
+pub(super) const SIGNATURE_BYTES: u32 = 64;
 pub(super) const SALT_BYTES: u32 = 16;
-const EXPIRY_BITS: u32 = 64;
+pub(super) const EXPIRY_BITS: u32 = 64;
+
+pub(super) struct BindingInputs {
+    pub(super) issuer_x: u32,
+    pub(super) issuer_y: u32,
+    pub(super) challenge: u32,
+    pub(super) audience: u32,
+    pub(super) transaction: u32,
+    pub(super) expiry: Witness,
+    pub(super) session: u32,
+    pub(super) credential: u32,
+    pub(super) envelope: u32,
+    pub(super) signature: u32,
+    pub(super) subject_x: u32,
+    pub(super) subject_y: u32,
+}
 
 pub(super) struct ClaimInputs {
     pub(super) value_length: Witness,
@@ -28,6 +43,7 @@ pub(super) struct ClaimInputs {
     pub(super) root_start: u32,
     pub(super) salt_start: u32,
     pub(super) path_start: u32,
+    pub(super) binding: BindingInputs,
 }
 
 impl ClaimInputs {
@@ -46,36 +62,19 @@ impl ClaimInputs {
         let mut offset = 0_u32;
         let mut public_witnesses = circuit.public_parameters.0.iter().copied();
         let mut private_witnesses = circuit.private_parameters.iter().copied();
-        let mut value_length = None;
-        let mut value_start = None;
-        let mut index = None;
-        let mut path_length = None;
-        let mut name_start = None;
-        let mut root_start = None;
-        let mut salt_start = None;
-        let mut path_start = None;
+        let mut starts = [0; CLAIM_ABI.len()];
 
         // Noir's ABI assigns witnesses by flattening parameters in declaration
         // order. Check that order against both ACIR argument sets, including
         // visibility, before interpreting any witness as a claim input.
-        for (expected, actual) in CLAIM_ABI.iter().zip(&abi.parameters) {
+        for ((expected, actual), start) in CLAIM_ABI.iter().zip(&abi.parameters).zip(&mut starts) {
             if actual.name != expected.name
                 || actual.visibility != expected.visibility
                 || !expected.shape.matches(&actual.typ)
             {
                 return Err(invalid);
             }
-            match expected.name {
-                "val_len" => value_length = Some(Witness(offset)),
-                "val_pub" => value_start = Some(offset),
-                "index" => index = Some(Witness(offset)),
-                "path_len" => path_length = Some(Witness(offset)),
-                "name_hash" => name_start = Some(offset),
-                "merkle_root" => root_start = Some(offset),
-                "salt" => salt_start = Some(offset),
-                "path" => path_start = Some(offset),
-                _ => {}
-            }
+            *start = offset;
 
             let end = offset
                 .checked_add(expected.shape.field_count().ok_or(invalid)?)
@@ -96,15 +95,31 @@ impl ClaimInputs {
         if public_witnesses.next().is_some() || private_witnesses.next().is_some() {
             return Err(invalid);
         }
+        let [issuer_x, issuer_y, challenge, audience, transaction, expiry, session, credential, value_length, value_start, name_start, envelope, root_start, signature, subject_x, subject_y, salt_start, index, path_length, path_start] =
+            starts;
         Ok(Self {
-            value_length: value_length.ok_or(invalid)?,
-            value_start: value_start.ok_or(invalid)?,
-            index: index.ok_or(invalid)?,
-            path_length: path_length.ok_or(invalid)?,
-            name_start: name_start.ok_or(invalid)?,
-            root_start: root_start.ok_or(invalid)?,
-            salt_start: salt_start.ok_or(invalid)?,
-            path_start: path_start.ok_or(invalid)?,
+            value_length: Witness(value_length),
+            value_start,
+            index: Witness(index),
+            path_length: Witness(path_length),
+            name_start,
+            root_start,
+            salt_start,
+            path_start,
+            binding: BindingInputs {
+                issuer_x,
+                issuer_y,
+                challenge,
+                audience,
+                transaction,
+                expiry: Witness(expiry),
+                session,
+                credential,
+                envelope,
+                signature,
+                subject_x,
+                subject_y,
+            },
         })
     }
 }

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Checks claim shape, digest, and Merkle reconstruction against pinned Noir ACIR.
+//! Checks the credential-subject claim statement against pinned Noir ACIR.
 
 use std::{
     env,
@@ -35,24 +35,28 @@ const CLAIM_V1: &str = "families/credential_subject_claim_v1/claim";
 
 #[test]
 #[ignore = "requires both fresh, pinned Noir claim artifacts; run scripts/check-claim-acir.sh"]
+fn credential_subject_claim_v1_acir_enforces_bindings() -> Result<(), ClaimAcirError> {
+    for lane in [merkle::HashLane::Poseidon2, merkle::HashLane::Sha256] {
+        let artifact = load_lane(lane)?;
+        let circuit = claim_circuit(&artifact)?;
+        let inputs = ClaimInputs::from_abi(&artifact.abi, circuit)?;
+        assert_eq!(
+            merkle::bindings::prove(lane, &circuit.opcodes, &inputs),
+            Ok(()),
+            "{lane:?}"
+        );
+        merkle::bindings::mutations::check(lane, &circuit.opcodes, &inputs)?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires both fresh, pinned Noir claim artifacts; run scripts/check-claim-acir.sh"]
 fn credential_subject_claim_v1_acir_enforces_digest_and_merkle_path() -> Result<(), ClaimAcirError>
 {
-    let root = env::var_os(CIRCUITS_ROOT_ENV)
-        .map(PathBuf::from)
-        .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
     for lane in [merkle::HashLane::Poseidon2, merkle::HashLane::Sha256] {
-        let artifact = load_artifact(
-            &root
-                .join(lane.directory())
-                .join(CLAIM_V1)
-                .join(COMPILED_CLAIM),
-        )?;
-        let [circuit] = artifact.bytecode.functions.as_slice() else {
-            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
-        };
-        if circuit.function_name != "main" {
-            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
-        }
+        let artifact = load_lane(lane)?;
+        let circuit = claim_circuit(&artifact)?;
         let inputs = ClaimInputs::from_abi(&artifact.abi, circuit)?;
         let inner = merkle::prove(lane, &circuit.opcodes, &inputs)?;
         assert_eq!(
@@ -65,6 +69,30 @@ fn credential_subject_claim_v1_acir_enforces_digest_and_merkle_path() -> Result<
         merkle::check_mutations(lane, &circuit.opcodes, &inputs)?;
     }
     Ok(())
+}
+
+fn load_lane(lane: merkle::HashLane) -> Result<ProgramArtifact, ClaimAcirError> {
+    let root = env::var_os(CIRCUITS_ROOT_ENV)
+        .map(PathBuf::from)
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
+    load_artifact(
+        &root
+            .join(lane.directory())
+            .join(CLAIM_V1)
+            .join(COMPILED_CLAIM),
+    )
+}
+
+fn claim_circuit(
+    artifact: &ProgramArtifact,
+) -> Result<&acir::circuit::Circuit<acir::FieldElement>, ClaimAcirError> {
+    let [circuit] = artifact.bytecode.functions.as_slice() else {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
+    };
+    if circuit.function_name != "main" {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
+    }
+    Ok(circuit)
 }
 
 fn load_artifact(path: &Path) -> Result<ProgramArtifact, ClaimAcirError> {

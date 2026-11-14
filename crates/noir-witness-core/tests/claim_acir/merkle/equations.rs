@@ -15,6 +15,8 @@ use acir::{
 
 use super::affine::Affine;
 
+pub(super) const DIVISION_BOUND_BITS: u64 = 128;
+
 #[derive(Clone, Copy)]
 pub(super) struct Division {
     pub(super) quotient: Witness,
@@ -100,9 +102,9 @@ impl<'a> Equations<'a> {
     }
 
     pub(super) fn direction_flags(&self, index: Witness, bit: u32) -> Vec<Witness> {
-        // The input and quotient are at most 32 bits. The remainder and
-        // shift bounds keep 2^shift * q + r below the field modulus. This
-        // makes q and r the ordinary unsigned quotient and remainder.
+        // The input is at most 32 bits. The quotient and remainder bounds
+        // keep 2^shift * q + r below the field modulus, so this is ordinary
+        // unsigned division.
         let parity_inputs: Vec<_> = if bit == 0 {
             vec![index]
         } else {
@@ -164,7 +166,7 @@ fn parse_divisions(terms: &[(F, Witness)], ranges: &RangeBounds) -> Vec<(Witness
         };
 
         // The pinned lowering may declare a wider quotient for repeated
-        // shifts. A 32-bit quotient and up to 31 shift bits still fit
+        // shifts. A 64-bit quotient and up to 63 shift bits still fit
         // with room to spare in the checked field.
         let ratio = if *coefficient == F::one() {
             -*c
@@ -174,13 +176,13 @@ fn parse_divisions(terms: &[(F, Witness)], ranges: &RangeBounds) -> Vec<(Witness
             -*c / *coefficient
         };
         let Some(radix) = ratio
-            .try_to_u32()
+            .try_to_u64()
             .filter(|radix| radix.is_power_of_two() && *radix > 1)
         else {
             continue;
         };
         let shift = radix.trailing_zeros();
-        if ranges.fits(*remainder, shift) && ranges.fits(*quotient, 32) {
+        if ranges.fits(*remainder, shift) && ranges.fits(*quotient, u64::BITS) {
             matches.push((
                 *input,
                 shift,

@@ -18,19 +18,68 @@ use super::{
     canonical,
     equations::Equations,
     ClaimAcirError, ClaimAcirErrorReason, Digest, InnerStage, Stage, DIGEST_LEN, HASH_COUNT,
-    PREIMAGE_LEN,
 };
 
 pub(super) const RATE: usize = 3;
 pub(super) const STATE_LEN: usize = 4;
 const BYTE_RADIX: u32 = 256;
 pub(super) const IV_SHIFT: u32 = 64;
-const NODE_PREIMAGE_BYTES: u128 = 69;
 
 pub(super) fn trace(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
 ) -> Result<(InnerStage, [Stage; HASH_COUNT]), ClaimAcirError> {
+    let mut stages = collect_stages(opcodes, equations)?;
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace);
+    let start = stages.len().checked_sub(HASH_COUNT).ok_or(invalid)?;
+    let inner_stage = stages
+        .get(start.checked_sub(1).ok_or(invalid)?)
+        .ok_or(invalid)?;
+    let leaf_start = stages
+        .get(start)
+        .and_then(|stage| stage.hashes.first())
+        .copied()
+        .ok_or(invalid)?;
+    if !canonical::prove(
+        opcodes.get(inner_stage.end..leaf_start).ok_or(invalid)?,
+        &inner_stage.digest,
+    ) {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding));
+    }
+    let inner = InnerStage {
+        first_hash: *inner_stage.hashes.first().ok_or(invalid)?,
+        leaf_start,
+        digest: inner_stage.digest,
+        field_output: inner_stage
+            .hashes
+            .last()
+            .and_then(|position| match opcodes.get(*position) {
+                Some(Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Poseidon2Permutation {
+                    outputs,
+                    ..
+                })) => outputs.first().copied(),
+                _ => None,
+            }),
+    };
+    let stages: [Stage; HASH_COUNT] = stages.split_off(start).try_into().map_err(|_| invalid)?;
+    for (position, stage) in stages.iter().enumerate() {
+        let end = stages
+            .get(position.checked_add(1).ok_or(invalid)?)
+            .and_then(|next| next.hashes.first())
+            .copied()
+            .unwrap_or(opcodes.len());
+        let constraints = opcodes.get(stage.end..end).ok_or(invalid)?;
+        if !canonical::prove(constraints, &stage.digest) {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding));
+        }
+    }
+    Ok((inner, stages))
+}
+
+pub(super) fn collect_stages(
+    opcodes: &[Opcode<F>],
+    equations: &Equations<'_>,
+) -> Result<Vec<Stage>, ClaimAcirError> {
     let mut hashes = Vec::new();
     let mut stages: Vec<Stage> = Vec::new();
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace);
@@ -87,55 +136,7 @@ pub(super) fn trace(
             _ => {}
         }
     }
-    let start = stages.len().checked_sub(HASH_COUNT).ok_or(invalid)?;
-    let inner_stage = stages
-        .get(start.checked_sub(1).ok_or(invalid)?)
-        .ok_or(invalid)?;
-    let leaf_start = stages
-        .get(start)
-        .and_then(|stage| stage.hashes.first())
-        .copied()
-        .ok_or(invalid)?;
-    if !canonical::prove(
-        opcodes.get(inner_stage.end..leaf_start).ok_or(invalid)?,
-        &inner_stage.digest,
-    ) {
-        return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding));
-    }
-    let inner = InnerStage {
-        first_hash: *inner_stage.hashes.first().ok_or(invalid)?,
-        leaf_start,
-        digest: inner_stage.digest,
-        field_output: inner_stage
-            .hashes
-            .last()
-            .and_then(|position| match opcodes.get(*position) {
-                Some(Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Poseidon2Permutation {
-                    outputs,
-                    ..
-                })) => outputs.first().copied(),
-                _ => None,
-            }),
-    };
-    let stages: [Stage; HASH_COUNT] = stages.split_off(start).try_into().map_err(|_| invalid)?;
-    if stages
-        .iter()
-        .any(|stage| stage.hashes.len() != PREIMAGE_LEN.div_ceil(RATE) - 1)
-    {
-        return Err(invalid);
-    }
-    for (position, stage) in stages.iter().enumerate() {
-        let end = stages
-            .get(position.checked_add(1).ok_or(invalid)?)
-            .and_then(|next| next.hashes.first())
-            .copied()
-            .unwrap_or(opcodes.len());
-        let constraints = opcodes.get(stage.end..end).ok_or(invalid)?;
-        if !canonical::prove(constraints, &stage.digest) {
-            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidDigestEncoding));
-        }
-    }
-    Ok((inner, stages))
+    Ok(stages)
 }
 
 fn prove_recomposition(
@@ -178,29 +179,8 @@ pub(super) fn verify_hash(
     stage: &Stage,
     mut values: Values,
     preimage: &[Affine],
-    tag: &[u8; 5],
 ) -> bool {
-    // The compiler folds the first permutation over three constant tag
-    // bytes. Every subsequent permutation is checked against ACIR.
-    let mut state: [Affine; STATE_LEN] = std::array::from_fn(|_| Affine::default());
-    let iv = F::from(NODE_PREIMAGE_BYTES << IV_SHIFT);
-    let initial = [
-        F::from(u32::from(tag[0])),
-        F::from(u32::from(tag[1])),
-        F::from(u32::from(tag[2])),
-        iv,
-    ];
-    let Ok(folded) = poseidon2_permutation(&initial) else {
-        return false;
-    };
-    let Ok(folded): Result<[F; STATE_LEN], _> = folded.try_into() else {
-        return false;
-    };
-    for (slot, value) in state.iter_mut().zip(folded) {
-        *slot = Affine::constant(value);
-    }
-
-    let Some(message) = preimage.get(RATE..) else {
+    let Some((mut state, message)) = constant_prefix(preimage) else {
         return false;
     };
     let Some(start) = stage.end.checked_sub(before.len()) else {
@@ -262,6 +242,26 @@ pub(super) fn verify_hash(
         cursor = next;
     }
     consumed == stage.hashes.len() && consumed == message.len().div_ceil(RATE)
+}
+
+fn constant_prefix(preimage: &[Affine]) -> Option<([Affine; STATE_LEN], &[Affine])> {
+    let length = u64::try_from(preimage.len()).ok()?;
+    let mut state = [F::zero(); STATE_LEN];
+    state[RATE] = F::from(u128::from(length) << IV_SHIFT);
+    let mut rest = preimage;
+    // Match the compiler's constant folding. Only complete constant
+    // rate blocks before the first symbolic byte can be folded here.
+    while let Some((chunk, next)) = rest.split_first_chunk::<RATE>() {
+        let [Some(a), Some(b), Some(c)] = chunk.each_ref().map(Affine::scalar) else {
+            break;
+        };
+        for (slot, byte) in state.iter_mut().zip([a, b, c]) {
+            *slot += byte;
+        }
+        state = poseidon2_permutation(&state).ok()?.try_into().ok()?;
+        rest = next;
+    }
+    Some((state.map(Affine::constant), rest))
 }
 
 fn matches_inputs(inputs: &[FunctionInput<F>], expected: &[Affine], values: &Values) -> bool {

@@ -11,6 +11,8 @@ use super::{
 
 #[path = "merkle/affine.rs"]
 mod affine;
+#[path = "merkle/bindings.rs"]
+pub(super) mod bindings;
 #[path = "merkle/canonical.rs"]
 mod canonical;
 #[path = "merkle/equations.rs"]
@@ -29,7 +31,6 @@ use equations::Equations;
 
 const LEAF_TAG: &[u8; 5] = b"LEAF1";
 const NODE_TAG: &[u8; 5] = b"NODE1";
-const PREIMAGE_LEN: usize = NODE_TAG.len() + 2 * DIGEST_LEN;
 const LEVEL_COUNT: usize = 6;
 const HASH_COUNT: usize = LEVEL_COUNT + 1;
 
@@ -56,10 +57,9 @@ pub(super) fn prove(
     inputs: &ClaimInputs,
 ) -> Result<InnerStage, ClaimAcirError> {
     super::constraints::prove_shape(opcodes, inputs)?;
-    // A 32-bit quotient times a radix of at most 2^31, plus the
-    // corresponding remainder, fits below 2^64. This bound also covers
-    // SHA-256 word packing and the canonical byte comparisons.
-    if FieldElement::modulus().bits() <= 64 {
+    // The largest bounded quotient and remainder equation fits below
+    // 2^128. This also covers word packing and canonical byte comparisons.
+    if FieldElement::modulus().bits() <= equations::DIVISION_BOUND_BITS {
         return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
     }
     let equations = Equations::new(opcodes);
@@ -116,9 +116,7 @@ pub(super) fn prove(
                 };
                 let preimage = tagged_preimage(NODE_TAG, left, right);
                 match lane {
-                    HashLane::Poseidon2 => {
-                        poseidon::verify_hash(before, stage, values, &preimage, NODE_TAG)
-                    }
+                    HashLane::Poseidon2 => poseidon::verify_hash(before, stage, values, &preimage),
                     HashLane::Sha256 => {
                         sha::verify_hash(before, stage, values, &symbols, &preimage)
                     }
@@ -216,7 +214,7 @@ fn verify_leaf(
     values.extend(symbols.clone());
     let preimage = tagged_preimage(LEAF_TAG, &name, inner);
     match lane {
-        HashLane::Poseidon2 => poseidon::verify_hash(before, leaf, values, &preimage, LEAF_TAG),
+        HashLane::Poseidon2 => poseidon::verify_hash(before, leaf, values, &preimage),
         HashLane::Sha256 => sha::verify_hash(before, leaf, values, &symbols, &preimage),
     }
 }
