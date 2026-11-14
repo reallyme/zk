@@ -12,6 +12,9 @@ use reallyme_zk_api::{
 
 use crate::BbStageProveResponse;
 
+#[cfg(kani)]
+mod proofs;
+
 /// Serialized byte width of one BN254 scalar field element.
 pub const BARRETENBERG_FIELD_BYTES: usize = 32;
 

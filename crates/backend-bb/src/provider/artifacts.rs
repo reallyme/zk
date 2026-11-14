@@ -5,7 +5,9 @@
 //! Verification-only artifact ownership.
 
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
-use reallyme_zk_artifacts::{ArtifactKind, ProductionArtifactManifest, VerifiedArtifactBytes};
+use reallyme_zk_artifacts::{
+    ArtifactBytes, ArtifactKind, ProductionArtifactManifest, VerifiedArtifactBytes,
+};
 
 /// Hash-verified verification material for one production stage.
 ///
@@ -14,11 +16,22 @@ use reallyme_zk_artifacts::{ArtifactKind, ProductionArtifactManifest, VerifiedAr
 /// owner prevents proof-flood traffic from forcing unnecessary bytecode I/O.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BbStageVerificationArtifacts {
-    pub(super) manifest: ProductionArtifactManifest,
-    pub(super) verification_key: VerifiedArtifactBytes,
+    manifest: ProductionArtifactManifest,
+    verification_key: VerifiedArtifactBytes,
 }
 
 impl BbStageVerificationArtifacts {
+    pub(super) fn from_manifest_key(
+        manifest: &ProductionArtifactManifest,
+        bytes: ArtifactBytes,
+    ) -> Result<Self, ZkError> {
+        let verification_key = VerifiedArtifactBytes::try_from_bounded(
+            bytes,
+            manifest.digests().verification_key_sha256,
+        )?;
+        Self::try_new(manifest.clone(), verification_key)
+    }
+
     /// Validates verification-key bytes against the manifest digest and kind.
     pub fn try_new(
         manifest: ProductionArtifactManifest,

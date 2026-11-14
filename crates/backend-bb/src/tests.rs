@@ -660,4 +660,5 @@ fn bundle_with_hashes_and_binding(
 mod bundle_cases;
 mod resolver;
 mod suite_selection;
+mod verification_dispatch;
 mod verification_policy;

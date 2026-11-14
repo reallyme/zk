@@ -31,6 +31,11 @@ type ProveResponseFieldOwners = (Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>);
 
 const BB_CIRCUIT_VERIFY_INVALID_PROOF_MESSAGE: &[u8] = b"Proof verification failed";
 
+#[cfg(test)]
+mod command_tests;
+#[cfg(kani)]
+mod proofs;
+
 /// Validates the exact upstream `CircuitProve` response schema.
 pub(crate) fn decode_circuit_prove_response(
     circuit_ref: ZkCircuitRef,

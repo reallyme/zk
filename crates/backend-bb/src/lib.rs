@@ -4,9 +4,10 @@
 
 //! Barretenberg bundle provider adapter.
 
-// The BBAPI command builder/parser is only compiled for native linked
-// Barretenberg bindings, plus tests that pin the exact upstream envelope.
-#[cfg(feature = "native")]
+// Kani checks the same response parser as the native linked bindings
+// without pulling in the native library.
+#[cfg(any(feature = "native", kani))]
+#[cfg_attr(not(feature = "native"), allow(dead_code, unused_imports))]
 mod bbapi_abi;
 mod exact_artifacts;
 #[cfg(feature = "native")]

@@ -9,7 +9,7 @@
 //! `reallyme-zk-api` traits without exposing ACIR, FFI handles, backend error
 //! text, or CLI shell-out behavior to identity, OpenID4VP, or wallet crates.
 
-use crate::linked::{BbStageProveRequest, BbStageVerifyRequest, LinkedBarretenbergBackend};
+use crate::linked::{BbStageProveRequest, LinkedBarretenbergBackend};
 use reallyme_zk_api::{
     circuits::ZkCircuitRef,
     claim_bundle::{
@@ -29,9 +29,11 @@ mod artifacts;
 mod common_credential_root;
 #[cfg(feature = "native")]
 mod credential_status;
+#[cfg(kani)]
+mod proofs;
 mod validation;
+mod verification;
 pub use artifacts::BbStageVerificationArtifacts;
-use validation::{validate_hash_lane, validate_resolved_manifest, validate_stage_ref};
 pub(crate) use validation::{validate_presentation_expiry, validate_resolved_artifacts};
 
 /// Hash-verified artifacts for one Barretenberg production stage.
@@ -229,15 +231,14 @@ impl<S> ManifestBackedArtifactResolver<S> {
         circuit_ref: ZkCircuitRef,
         proof_suite: reallyme_zk_api::proofs::ZkProofSuite,
     ) -> Result<&ProductionArtifactManifest, ZkError> {
-        if self.bundle_manifest.bundle_kind() != profile
-            || self.bundle_manifest.credential_hash_algorithm()
-                != circuit_ref.credential_hash_algorithm
-        {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        if self.bundle_manifest.proof_suite() != proof_suite {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
+        verification::validate_bundle_manifest_query(
+            self.bundle_manifest.bundle_kind(),
+            self.bundle_manifest.credential_hash_algorithm(),
+            self.bundle_manifest.proof_suite(),
+            profile,
+            circuit_ref,
+            proof_suite,
+        )?;
         let manifest = self.bundle_manifest.stage_manifest(stage)?;
         if manifest.circuit_ref() != circuit_ref {
             return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
@@ -279,11 +280,10 @@ where
         proof_suite: reallyme_zk_api::proofs::ZkProofSuite,
     ) -> Result<BbStageVerificationArtifacts, ZkError> {
         let manifest = self.resolve_manifest(profile, stage, circuit_ref, proof_suite)?;
-        let verification_key = VerifiedArtifactBytes::try_from_bounded(
+        BbStageVerificationArtifacts::from_manifest_key(
+            manifest,
             self.store.verification_key_bytes(manifest)?,
-            manifest.digests().verification_key_sha256,
-        )?;
-        BbStageVerificationArtifacts::try_new(manifest.clone(), verification_key)
+        )
     }
 }
 
@@ -428,7 +428,6 @@ where
             return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
         }
 
-        let profile = request.bundle().bundle_kind();
         let statement = request.bundle().decode_claimed_statement()?;
         if !request.trusted_issuers().contains(&statement.issuer()) {
             return Err(ZkError::new(ZkErrorReason::UntrustedIssuer));
@@ -437,50 +436,6 @@ where
             statement.presentation_expiry_unix(),
             request.verification_time_unix(),
         )?;
-        let mut credential_hash_algorithm = None;
-
-        for stage_proof in request.bundle().stage_proofs() {
-            let circuit_ref = stage_proof.proof().circuit_ref();
-
-            validate_stage_ref(profile, stage_proof.stage(), circuit_ref)?;
-            validate_hash_lane(&mut credential_hash_algorithm, circuit_ref)?;
-            request
-                .expected_binding()
-                .decode_and_validate(circuit_ref, stage_proof.proof().public_inputs())?;
-            let artifacts = self
-                .artifact_resolver
-                .resolve_stage_verification_artifacts(
-                    profile,
-                    stage_proof.stage(),
-                    circuit_ref,
-                    stage_proof.proof().proof_suite(),
-                )?;
-            validate_resolved_manifest(
-                profile,
-                stage_proof.stage(),
-                circuit_ref,
-                artifacts.manifest(),
-            )?;
-            if stage_proof.proof().proof_suite() != artifacts.manifest().proof_suite() {
-                return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-            }
-            if stage_proof.proof().artifact_identity()
-                != artifacts.manifest().manifest_sha256().into()
-            {
-                return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-            }
-
-            self.backend.verify_stage(BbStageVerifyRequest {
-                bundle_kind: profile,
-                stage: stage_proof.stage(),
-                circuit_ref,
-                proof_suite: stage_proof.proof().proof_suite(),
-                artifacts: &artifacts,
-                proof: stage_proof.proof(),
-                expected_binding: request.expected_binding(),
-            })?;
-        }
-
-        Ok(())
+        self.verify_required_bundle_stages(request.bundle(), request.expected_binding())
     }
 }

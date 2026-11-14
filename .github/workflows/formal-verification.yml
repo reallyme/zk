@@ -12,6 +12,8 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "crates/api/**"
+      - "crates/artifacts/**"
+      - "crates/backend-bb/**"
       - ".github/workflows/formal-verification.yml"
   push:
     branches:
@@ -21,6 +23,8 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "crates/api/**"
+      - "crates/artifacts/**"
+      - "crates/backend-bb/**"
       - ".github/workflows/formal-verification.yml"
 
 permissions:
@@ -32,9 +36,9 @@ concurrency:
 
 jobs:
   kani:
-    name: Kani API boundary proofs
+    name: Kani API and verifier proofs
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,5 +56,9 @@ jobs:
         env:
           CARGO_NET_OFFLINE: "true"
         run: cargo kani -p reallyme-zk-api --lib --jobs 2 --output-format terse
+      - name: Verify claim bundle key admission and stage dispatch
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --output-format terse
       - name: Verify the workspace lockfile
         run: git diff --exit-code -- Cargo.lock

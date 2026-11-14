@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
 | P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the issuer-subject, session, and credential bindings, the variable-length claim digest, and Merkle reconstruction in both hash lanes. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
-| P0 | Verification-key authorization and verifier acceptance | Model-check production Rust artifact admission, stage and suite selection, and result propagation. Treat the cryptographic backend result as an external input. Prove that success requires an authorized artifact identity and a successful verification of the exact public inputs for every required stage. |
+| P0 | Verification-key authorization and verifier acceptance | The manifest-backed four-stage Rust verifier checks the configured key pin, proof identity, exact input handoff, and every required stage result. Extend the proof upstream to release-index pin admission and to the raw common-credential-root verifier. |
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
 
@@ -133,10 +133,34 @@ scripts/check-claim-acir.sh /absolute/path/to/nargo
 | `compact_public_input_transport_length_is_bounded` | Every `usize` length at the transport gate, including zero and values above the maximum, with the exact typed result. |
 | `bundle_expiry_enforces_a_strict_bounded_lifetime` | Every pair of `u64` timestamps at the API's bundle lifetime helper, compared with a widened signed subtraction. A successful result requires expiry strictly after the verifier clock and within the configured maximum. |
 
-The proof harnesses cover the Rust checks listed above. Integration tests
-exercise the full decoder. Further Rust obligations include the decoder's
-end-to-end field mapping, linked verifier behavior, artifact authorization,
-timing behavior, the raw ABIs, and clock trust.
+## Rust claim bundle verifier
+
+The production Rust provider requires the session, credential-envelope,
+credential-root, and claim stages in that order. Kani checks that the
+production stage loop requires all four successful results and returns the
+first error. The model varies each stage label and outcome, with counts
+from zero through five to exercise both sides of the exact count check.
+
+Other Kani harnesses check the configured profile, hash lane, and proof suite
+gate, exact selected manifest coordinates and typed identity, and the
+verification-key digest and kind checks. They also check compact input
+slicing, byte and scalar field encoding, and the field types and counts used
+by all four stages. The response harness varies the verification result tag,
+truncation, and a trailing byte within the pinned MessagePack framing.
+
+Provider tests replace the pinned key or reject verification at each stage
+in both profiles and hash lanes. They check the first error, call count, and
+the original proof and public-input owner received by the backend. The native
+command test checks the serialized key, public fields, and proof bytes for
+all 16 profile, lane, and stage combinations.
+
+The manifest-backed resolver takes a caller-authenticated manifest as its
+trust root. The harnesses model SHA-256 on the short key fixtures, use a
+fixed capability record during fixture construction, and model stage
+verification as an external outcome. The deployment relies on collision
+resistance, authentic release admission, and the linked library's proof
+verification. The raw verification lanes and the complete compact decoder's
+field mapping remain separate obligations.
 
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
@@ -145,5 +169,6 @@ cargo install --locked kani-verifier@0.68.0
 cargo kani setup
 cargo fetch --locked
 CARGO_NET_OFFLINE=true cargo kani -p reallyme-zk-api --lib --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --output-format terse
 git diff --exit-code -- Cargo.lock
 ```
