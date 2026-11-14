@@ -25,4 +25,10 @@ pub(super) enum ClaimAcirErrorReason {
     MissingIndexBound,
     MissingPadding { position: u32 },
     InvalidMutation,
+    InvalidHashTrace,
+    InvalidLeafWiring,
+    InvalidHashWiring { level: u32 },
+    MissingDirection { level: u32 },
+    InvalidDigestEncoding,
+    MissingRootEquality { position: u32 },
 }

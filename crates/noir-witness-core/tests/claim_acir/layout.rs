@@ -13,7 +13,8 @@ pub(super) const CLAIM_TREE_LEAVES: u32 = 64;
 pub(super) const BYTE_BITS: u32 = 8;
 pub(super) const INTEGER_BITS: u32 = 32;
 
-const DIGEST_BYTES: u32 = 32;
+pub(super) const DIGEST_BYTES: u32 = 32;
+pub(super) const DIGEST_LEN: usize = 32;
 const SIGNATURE_BYTES: u32 = 64;
 const SALT_BYTES: u32 = 16;
 const EXPIRY_BITS: u32 = 64;
@@ -23,6 +24,9 @@ pub(super) struct ClaimInputs {
     pub(super) value_start: u32,
     pub(super) index: Witness,
     pub(super) path_length: Witness,
+    pub(super) name_start: u32,
+    pub(super) root_start: u32,
+    pub(super) path_start: u32,
 }
 
 impl ClaimInputs {
@@ -45,6 +49,9 @@ impl ClaimInputs {
         let mut value_start = None;
         let mut index = None;
         let mut path_length = None;
+        let mut name_start = None;
+        let mut root_start = None;
+        let mut path_start = None;
 
         // Noir's ABI assigns witnesses by flattening parameters in declaration
         // order. Check that order against both ACIR argument sets, including
@@ -61,6 +68,9 @@ impl ClaimInputs {
                 "val_pub" => value_start = Some(offset),
                 "index" => index = Some(Witness(offset)),
                 "path_len" => path_length = Some(Witness(offset)),
+                "name_hash" => name_start = Some(offset),
+                "merkle_root" => root_start = Some(offset),
+                "path" => path_start = Some(offset),
                 _ => {}
             }
 
@@ -88,6 +98,9 @@ impl ClaimInputs {
             value_start: value_start.ok_or(invalid)?,
             index: index.ok_or(invalid)?,
             path_length: path_length.ok_or(invalid)?,
+            name_start: name_start.ok_or(invalid)?,
+            root_start: root_start.ok_or(invalid)?,
+            path_start: path_start.ok_or(invalid)?,
         })
     }
 }

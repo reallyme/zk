@@ -1102,7 +1102,7 @@ jobs:
         working-directory: zk
         run: cargo test --locked --offline --no-run -p reallyme-zk-noir-witness-core
 
-      - name: Verify claim bounds from compiled Noir constraints
+      - name: Verify claim shape and Merkle reconstruction from compiled Noir constraints
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO"
 

@@ -1,0 +1,216 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use acir::{circuit::Opcode, native_types::Witness, AcirField, FieldElement};
+
+use super::{
+    error::{ClaimAcirError, ClaimAcirErrorReason},
+    layout::{ClaimInputs, BYTE_BITS, CLAIM_TREE_DEPTH, DIGEST_BYTES, DIGEST_LEN},
+};
+
+#[path = "merkle/affine.rs"]
+mod affine;
+#[path = "merkle/canonical.rs"]
+mod canonical;
+#[path = "merkle/equations.rs"]
+mod equations;
+#[path = "merkle/mutations.rs"]
+mod mutations;
+#[path = "merkle/poseidon.rs"]
+mod poseidon;
+#[path = "merkle/sha.rs"]
+mod sha;
+
+use affine::{Affine, Values};
+use equations::Equations;
+
+const LEAF_TAG: &[u8; 5] = b"LEAF1";
+const NODE_TAG: &[u8; 5] = b"NODE1";
+const PREIMAGE_LEN: usize = NODE_TAG.len() + 2 * DIGEST_LEN;
+const LEVEL_COUNT: usize = 6;
+const HASH_COUNT: usize = LEVEL_COUNT + 1;
+
+type Digest = [Witness; DIGEST_LEN];
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum HashLane {
+    Poseidon2,
+    Sha256,
+}
+
+impl HashLane {
+    pub(super) const fn directory(self) -> &'static str {
+        match self {
+            Self::Poseidon2 => "poseidon2",
+            Self::Sha256 => "sha256",
+        }
+    }
+}
+
+pub(super) fn prove(
+    lane: HashLane,
+    opcodes: &[Opcode<FieldElement>],
+    inputs: &ClaimInputs,
+) -> Result<(), ClaimAcirError> {
+    super::constraints::prove_shape(opcodes, inputs)?;
+    // A 32-bit quotient times a radix of at most 2^31, plus the
+    // corresponding remainder, fits below 2^64. This bound also covers
+    // SHA-256 word packing and the canonical byte comparisons.
+    if FieldElement::modulus().bits() <= 64 {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
+    }
+    let equations = Equations::new(opcodes);
+    let stages = match lane {
+        HashLane::Poseidon2 => poseidon::trace(opcodes, &equations)?,
+        HashLane::Sha256 => sha::trace(opcodes, &equations)?,
+    };
+    let [leaf, nodes @ ..] = &stages;
+    if !verify_leaf(lane, opcodes, &equations, leaf, inputs) {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidLeafWiring));
+    }
+    let mut current = leaf.digest;
+    let mut previous_end = leaf.end;
+    for (position, stage) in (0..CLAIM_TREE_DEPTH).zip(nodes) {
+        let offset = position
+            .checked_mul(DIGEST_BYTES)
+            .and_then(|offset| inputs.path_start.checked_add(offset))
+            .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidAbi))?;
+        let sibling = digest_range(offset)?;
+        if !sibling
+            .iter()
+            .all(|witness| equations.fits(*witness, BYTE_BITS))
+        {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::MissingByteRange));
+        }
+        let flags = equations.direction_flags(inputs.index, position);
+        if flags.is_empty() {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::MissingDirection {
+                level: position,
+            }));
+        }
+        let before = opcodes
+            .get(previous_end..stage.end)
+            .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace))?;
+        // Exactly two cases exhaust the proved Boolean bit. Use distinct
+        // symbolic bytes for both children and never evaluate a hash of them.
+        let correct = flags.iter().any(|flag| {
+            [true, false].into_iter().all(|current_on_left| {
+                let mut values = equations.constants.clone();
+                let symbols: Values = current
+                    .iter()
+                    .chain(&sibling)
+                    .map(|witness| (*witness, Affine::witness(*witness)))
+                    .collect();
+                if symbols.len() != 2 * DIGEST_LEN || symbols.contains_key(flag) {
+                    return false;
+                }
+                values.extend(symbols.clone());
+                values.insert(*flag, Affine::constant(FieldElement::from(current_on_left)));
+                let (left, right) = if current_on_left {
+                    (&current, &sibling)
+                } else {
+                    (&sibling, &current)
+                };
+                let preimage = tagged_preimage(NODE_TAG, left, right);
+                match lane {
+                    HashLane::Poseidon2 => {
+                        poseidon::verify_hash(before, stage, values, &preimage, NODE_TAG)
+                    }
+                    HashLane::Sha256 => {
+                        sha::verify_hash(before, stage, values, &symbols, &preimage)
+                    }
+                }
+            })
+        });
+        if !correct {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidHashWiring {
+                level: position,
+            }));
+        }
+        current = stage.digest;
+        previous_end = stage.end;
+    }
+    for (position, (actual, expected)) in
+        (0..DIGEST_BYTES).zip(current.into_iter().zip(digest_range(inputs.root_start)?))
+    {
+        if !equations.equal(actual, expected) {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::MissingRootEquality {
+                position,
+            }));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_mutations(
+    lane: HashLane,
+    opcodes: &[Opcode<FieldElement>],
+    inputs: &ClaimInputs,
+) -> Result<(), ClaimAcirError> {
+    mutations::check(lane, opcodes, inputs)
+}
+
+struct Stage {
+    end: usize,
+    digest: Digest,
+    hashes: Vec<usize>,
+    inner: Option<Digest>,
+}
+
+fn digest_range(start: u32) -> Result<Digest, ClaimAcirError> {
+    let end = start
+        .checked_add(DIGEST_BYTES)
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidAbi))?;
+    let witnesses: Vec<_> = (start..end).map(Witness).collect();
+    witnesses
+        .try_into()
+        .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::InvalidAbi))
+}
+
+fn tagged_preimage(tag: &[u8; 5], left: &Digest, right: &Digest) -> Vec<Affine> {
+    tag.iter()
+        .map(|byte| Affine::constant(FieldElement::from(u32::from(*byte))))
+        .chain(left.iter().chain(right).copied().map(Affine::witness))
+        .collect()
+}
+
+fn verify_leaf(
+    lane: HashLane,
+    opcodes: &[Opcode<FieldElement>],
+    equations: &Equations<'_>,
+    leaf: &Stage,
+    inputs: &ClaimInputs,
+) -> bool {
+    let Ok(name) = digest_range(inputs.name_start) else {
+        return false;
+    };
+    if !name
+        .iter()
+        .all(|witness| equations.fits(*witness, BYTE_BITS))
+    {
+        return false;
+    }
+    let Some(before) = opcodes.get(..leaf.end) else {
+        return false;
+    };
+    let Some(inner) = leaf.inner else {
+        return false;
+    };
+    let symbols: Values = name
+        .iter()
+        .chain(&inner)
+        .map(|witness| (*witness, Affine::witness(*witness)))
+        .collect();
+    let mut values = equations.constants.clone();
+    if symbols.len() != 2 * DIGEST_LEN || !inner.iter().all(|byte| equations.fits(*byte, BYTE_BITS))
+    {
+        return false;
+    }
+    values.extend(symbols.clone());
+    let preimage = tagged_preimage(LEAF_TAG, &name, &inner);
+    match lane {
+        HashLane::Poseidon2 => poseidon::verify_hash(before, leaf, values, &preimage, LEAF_TAG),
+        HashLane::Sha256 => sha::verify_hash(before, leaf, values, &symbols, &preimage),
+    }
+}

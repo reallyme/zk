@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Checks independently specified claim bounds against fresh, pinned Noir ACIR.
+//! Checks claim shape and Merkle reconstruction against fresh, pinned Noir ACIR.
 
 use std::{
     env,
@@ -20,10 +20,11 @@ mod constraints;
 mod error;
 #[path = "claim_acir/layout.rs"]
 mod layout;
+#[path = "claim_acir/merkle.rs"]
+mod merkle;
 #[path = "claim_acir/mutations.rs"]
 mod mutations;
 
-use constraints::prove_shape;
 use error::{ClaimAcirError, ClaimAcirErrorReason};
 use layout::ClaimInputs;
 
@@ -34,12 +35,17 @@ const CLAIM_V1: &str = "families/credential_subject_claim_v1/claim";
 
 #[test]
 #[ignore = "requires both fresh, pinned Noir claim artifacts; run scripts/check-claim-acir.sh"]
-fn credential_subject_claim_v1_acir_enforces_shape() -> Result<(), ClaimAcirError> {
+fn credential_subject_claim_v1_acir_enforces_shape_and_merkle_path() -> Result<(), ClaimAcirError> {
     let root = env::var_os(CIRCUITS_ROOT_ENV)
         .map(PathBuf::from)
         .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
-    for lane in ["poseidon2", "sha256"] {
-        let artifact = load_artifact(&root.join(lane).join(CLAIM_V1).join(COMPILED_CLAIM))?;
+    for lane in [merkle::HashLane::Poseidon2, merkle::HashLane::Sha256] {
+        let artifact = load_artifact(
+            &root
+                .join(lane.directory())
+                .join(CLAIM_V1)
+                .join(COMPILED_CLAIM),
+        )?;
         let [circuit] = artifact.bytecode.functions.as_slice() else {
             return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
         };
@@ -47,8 +53,13 @@ fn credential_subject_claim_v1_acir_enforces_shape() -> Result<(), ClaimAcirErro
             return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidCircuit));
         }
         let inputs = ClaimInputs::from_abi(&artifact.abi, circuit)?;
-        assert_eq!(prove_shape(&circuit.opcodes, &inputs), Ok(()), "{lane}");
+        assert_eq!(
+            merkle::prove(lane, &circuit.opcodes, &inputs),
+            Ok(()),
+            "{lane:?}"
+        );
         mutations::check(circuit, &inputs)?;
+        merkle::check_mutations(lane, &circuit.opcodes, &inputs)?;
     }
     Ok(())
 }

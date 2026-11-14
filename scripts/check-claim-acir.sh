@@ -55,4 +55,4 @@ done
 cd "$root"
 REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT="$scratch/circuits" \
   cargo test --locked --offline -p reallyme-zk-noir-witness-core --test claim_acir \
-  -- --ignored --exact credential_subject_claim_v1_acir_enforces_shape
+  -- --ignored --exact credential_subject_claim_v1_acir_enforces_shape_and_merkle_path
