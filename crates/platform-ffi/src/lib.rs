@@ -27,6 +27,9 @@ mod handle;
 mod input;
 #[cfg(feature = "native")]
 mod retained_witness;
+#[cfg(any(feature = "native", kani))]
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+mod trust_root;
 #[cfg(feature = "native")]
 mod witness;
 

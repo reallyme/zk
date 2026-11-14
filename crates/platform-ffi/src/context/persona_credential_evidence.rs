@@ -20,13 +20,14 @@ impl BarretenbergPersonaCredentialEvidenceArtifactResolver for PlatformContext {
         proof_suite: ZkProofSuite,
     ) -> Result<BbExactCircuitArtifacts, ZkError> {
         proof_suite.require_production()?;
-        if self.release_index.proof_suite() != proof_suite
+        if self.release_index.index().proof_suite() != proof_suite
             || circuit_ref.family != ZkCircuitFamily::PersonaCredentialEvidenceV1
         {
             return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
         }
         let pin = self
             .release_index
+            .index()
             .persona_credential_evidence_artifacts()
             .iter()
             .copied()

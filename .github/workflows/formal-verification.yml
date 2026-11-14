@@ -14,6 +14,9 @@ on:
       - "crates/api/**"
       - "crates/artifacts/**"
       - "crates/backend-bb/**"
+      - "crates/platform-ffi/**"
+      - "crates/proto/**"
+      - "crates/proto-codec/**"
       - ".github/workflows/formal-verification.yml"
   push:
     branches:
@@ -25,6 +28,9 @@ on:
       - "crates/api/**"
       - "crates/artifacts/**"
       - "crates/backend-bb/**"
+      - "crates/platform-ffi/**"
+      - "crates/proto/**"
+      - "crates/proto-codec/**"
       - ".github/workflows/formal-verification.yml"
 
 permissions:
@@ -36,7 +42,7 @@ concurrency:
 
 jobs:
   kani:
-    name: Kani API and verifier proofs
+    name: Kani API, verifier, and release admission proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -60,5 +66,9 @@ jobs:
         env:
           CARGO_NET_OFFLINE: "true"
         run: cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --output-format terse
+      - name: Verify platform release-index and stage-manifest admission
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: cargo kani -Z stubbing -p reallyme-zk-platform-ffi --lib --jobs 2 --output-format terse
       - name: Verify the workspace lockfile
         run: git diff --exit-code -- Cargo.lock

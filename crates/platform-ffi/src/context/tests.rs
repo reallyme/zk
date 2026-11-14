@@ -32,6 +32,9 @@ use super::{
     read_manifest_bytes, DispatchLease, PlatformContext, PlatformCrsMode,
 };
 
+#[path = "release_admission.rs"]
+mod release_admission;
+
 #[test]
 fn production_coordinate_mapping_rejects_every_imported_bundle_stage() {
     let mut bundle_count = 0;
@@ -175,7 +178,7 @@ fn release_index_substitution_with_matching_digest_is_low_level_caller_trust() -
     let decoded = decode_pinned_release_index(encoded.as_slice(), substituted_digest.as_bytes())?;
 
     assert_eq!(
-        decoded.artifact_manifests()[0].manifest_sha256(),
+        decoded.index().artifact_manifests()[0].manifest_sha256(),
         ZkArtifactManifestDigest::from_bytes([1; 32])
     );
     Ok(())

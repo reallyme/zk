@@ -24,7 +24,7 @@ impl BarretenbergCommonCredentialRootArtifactResolver for PlatformContext {
         circuit_ref: ZkCircuitRef,
         proof_suite: ZkProofSuite,
     ) -> Result<BbExactCircuitArtifacts, ZkError> {
-        if self.release_index.proof_suite() != proof_suite {
+        if self.release_index.index().proof_suite() != proof_suite {
             return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
         }
         if persona_mode.source_ref(circuit_ref.credential_hash_algorithm, slot) != circuit_ref {
@@ -33,7 +33,7 @@ impl BarretenbergCommonCredentialRootArtifactResolver for PlatformContext {
         match circuit_ref.family {
             ZkCircuitFamily::PrivatePersonaClaimV1 => {
                 let _manifest_pin = common_credential_root_release_manifest_pin(
-                    &self.release_index,
+                    self.release_index.index(),
                     circuit_ref,
                     proof_suite,
                 )?;
@@ -42,6 +42,7 @@ impl BarretenbergCommonCredentialRootArtifactResolver for PlatformContext {
             ZkCircuitFamily::CommonCredentialRootV1 => {
                 let pin = self
                     .release_index
+                    .index()
                     .common_credential_root_artifacts()
                     .iter()
                     .copied()

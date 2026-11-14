@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
 | P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the issuer-subject, session, and credential bindings, the variable-length claim digest, and Merkle reconstruction in both hash lanes. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
-| P0 | Verification-key authorization and verifier acceptance | The manifest-backed four-stage Rust verifier checks the configured key pin, proof identity, exact input handoff, and every required stage result. Extend the proof upstream to release-index pin admission and to the raw common-credential-root verifier. |
+| P0 | Verification-key authorization and verifier acceptance | The four-stage Rust verifier checks the configured key pin, proof identity, exact input handoff, and every required stage result. Platform release admission checks the configured index, current metadata, and exact stage-manifest pin. Extend coverage to the raw common-credential-root verifier. |
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
 
@@ -162,6 +162,33 @@ resistance, authentic release admission, and the linked library's proof
 verification. The raw verification lanes and the complete compact decoder's
 field mapping remain separate obligations.
 
+## Platform release-index admission
+
+Both platform context constructors require a canonical index whose bytes
+hash to the caller's configured 32-byte digest. Admission then requires the
+reviewed Nargo and Barretenberg versions and the digest of the capability
+registry generated from the running API. The platform retains the admitted
+index and selects stage-manifest pins by family, stage, hash lane, and circuit
+revision. A manifest must hash to the selected pin, decode to the same exact
+circuit and manifest identity, and carry the index's toolchain, proof suite,
+and registry digest.
+
+Kani checks the digest width, that a mismatched hash prevents decoding, and
+that a matching hash forwards the original bytes and propagates a decoder
+error. It checks both version tokens over the supported lengths, the full
+registry digest comparison, exact pin selection with neighboring entries,
+and the manifest identity and compatibility comparisons. The hash is modeled
+over a two-byte fixture domain and decoder outcomes and registry generation
+are modeled at the policy boundaries. Native regression tests exercise real
+SHA-256 and canonical protobuf, all 16 compact stage pins, and rejection of
+manifests with a stale registry, different toolchain, or different circuit
+despite matching the configured bytes.
+
+The caller must obtain the index digest from a trusted distribution channel.
+The proof assumes the canonical protobuf codec and SHA-256 and covers compact
+stage manifests. Raw common-credential-root and persona-evidence artifact
+admission use separate paths.
+
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
 ```sh
@@ -170,5 +197,6 @@ cargo kani setup
 cargo fetch --locked
 CARGO_NET_OFFLINE=true cargo kani -p reallyme-zk-api --lib --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-platform-ffi --lib --output-format terse
 git diff --exit-code -- Cargo.lock
 ```

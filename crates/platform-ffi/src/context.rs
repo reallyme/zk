@@ -15,27 +15,27 @@ use reallyme_zk_api::{
     errors::{ZkError, ZkErrorReason},
     proofs::{ZkProofSuite, ZkWitness},
 };
-use reallyme_zk_artifacts::{ArtifactPackageLayout, Digest32, ProductionBundleManifest};
+use reallyme_zk_artifacts::{ArtifactPackageLayout, ProductionBundleManifest};
 use reallyme_zk_backend_bb::{
     BarretenbergArtifactResolver, BarretenbergProverCrs, BarretenbergVerifierCrs,
     BbExactCircuitArtifacts, ManifestBackedArtifactResolver, NativeBarretenbergBackend,
     NativeFilesystemArtifactStore,
 };
-use reallyme_zk_proto_codec::{
-    artifact::{decode_artifact_manifest, MAX_ZK_ARTIFACT_MANIFEST_BYTES},
-    release::ReleaseIndex,
-};
+use reallyme_zk_proto_codec::artifact::MAX_ZK_ARTIFACT_MANIFEST_BYTES;
 use zeroize::Zeroizing;
 
 pub(crate) const MAX_PLATFORM_PATH_BYTES: usize = 4096;
 
-use crate::{input::crs_lengths_for_mode, retained_witness::RetainedStageWitnessStore};
+pub(crate) use crate::trust_root::RELEASE_INDEX_SHA256_BYTES;
+use crate::{
+    input::crs_lengths_for_mode,
+    retained_witness::RetainedStageWitnessStore,
+    trust_root::{decode_pinned_release_index, AdmittedReleaseIndex},
+};
 
 mod common_credential_root;
 mod exact_source;
 mod persona_credential_evidence;
-mod trust_root;
-pub(crate) use trust_root::{decode_pinned_release_index, RELEASE_INDEX_SHA256_BYTES};
 
 pub(crate) enum PlatformCrsMode {
     VerifierOnly,
@@ -45,7 +45,7 @@ pub(crate) enum PlatformCrsMode {
 pub(crate) struct PlatformContext {
     backend: NativeBarretenbergBackend,
     artifact_root: PathBuf,
-    release_index: ReleaseIndex,
+    release_index: AdmittedReleaseIndex,
     crs_mode: PlatformCrsMode,
     dispatch_active: AtomicBool,
     retained_witnesses: RetainedStageWitnessStore,
@@ -106,7 +106,7 @@ impl PlatformContext {
     fn from_initialized(
         backend: NativeBarretenbergBackend,
         artifact_root: PathBuf,
-        release_index: ReleaseIndex,
+        release_index: AdmittedReleaseIndex,
         crs_mode: PlatformCrsMode,
     ) -> Self {
         Self {
@@ -137,7 +137,7 @@ impl PlatformContext {
         credential_hash_algorithm: ZkCredentialHashAlgorithm,
         proof_suite: ZkProofSuite,
     ) -> Result<ManifestBackedArtifactResolver<NativeFilesystemArtifactStore>, ZkError> {
-        if self.release_index.proof_suite() != proof_suite {
+        if self.release_index.index().proof_suite() != proof_suite {
             return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
         }
         let mut manifests = Vec::new();
@@ -250,31 +250,17 @@ impl PlatformContext {
         credential_hash_algorithm: ZkCredentialHashAlgorithm,
     ) -> Result<reallyme_zk_artifacts::ProductionArtifactManifest, ZkError> {
         let circuit_ref = bundle_kind.source_ref(credential_hash_algorithm, stage);
-        let pin = self
-            .release_index
-            .artifact_manifests()
-            .iter()
-            .copied()
-            .find(|pin| pin.circuit_ref() == circuit_ref)
-            .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))?;
+        let pinned = self.release_index.stage_manifest(circuit_ref)?;
+        let pin = pinned.pin();
         let layout = ArtifactPackageLayout::try_new(
             &self.artifact_root,
-            credential_hash_algorithm,
-            bundle_kind,
-            stage,
+            pin.circuit_ref().credential_hash_algorithm,
+            pin.bundle_kind(),
+            pin.stage(),
             pin.manifest_sha256(),
         )?;
         let bytes = read_manifest_bytes(&self.artifact_root, &layout.manifest())?;
-        if Digest32::sha256(bytes.as_slice()).as_bytes() != pin.manifest_sha256().as_bytes() {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        let manifest = decode_artifact_manifest(bytes.as_slice())?;
-        if manifest.circuit_ref() != circuit_ref
-            || manifest.manifest_sha256() != pin.manifest_sha256()
-        {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        Ok(manifest)
+        pinned.decode(bytes.as_slice())
     }
 }
 
