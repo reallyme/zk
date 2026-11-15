@@ -1417,8 +1417,12 @@ with arbitrary digest bodies and both modes. The request harness uses
 an explicit byte cursor over the canonical field shape, including every
 timestamp width and the omitted zero issue time. It checks that the loop
 visits the fields in order, consumes their exact widths, and ends at the
-message boundary. The individual field proofs check the actual generated
-handlers, including digest bytes and timestamp values.
+message boundary. The holder harness stops at an arbitrary canonical
+field boundary and resumes with the same owner, cursor, and context. The
+request harness supplies the prefix state from the field contract and
+finishes from any canonical field boundary. This includes the default
+state at the start and the boundary before expiry when zero issue time
+is omitted.
 
 For a contiguous input within the request byte limit, Kani also checks
 the actual Buffa digest merge with a 32-byte length prefix and a fresh
@@ -1431,26 +1435,43 @@ unknown-field allowance. Buffa rejects the field before reading any
 payload or charging the element memory budget, including for unknown
 groups.
 
-The generated digest steps start with the earlier fields already
-populated. Kani verifies that the next digest lands in its own field,
-preserves the previously parsed fields, and leaves the following bytes
-unconsumed. A holder harness covers all three roles. Six independent
-request harnesses check one tag each with arbitrary digests and earlier
+The generated field steps execute Buffa's actual `merge_to_limit` on
+the generated owner. The supplied limit stops at the end of the next
+field. The tag model reads the actual input byte exactly once. A separate
+proof checks that tag contract against Buffa for each canonical one-byte
+tag and every possible suffix length within the request limit. Each step
+checks that the original suffix remains at the expected cursor and that
+the production unknown-field and element-memory counters stay unchanged.
+Buffa uses the limit only in the loop guard. Each real handler establishes
+the next prefix state, so the same step composes when a full parse runs to
+the end of the message.
+
+The digest steps start with the earlier fields already populated.
+The next digest lands in its own field and preserves the previously parsed
+fields. A holder harness covers all three roles. Six independent request
+harnesses check one tag each with arbitrary digest contents and earlier
 scalar values. An isolated mutation that reset the holder mode while
 decoding the status digest failed the mode-preservation assertion.
 The generated request enum proof preserves the original unselected
-enum over all `i32` values. The timestamp step starts with all six
-digest fields populated, then preserves the digest fields, protocol,
-response mode, and unselected timestamp for either selected timestamp
-field and every `u64` value. It checks every suffix length through the
-maximum size of the following timestamp field.
+enum over all `i32` values and leaves the remaining fields at their
+defaults. The timestamp steps preserve all six digest fields, protocol,
+response mode, and the unselected timestamp. They range over every
+`u64` timestamp and every suffix length through the maximum size of the
+following timestamp field.
 
-Both entry points use the shared canonical wire gate to require the parsed
-message to re-encode to the exact received bytes before typed validation.
-Native tests check all 65 ordered
-pairs of timestamp widths and reject alternate wire encodings, unknown
-fields, and zero digests in each slot. Composition with the concrete
-generated owners at the full merge-loop boundary remains open.
+Both entry points use the shared canonical wire gate before typed
+validation. With independent parse and encode results, Kani checks that
+equal bytes return the original decoded owner for every length through
+256 bytes, including empty input. Unequal lengths reject for arbitrary
+contents. Equal lengths reject if any byte differs, including the last
+byte at the request limit. An isolated mutation that compared lengths
+alone failed the equal-length rejection assertion.
+
+Native tests check all 65 ordered pairs of timestamp widths and reject
+alternate wire encodings, unknown fields, and zero digests in each slot.
+The field-step and exact-byte gate properties have separate proof
+results. A single solver run from complete generated decoding through
+re-encoding and typed admission remains open.
 
 Replacing the verifier-request prefix with the holder-authentication prefix
 in an isolated build failed the framer's exact-byte assertion. Substituting
@@ -1846,6 +1867,16 @@ harness to avoid analyzing all six allocation paths together. They
 passed in 35 to 39 seconds each. The targeted holder digest, request
 timestamp, and nested request writer harnesses passed in 107, 138, and
 236 seconds respectively.
+
+The next pass checked the real merge loop one field at a time with the
+verified tag model. Keeping Buffa's full tag decoder in the same harness
+hit the four-minute cap. The bounded step retains the actual generated
+handler and checks the exact suffix pointer and context counters.
+The exact-byte gate proofs over the complete prepared request limit
+each passed in under 13 seconds.
+The holder boundary proof took 100 seconds. The request boundary proof
+passed in 213 seconds with an eight-bit cursor that covers all positions
+through the largest canonical request.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

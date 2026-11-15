@@ -8,6 +8,9 @@ use buffa::encoding::{encode_varint, Tag, WireType};
 use buffa::{DecodeContext, Message};
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 
+use super::super::{AUTH_WIRE_LIMIT, REQUEST_WIRE_LIMIT};
+use super::merge_step::merge_and_check_suffix;
+
 const SENTINEL: u8 = 0xa5;
 
 #[kani::proof]
@@ -84,11 +87,11 @@ fn request_field_decoder_assigns_each_timestamp_in_the_full_u64_range() {
 }
 
 #[kani::proof]
-#[kani::unwind(6)]
-fn generated_field_decoders_preserve_the_single_byte_enum_numbers() {
+#[kani::unwind(3)]
+#[kani::stub(Tag::decode, super::merge_step::decode_one_merge_tag)]
+fn generated_enum_loop_steps_preserve_the_single_byte_enum_numbers() {
     let id: u8 = kani::any();
     kani::assume(id < 128);
-    let bytes = [id, SENTINEL];
     let raw = i32::from(id);
 
     let (previous_protocol, previous_mode): (i32, i32) = kani::any();
@@ -96,11 +99,8 @@ fn generated_field_decoders_preserve_the_single_byte_enum_numbers() {
     request.protocol = previous_protocol.into();
     request.response_mode = previous_mode.into();
     let protocol: bool = kani::any();
-    merge_field(
-        &mut request,
-        Tag::new(if protocol { 1 } else { 2 }, WireType::Varint),
-        &bytes,
-    );
+    let bytes = [if protocol { 0x08 } else { 0x10 }, id, SENTINEL];
+    merge_and_check_suffix(&mut request, &bytes, 2, REQUEST_WIRE_LIMIT);
     assert_eq!(
         request.protocol.to_i32(),
         if protocol { raw } else { previous_protocol }
@@ -109,10 +109,20 @@ fn generated_field_decoders_preserve_the_single_byte_enum_numbers() {
         request.response_mode.to_i32(),
         if protocol { previous_mode } else { raw }
     );
+    assert_eq!((request.issued_at_unix, request.expires_at_unix), (0, 0));
+    assert!(request.nonce.is_empty());
+    assert!(request.audience_sha256.is_empty());
+    assert!(request.transaction_data_sha256.is_empty());
+    assert!(request.requested_claims_sha256.is_empty());
+    assert!(request.verifier_policy_sha256.is_empty());
+    assert!(request.transport_context_sha256.is_empty());
 
     let mut auth = pb::ZkPersonaCredentialEvidencePresentationAuthV1::default();
-    merge_field(&mut auth, Tag::new(1, WireType::Varint), &bytes);
+    merge_and_check_suffix(&mut auth, &[0x08, id, SENTINEL], 2, AUTH_WIRE_LIMIT);
     assert_eq!(auth.mode_id.to_i32(), raw);
+    assert!(auth.evidence_proof_set_sha256.is_empty());
+    assert!(auth.current_state_sha256.is_empty());
+    assert!(auth.verifier_request_sha256.is_empty());
     kani::cover!(protocol && id == 2);
     kani::cover!(!protocol && id == 7);
     kani::cover!(id == 127);
@@ -129,12 +139,17 @@ fn canonical_scalar_and_digest_tag_bytes_select_the_expected_field() {
     } else {
         WireType::Varint
     };
-    let bytes = [(number << 3) | if is_digest { 2 } else { 0 }, SENTINEL];
-    let mut remaining = bytes.as_slice();
+    let mut bytes: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    bytes[0] = (number << 3) | if is_digest { 2 } else { 0 };
+    let length = usize::from(kani::any::<u16>());
+    kani::assume((1..=bytes.len()).contains(&length));
+    let mut remaining = &bytes[..length];
     let tag = Tag::decode(&mut remaining).expect("single-byte tag decodes");
     assert_eq!(tag.field_number(), u32::from(number));
     assert_eq!(tag.wire_type(), wire_type);
-    assert_eq!(remaining, &[SENTINEL]);
+    assert!(core::ptr::eq(remaining, &bytes[1..length]));
+    kani::cover!(length == 1);
+    kani::cover!(length == REQUEST_WIRE_LIMIT);
 }
 
 fn merge_digest(wire: &mut impl Message, field: u8, digest: &[u8; 32]) {

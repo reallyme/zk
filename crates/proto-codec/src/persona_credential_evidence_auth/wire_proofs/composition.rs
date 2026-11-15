@@ -25,14 +25,36 @@ fn parser_visits_every_holder_field_and_consumes_the_message() {
             .expect("canonical holder fields are visited");
     assert_eq!(trace.last_field, 4);
     assert_eq!(trace.mode, mode);
+
+    // A cut immediately after any field preserves the dispatch sequence
+    // when the same owner and buffer resume in the default merge loop.
+    let completed: u8 = kani::any();
+    kani::assume((1..=4).contains(&completed));
+    let boundary = 2 + usize::from(completed - 1) * 34;
+    let mut remaining = bytes.as_slice();
+    let unknown = Cell::new(0);
+    let budget = Cell::new(AUTH_WIRE_LIMIT);
+    let context = DecodeContext::new(RECURSION_LIMIT, &unknown).with_element_memory(&budget);
+    let mut resumed = FieldVisits::<false>::default();
+    resumed
+        .merge_to_limit(&mut remaining, context, bytes.len() - boundary)
+        .expect("the prefix ends at a field boundary");
+    assert_eq!(resumed.last_field, u32::from(completed));
+    assert!(core::ptr::eq(remaining, &bytes[boundary..]));
+    resumed
+        .merge(&mut remaining, context)
+        .expect("the original suffix completes the same message");
+    assert!(remaining.is_empty());
+    assert!(resumed == trace);
     kani::cover!(private);
     kani::cover!(!private);
+    kani::cover!(completed == 2);
 }
 
 #[kani::proof]
 #[kani::unwind(12)]
 #[kani::stub(Tag::decode, decode_one_byte_tag)]
-fn canonical_request_loop_consumes_the_full_field_sequence() {
+fn canonical_request_loop_completes_from_every_field_boundary() {
     let mode: u8 = kani::any();
     kani::assume((1..=7).contains(&mode));
     let protocol = if mode == 1 { 1 } else { 2 };
@@ -41,10 +63,10 @@ fn canonical_request_loop_consumes_the_full_field_sequence() {
     let issue_field_bytes = if issued_width == 0 {
         0
     } else {
-        1 + usize::from(issued_width)
+        1 + issued_width
     };
     let expiry_offset = 208 + issue_field_bytes;
-    let length = expiry_offset + 1 + usize::from(expiry_width);
+    let length = expiry_offset + 1 + expiry_width;
     let mut source = RequestShape {
         position: 0,
         length,
@@ -55,20 +77,42 @@ fn canonical_request_loop_consumes_the_full_field_sequence() {
     let unknown = Cell::new(0);
     let budget = Cell::new(REQUEST_WIRE_LIMIT);
     let context = DecodeContext::new(RECURSION_LIMIT, &unknown).with_element_memory(&budget);
-    let mut trace = FieldVisits::<true>::default();
-    trace
+    let completed: u8 = kani::any();
+    kani::assume(completed <= 10);
+    kani::assume(completed != 9 || issued_width != 0);
+    let boundary = match completed {
+        0 => 0,
+        1 => 2,
+        2..=8 => 4 + (completed - 2) * 34,
+        9 => expiry_offset,
+        10 => length,
+        _ => unreachable!("completed is a canonical field"),
+    };
+    // Supply the prefix established by the field steps. A boundary of
+    // zero starts from the default owner and exercises the complete loop.
+    source.position = boundary;
+    let mut resumed = FieldVisits::<true> {
+        last_field: u32::from(completed),
+        protocol: if completed >= 1 { protocol } else { 0 },
+        mode: if completed >= 2 { mode } else { 0 },
+        issued_width: if completed >= 9 { issued_width } else { 0 },
+        expiry_width: if completed == 10 { expiry_width } else { 0 },
+    };
+    resumed
         .merge(&mut source, context)
-        .expect("canonical field sequence consumes");
-
+        .expect("the original suffix completes the same message");
     assert_eq!(source.position, length);
-    assert_eq!(trace.last_field, 10);
-    assert_eq!((trace.protocol, trace.mode), (protocol, mode));
+    assert_eq!(resumed.last_field, 10);
+    assert_eq!((resumed.protocol, resumed.mode), (protocol, mode));
     assert_eq!(
-        (trace.issued_width, trace.expiry_width),
+        (resumed.issued_width, resumed.expiry_width),
         (issued_width, expiry_width)
     );
     kani::cover!(issued_width == 0 && length == 210);
     kani::cover!(issued_width == 10 && expiry_width == 10 && length == 230);
+    kani::cover!(completed == 0);
+    kani::cover!(completed == 8 && issued_width == 0);
+    kani::cover!(completed == 9 && issued_width == 10);
 }
 
 fn write_digest_fields<const N: usize>(target: &mut [u8], tags: [u8; N], digests: &[[u8; 32]; N]) {
@@ -84,18 +128,21 @@ fn write_digest_fields<const N: usize>(target: &mut [u8], tags: [u8; N], digests
 // represents that prefix and all legal timestamp widths. Digest bodies are
 // opaque because the field contract advances over exactly 32 payload bytes.
 struct RequestShape {
-    position: usize,
-    length: usize,
+    // The longest canonical request is 230 bytes.
+    position: u8,
+    length: u8,
     protocol: u8,
     mode: u8,
-    expiry_offset: usize,
+    expiry_offset: u8,
 }
 
 impl Buf for RequestShape {
     fn remaining(&self) -> usize {
-        self.length
-            .checked_sub(self.position)
-            .expect("bounded message cursor")
+        usize::from(
+            self.length
+                .checked_sub(self.position)
+                .expect("bounded message cursor"),
+        )
     }
 
     fn chunk(&self) -> &[u8] {
@@ -104,6 +151,7 @@ impl Buf for RequestShape {
 
     fn advance(&mut self, bytes: usize) {
         assert!(bytes <= self.remaining());
+        let bytes = u8::try_from(bytes).expect("advance fits within a canonical request");
         self.position = self.position.checked_add(bytes).expect("bounded advance");
     }
 
@@ -114,14 +162,14 @@ impl Buf for RequestShape {
             1 => self.protocol,
             2 => 0x10,
             3 => self.mode,
-            4..208 => {
-                let offset = position - 4;
-                match offset % 34 {
-                    0 => [0x1a, 0x22, 0x2a, 0x32, 0x3a, 0x42][offset / 34],
-                    1 => 32,
-                    _ => panic!("field model reads bytes inside an opaque digest"),
-                }
-            }
+            4 => 0x1a,
+            38 => 0x22,
+            72 => 0x2a,
+            106 => 0x32,
+            140 => 0x3a,
+            174 => 0x42,
+            5 | 39 | 73 | 107 | 141 | 175 => 32,
+            4..208 => panic!("field model reads bytes inside an opaque digest"),
             _ if position == self.expiry_offset => 0x50,
             208 => 0x48,
             _ if position + 1 == self.expiry_offset || position + 1 == self.length => 1,
@@ -233,7 +281,7 @@ fn consume_timestamp(tag: Tag, source: &mut impl Buf) -> u8 {
 // The tag lemma checks the real Tag::decode for these canonical one-byte
 // tags. The loop proof retains the byte read and the cursor advance.
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
-fn decode_one_byte_tag(source: &mut impl Buf) -> Result<Tag, DecodeError> {
+pub(super) fn decode_one_byte_tag(source: &mut impl Buf) -> Result<Tag, DecodeError> {
     assert!(source.has_remaining());
     let word = source.get_u8();
     let number = word >> 3;

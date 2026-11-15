@@ -11,6 +11,8 @@ use buffa::{
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::ZkReleaseIndex;
 
+use crate::persona_credential_evidence_auth::REQUEST_WIRE_LIMIT;
+
 use super::{admit, check_size};
 
 #[kani::proof]
@@ -89,6 +91,85 @@ fn exact_wire_gate_routes_only_original_bytes_and_preserves_codec_failures() {
     kani::cover!(encoded && !encode_failed && original_len != canonical_len);
     kani::cover!(encoded && !encode_failed && original_len == canonical_len && !matching);
     kani::cover!(encoded && !encode_failed && matching && original_len == BOUND);
+}
+
+#[kani::proof]
+#[kani::unwind(258)]
+fn exact_wire_gate_preserves_owner_for_equal_bytes_through_prepared_limit() {
+    let original: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    // Use distinct owners so admission requires byte equality across the
+    // two allocations.
+    let canonical = original;
+    let length = prepared_length();
+    let input = &original[..length];
+    let decoded: u64 = kani::any();
+    assert!(!core::ptr::eq(input, &canonical[..length]));
+    assert_eq!(
+        admit(
+            input,
+            REQUEST_WIRE_LIMIT,
+            |given| {
+                assert!(core::ptr::eq(given, input));
+                Ok(decoded)
+            },
+            |owner| {
+                assert_eq!(*owner, decoded);
+                Ok(&canonical[..length])
+            },
+        ),
+        Ok(decoded)
+    );
+    kani::cover!(length == 0);
+    kani::cover!(length == REQUEST_WIRE_LIMIT);
+}
+
+#[kani::proof]
+#[kani::unwind(258)]
+fn exact_wire_gate_rejects_equal_length_mismatches_through_prepared_limit() {
+    let original: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let canonical: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let length = prepared_length();
+    let mismatched = usize::from(kani::any::<u8>());
+    kani::assume(mismatched < length);
+    kani::assume(original[mismatched] != canonical[mismatched]);
+    assert_eq!(
+        admit(
+            &original[..length],
+            REQUEST_WIRE_LIMIT,
+            |_| Ok(()),
+            |_| Ok(&canonical[..length]),
+        ),
+        Err(ZkError::new(ZkErrorReason::MalformedProtobuf))
+    );
+    kani::cover!(length == 1 && mismatched == 0);
+    kani::cover!(length == REQUEST_WIRE_LIMIT && mismatched == length - 1);
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn exact_wire_gate_rejects_unequal_lengths_through_prepared_limit() {
+    let original: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let canonical: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let original_len = prepared_length();
+    let canonical_len = prepared_length();
+    kani::assume(original_len != canonical_len);
+    assert_eq!(
+        admit(
+            &original[..original_len],
+            REQUEST_WIRE_LIMIT,
+            |_| Ok(()),
+            |_| Ok(&canonical[..canonical_len]),
+        ),
+        Err(ZkError::new(ZkErrorReason::MalformedProtobuf))
+    );
+    kani::cover!(original_len == REQUEST_WIRE_LIMIT && canonical_len == 0);
+    kani::cover!(original_len == 0 && canonical_len == REQUEST_WIRE_LIMIT);
+}
+
+fn prepared_length() -> usize {
+    let length = usize::from(kani::any::<u16>());
+    kani::assume(length <= REQUEST_WIRE_LIMIT);
+    length
 }
 
 #[kani::proof]
