@@ -10,11 +10,11 @@ use std::{
     env, fs,
     io::{self, Read},
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use reallyme_zk_api::{
-    circuits::ZkCredentialHashAlgorithm,
+    circuits::{ZkCircuitRef, ZkCredentialHashAlgorithm},
     errors::{ZkError, ZkErrorReason},
     issuer_status::{ZkIssuerStatusAuthority, ZkIssuerStatusFeed, ZkIssuerStatusListPointer},
     keys::ZkIssuerPublicKey,
@@ -23,7 +23,7 @@ use reallyme_zk_api::{
         ZkPersonaCredentialEvidenceRawPublicInputs, ZkPersonaCredentialEvidenceReplayChallenge,
         ZkPersonaCredentialEvidenceReplayError, ZkPersonaCredentialEvidenceReplayStore,
         ZkPersonaCredentialEvidenceSourceStage, ZkPersonaCredentialEvidenceStageProof,
-        ZkPersonaCredentialEvidenceStageVerifier, ZkPersonaCredentialEvidenceVerifyRequest,
+        ZkPersonaCredentialEvidenceVerifyRequest,
     },
     proofs::{ZkProofBytes, ZkProofSuite, ZkWitness},
 };
@@ -31,8 +31,9 @@ use reallyme_zk_artifacts::{
     exact_source_artifact_identity, ArtifactKind, Digest32, VerifiedArtifactBytes,
 };
 use reallyme_zk_backend_bb::{
-    BarretenbergProverCrs, BbExactCircuitArtifacts, BbPersonaCredentialEvidenceStageProveRequest,
-    NativeBarretenbergBackend,
+    BarretenbergPersonaCredentialEvidenceArtifactResolver,
+    BarretenbergPersonaCredentialEvidenceProvider, BarretenbergProverCrs, BbExactCircuitArtifacts,
+    BbPersonaCredentialEvidenceStageProveRequest, NativeBarretenbergBackend,
 };
 use reallyme_zk_proto_codec::{
     persona_credential_evidence_auth::{
@@ -127,9 +128,9 @@ struct PreparedEvidence {
     artifacts: BbExactCircuitArtifacts,
 }
 
-struct PreparedTestVerifier<'a> {
-    backend: &'a NativeBarretenbergBackend,
+struct PreparedTestResolver<'a> {
     evidence: &'a [PreparedEvidence],
+    calls: &'a AtomicUsize,
 }
 
 struct SyntheticStatusAuthority {
@@ -163,22 +164,19 @@ impl ZkIssuerStatusAuthority for SyntheticStatusAuthority {
     }
 }
 
-impl ZkPersonaCredentialEvidenceStageVerifier for PreparedTestVerifier<'_> {
-    fn verify_persona_credential_evidence_stage_proof(
+impl BarretenbergPersonaCredentialEvidenceArtifactResolver for PreparedTestResolver<'_> {
+    fn resolve_persona_credential_evidence_artifacts(
         &self,
-        proof: &ZkPersonaCredentialEvidenceStageProof,
-    ) -> Result<(), ZkError> {
-        let artifacts = self
-            .evidence
+        circuit_ref: ZkCircuitRef,
+        proof_suite: ZkProofSuite,
+    ) -> Result<BbExactCircuitArtifacts, ZkError> {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        proof_suite.require_production()?;
+        self.evidence
             .iter()
-            .find(|entry| {
-                entry.mode == proof.mode()
-                    && entry.proof.public_inputs().circuit_ref()
-                        == proof.public_inputs().circuit_ref()
-            })
-            .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))?;
-        self.backend
-            .verify_persona_credential_evidence_stage_exact_circuit(proof, &artifacts.artifacts)
+            .find(|entry| entry.artifacts.circuit_ref() == circuit_ref)
+            .map(|entry| entry.artifacts.clone())
+            .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))
     }
 }
 
@@ -325,10 +323,14 @@ fn fresh_prepared_proofs_verify_through_linked_library() -> Result<(), PreparedL
     if count != EXPECTED_PROOFS {
         return Err(PreparedLinkedTestError::Layout);
     }
-    let verifier = PreparedTestVerifier {
-        backend: &backend,
-        evidence: &verified,
-    };
+    let resolver_calls = AtomicUsize::new(0);
+    let verifier = BarretenbergPersonaCredentialEvidenceProvider::new(
+        backend,
+        PreparedTestResolver {
+            evidence: &verified,
+            calls: &resolver_calls,
+        },
+    );
     for lane in [
         ZkCredentialHashAlgorithm::Sha256,
         ZkCredentialHashAlgorithm::Poseidon2,
@@ -420,6 +422,40 @@ fn fresh_prepared_proofs_verify_through_linked_library() -> Result<(), PreparedL
             if result.mode() != mode || result.credential_hash_algorithm() != lane {
                 return Err(PreparedLinkedTestError::Layout);
             }
+            // A malformed final proof must not incur even the first key read.
+            let status_inputs = status.proof.public_inputs();
+            let malformed_status = ZkPersonaCredentialEvidenceStageProof::try_from_parts(
+                mode,
+                ZkProofSuite::PRODUCTION,
+                status.proof.artifact_set_identity_sha256(),
+                ZkProofBytes::try_copy_from_slice(&[1])?,
+                ZkPersonaCredentialEvidenceRawPublicInputs::try_copy_from_slice(
+                    status_inputs.circuit_ref(),
+                    status_inputs.as_bytes(),
+                )?,
+            )?;
+            let malformed_request = ZkPersonaCredentialEvidenceVerifyRequest::try_new(
+                mode,
+                lane,
+                ZkProofSuite::PRODUCTION,
+                &issuer_envelope.proof,
+                &claim_root.proof,
+                &signed_validity.proof,
+                &claim.proof,
+                &malformed_status,
+                &issuers,
+                &authority,
+                &name_hash,
+                b"true",
+                1_800_000_001,
+            )?;
+            let before = resolver_calls.load(Ordering::Relaxed);
+            let malformed = verify_persona_credential_evidence_with(&verifier, malformed_request);
+            assert_eq!(
+                malformed.err().map(|error| error.reason()),
+                Some(ZkErrorReason::InvalidProofEncoding)
+            );
+            assert_eq!(resolver_calls.load(Ordering::Relaxed), before);
             let mut wrong_feed = status.proof.public_inputs().status_feed()?;
             wrong_feed.root[0] ^= 1;
             let wrong_authority = SyntheticStatusAuthority {

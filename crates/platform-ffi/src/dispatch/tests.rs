@@ -153,6 +153,23 @@ fn mobile_package_verifies_prepared_proofs_from_exact_candidate() -> Result<(), 
             ZkProviderOperationOutcome::Success(result)
                 if matches!(*result, ZkProviderOperationResult::PersonaCredentialEvidenceStageVerification(_))
         ));
+        for oversized in [false, true] {
+            let mut wrong_length = package.clone();
+            if oversized {
+                wrong_length.proof.push(0);
+            } else {
+                wrong_length
+                    .proof
+                    .pop()
+                    .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+            }
+            let response = dispatch_operation(&context, &prepared_verify_request(wrong_length))?;
+            assert!(matches!(
+                decode_operation_response(response.as_slice())?.into_outcome(),
+                ZkProviderOperationOutcome::Failure(error)
+                    if error.reason() == ZkErrorReason::InvalidProofEncoding
+            ));
+        }
         let mut altered = package.clone();
         let first = altered
             .proof

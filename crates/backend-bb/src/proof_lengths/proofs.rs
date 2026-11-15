@@ -7,6 +7,7 @@ use reallyme_zk_api::{
     common_root::{
         ZkCommonCredentialRootPersonaMode as Mode, ZkCommonCredentialRootProofSlot as Slot,
     },
+    persona_evidence::ZkPersonaCredentialEvidenceSourceStage as PreparedStage,
 };
 
 use super::{
@@ -47,7 +48,7 @@ fn pinned_common_root_proof_lengths_apply_to_every_slot_and_lane() {
 
 #[kani::proof]
 #[kani::unwind(6)]
-fn status_qualified_preflight_requires_all_five_exact_lengths() {
+fn compact_and_status_qualified_preflights_require_every_exact_length() {
     let (lane, profile) = match (kani::any::<bool>(), kani::any::<bool>()) {
         (true, true) => (Lane::Sha256, Profile::CredentialSubjectClaimV1),
         (true, false) => (Lane::Sha256, Profile::PrivatePersonaClaimV1),
@@ -72,13 +73,18 @@ fn status_qualified_preflight_requires_all_five_exact_lengths() {
         (profile.source_ref(lane, Stage::Claim), claim),
     ];
     let status_ref = Mode::PrivatePersona.source_ref(lane, Slot::IssuerCredentialStatus0);
-    let result = validate_bundle_lengths(stages.into_iter(), (status_ref, status));
+    let compact_result = validate_bundle_lengths(stages.into_iter());
+    let result = validate_bundle_lengths(stages.into_iter().chain([(status_ref, status)]));
     let [required_session, required_envelope, required_root, required_claim, required_status] =
         required;
     let compact_lengths_match = session == required_session
         && envelope == required_envelope
         && root == required_root
         && claim == required_claim;
+    assert_eq!(
+        compact_result.err().map(|error| error.reason()),
+        (!compact_lengths_match).then_some(ZkErrorReason::InvalidProofEncoding)
+    );
     assert_eq!(
         result.err().map(|error| error.reason()),
         (!compact_lengths_match || status != required_status)
@@ -97,4 +103,33 @@ fn status_qualified_preflight_requires_all_five_exact_lengths() {
         result.is_ok() && lane == Lane::Poseidon2 && profile == Profile::PrivatePersonaClaimV1
     );
     kani::cover!(compact_lengths_match && status != required_status && result.is_err());
+}
+
+#[kani::proof]
+fn prepared_proof_lengths_match_the_exact_stage_in_both_lanes() {
+    let lane = if kani::any() {
+        Lane::Sha256
+    } else {
+        Lane::Poseidon2
+    };
+    let stages = [
+        (PreparedStage::IssuerEnvelope, 9_152),
+        (PreparedStage::ClaimRoot, 9_152),
+        (PreparedStage::SignedValidity, 9_152),
+        (PreparedStage::PublicClaim, 9_536),
+        (PreparedStage::PrivateClaim, 9_536),
+        (PreparedStage::CurrentState, 9_536),
+    ];
+    let index: usize = kani::any();
+    kani::assume(index < stages.len());
+    let (stage, expected) = stages[index];
+    let length: usize = kani::any();
+    let result = validate_expected_proof_len(stage.source_ref(lane), length);
+    assert_eq!(
+        result.err().map(|error| error.reason()),
+        (length != expected).then_some(ZkErrorReason::InvalidProofEncoding)
+    );
+    kani::cover!(result.is_ok() && lane == Lane::Sha256);
+    kani::cover!(result.is_ok() && lane == Lane::Poseidon2);
+    kani::cover!(result.is_err() && length == 9_152 && expected == 9_536);
 }

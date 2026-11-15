@@ -200,6 +200,11 @@ fn verify_lane(
         wrong_issuer.expected_issuer = MessageField::some(key(other_issuer));
         require_failure(context, wrong_issuer, ZkErrorReason::BindingMismatch)?;
 
+        assert!(matches!(
+            dispatch_baseline(context, operation.clone())?,
+            ZkProviderOperationOutcome::Success(result)
+                if matches!(*result, ZkProviderOperationResult::ClaimProofBundleVerification(_))
+        ));
         check_exact_proof_lengths_before_verification(context, &operation)?;
         for stage in ZkClaimProofBundleStage::ALL {
             let mut tampered = operation.clone();
@@ -284,6 +289,13 @@ fn check_exact_proof_lengths_before_verification(
                 proof.push(0);
             } else {
                 proof.pop().ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+            }
+            if stage.is_some() {
+                assert!(matches!(
+                    dispatch_baseline(context, operation.clone())?,
+                    ZkProviderOperationOutcome::Failure(error)
+                        if error.reason() == ZkErrorReason::InvalidProofEncoding
+                ));
             }
             require_failure(context, operation, ZkErrorReason::InvalidProofEncoding)?;
         }
@@ -436,12 +448,42 @@ fn dispatch(
     context: &PlatformContext,
     operation: pb::ZkStatusQualifiedClaimProofBundleVerifyOperation,
 ) -> Result<ZkProviderOperationOutcome, ZkError> {
-    let request = pb::ZkProviderOperationRequest {
-        operation: Some(
-            pb::zk_provider_operation_request::Operation::VerifyStatusQualifiedClaimProofBundle(
-                Box::new(operation),
-            ),
+    dispatch_wire(
+        context,
+        pb::zk_provider_operation_request::Operation::VerifyStatusQualifiedClaimProofBundle(
+            Box::new(operation),
         ),
+    )
+}
+
+fn dispatch_baseline(
+    context: &PlatformContext,
+    operation: pb::ZkStatusQualifiedClaimProofBundleVerifyOperation,
+) -> Result<ZkProviderOperationOutcome, ZkError> {
+    let bundle = operation
+        .status_qualified_claim_proof_bundle
+        .into_option()
+        .ok_or(ZkError::new(ZkErrorReason::InvalidClaimProofBundle))?;
+    let request = pb::ZkClaimProofBundleVerifyOperation {
+        claim_proof_bundle: bundle.claim_proof_bundle,
+        expected_binding: operation.expected_binding,
+        trusted_issuers: operation.trusted_issuers,
+        verification_time_unix: operation.verification_time_unix,
+        expected_proof_suite: operation.expected_proof_suite,
+        ..Default::default()
+    };
+    dispatch_wire(
+        context,
+        pb::zk_provider_operation_request::Operation::VerifyClaimProofBundle(Box::new(request)),
+    )
+}
+
+fn dispatch_wire(
+    context: &PlatformContext,
+    operation: pb::zk_provider_operation_request::Operation,
+) -> Result<ZkProviderOperationOutcome, ZkError> {
+    let request = pb::ZkProviderOperationRequest {
+        operation: Some(operation),
         __buffa_unknown_fields: Default::default(),
     }
     .encode_to_vec();

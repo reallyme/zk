@@ -289,12 +289,8 @@ pub(super) fn verify_persona_credential_evidence_stage(
     request_bytes: &[u8],
     proof: &ZkPersonaCredentialEvidenceStageProof,
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
-    let artifacts = context.resolve_persona_credential_evidence_artifacts(
-        proof.public_inputs().circuit_ref(),
-        proof.proof_suite(),
-    )?;
     context
         .backend()
-        .verify_persona_credential_evidence_stage_exact_circuit(proof, &artifacts)?;
+        .verify_persona_credential_evidence_stage_with_resolver(context, proof)?;
     encode_persona_credential_evidence_stage_verification_response(request_bytes, proof)
 }

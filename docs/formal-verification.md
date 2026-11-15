@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Extend early rejection to the remaining operation families, including baseline and prepared verification. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Extend early admission checks to diagnostic exact-source verification and bound witness generation and proving under the supported ingress limits. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2313,28 +2313,55 @@ They require the policy error through the full protobuf response path.
 Feed shape admission establishes the verifier-supplied metadata. Snapshot
 authentication and freshness belong to the authority and verifier checks.
 
-### Status-qualified proof lengths
+### Baseline and status-qualified proof lengths
 
-Native dispatch checks the production proof ABI for the four compact stages
-and the issuer-status stage before building the artifact resolver. The
-single-stage issuer-status adapter also checks the length before resolving
-its exact-source artifacts. The linked command builder enforces the ABI
-at the final backend boundary.
+Native dispatch checks the four compact stages against their exact
+production lengths before building the artifact resolver. The linked bundle
+provider applies the same checks for every production bundle before reading
+its first key. Status-qualified dispatch adds the issuer-status stage to
+the same preflight. The standalone issuer-status adapter checks length
+before resolving its exact-source artifacts. The linked command builder
+enforces the ABI at the final backend boundary.
 
-Kani checks the production length loop for every vector of five `usize`
-lengths in the two credential profiles and two hash lanes. The oracle lists
-the expected lengths independently of the implementation. One adapter
+Kani checks the production length loop for every vector of four or five
+`usize` lengths in the two credential profiles and two hash lanes. The oracle
+lists expected lengths independently of the implementation. One adapter
 harness checks that an incorrect length skips artifact lookup and linked
 verification in both lanes. The handoff harness models length admission
 for a small proof owner and checks that successful dispatch passes the
 original proof and public-input owners and the authorized key.
 
-The linked regression uses all four profile and hash-lane combinations.
-Each stage one byte below or above its exact length produces
-`InvalidProofEncoding`. At every later stage the regression also invalidates
-the first proof without changing its length. This checks that an incorrect
-length in a later stage takes precedence over linked verification of an
-earlier proof.
+Both linked operation routes use all four profile and hash-lane combinations.
+A proof one byte below or above its exact length produces
+`InvalidProofEncoding`. At every later stage the regression also changes
+the first proof's contents while preserving its length. This checks that an
+incorrect length in a later stage takes precedence over linked verification
+of an earlier proof. An observing provider confirms that every incorrect
+baseline length produces zero verification-key reads and zero backend calls.
+
+### Prepared proof lengths
+
+The prepared stage verifier now has an encoding preflight. The API checks
+all five original proof owners in canonical order before invoking any stage
+verification. The native Barretenberg provider requires the production
+suite and its exact length for each stage. Standalone prepared verification
+through native dispatch uses the same check before resolving artifacts.
+Other injected backends supply any additional encoding checks through the
+same preflight. Typed proof construction supplies the shared bounds.
+
+Kani checks the production table for the six prepared source stages in both
+hash lanes and every `usize` length. A standalone harness exercises the
+real dispatcher with symbolic lane, mode, and stage and confirms that a
+short proof reaches neither artifact resolution nor linked verification.
+The API dispatch harness models the preflight and cryptographic results. It
+checks exact proof owners and order, and proves that every preflight error
+skips all verification. It models the registry lookup and raw field
+admission while constructing the fixture and completed in about 62 seconds.
+The linked prepared regression verifies all five
+proofs through the native provider in each lane and mode, then submits a
+malformed last proof and observes no resolver calls. The native operation
+regression checks that all twenty standalone fixtures produce a typed
+encoding error one byte below and above their exact length.
 
 ### Common-credential-root resource admission
 

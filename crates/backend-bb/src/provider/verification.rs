@@ -14,7 +14,10 @@ use reallyme_zk_api::{
 };
 use reallyme_zk_artifacts::ProductionArtifactManifest;
 
-use crate::linked::{BbStageVerifyRequest, LinkedBarretenbergBackend};
+use crate::{
+    linked::{BbStageVerifyRequest, LinkedBarretenbergBackend},
+    proof_lengths::validate_claim_bundle_proof_lengths,
+};
 
 use super::{
     validation::{validate_hash_lane, validate_resolved_manifest, validate_stage_ref},
@@ -29,6 +32,9 @@ impl<B: LinkedBarretenbergBackend, R: BarretenbergArtifactResolver>
         bundle: &ZkClaimProofBundle,
         expected_binding: ZkSessionBinding,
     ) -> Result<(), ZkError> {
+        if bundle.proof_suite() == ZkProofSuite::PRODUCTION {
+            validate_claim_bundle_proof_lengths(bundle)?;
+        }
         let profile = bundle.bundle_kind();
         let mut credential_hash_algorithm = None;
 

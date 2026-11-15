@@ -16,7 +16,10 @@ use reallyme_zk_api::{
     keys::ZkIssuerPublicKey,
     proofs::{ZkProofSuite, ZkSessionBinding},
 };
-use reallyme_zk_backend_bb::{validate_status_qualified_proof_lengths, BarretenbergBundleProvider};
+use reallyme_zk_backend_bb::{
+    validate_claim_bundle_proof_lengths, validate_status_qualified_proof_lengths,
+    BarretenbergBundleProvider,
+};
 use reallyme_zk_proto_codec::{
     operation::{decode_operation_request, ZkNativeStageWitnessHandle, ZkProviderOperation},
     result::{
@@ -418,6 +421,7 @@ fn verify_claim_proof_bundle(
     trusted_issuers: &[ZkIssuerPublicKey],
     verification_time_unix: u64,
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
+    validate_claim_bundle_proof_lengths(claim_proof_bundle)?;
     let credential_hash_algorithm = bundle_credential_hash_algorithm(claim_proof_bundle)?;
     let resolver = context.resolver(
         claim_proof_bundle.bundle_kind(),

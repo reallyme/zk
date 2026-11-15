@@ -243,6 +243,19 @@ impl<'a> ZkPersonaCredentialEvidenceVerifyRequest<'a> {
 /// Backend verifier that resolves each exact circuit and manifest to its
 /// pinned VK, then verifies the raw proof and field stream.
 pub trait ZkPersonaCredentialEvidenceStageVerifier: Send + Sync {
+    /// Check the supported proof encoding and resource bounds without I/O,
+    /// resolving artifacts, or cryptographically verifying the proof.
+    ///
+    /// The prepared verifier runs this for every stage before verifying any
+    /// of them. The default supports backends with no additional encoding
+    /// checks beyond the typed proof package.
+    fn preflight_persona_credential_evidence_stage(
+        &self,
+        _proof: &ZkPersonaCredentialEvidenceStageProof,
+    ) -> Result<(), ZkError> {
+        Ok(())
+    }
+
     /// Verify one exact prepared credential or current-state proof package.
     fn verify_persona_credential_evidence_stage_proof(
         &self,
@@ -352,13 +365,17 @@ fn verify_required_stages(
     verifier: &dyn ZkPersonaCredentialEvidenceStageVerifier,
     request: &ZkPersonaCredentialEvidenceVerifyRequest<'_>,
 ) -> Result<(), ZkError> {
-    for proof in [
+    let stages = [
         request.issuer_envelope,
         request.claim_root,
         request.signed_validity,
         request.selected_claim,
         request.current_state,
-    ] {
+    ];
+    for proof in stages {
+        verifier.preflight_persona_credential_evidence_stage(proof)?;
+    }
+    for proof in stages {
         verifier.verify_persona_credential_evidence_stage_proof(proof)?;
     }
     Ok(())

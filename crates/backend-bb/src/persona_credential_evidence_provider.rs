@@ -13,7 +13,10 @@ use reallyme_zk_api::{
     proofs::ZkProofSuite,
 };
 
-use crate::{BbExactCircuitArtifacts, NativeBarretenbergBackend};
+use crate::{
+    prepared_verification::{validate_stage_proof_length, verify_prepared_stage_with},
+    BbExactCircuitArtifacts, NativeBarretenbergBackend,
+};
 
 /// Resolver rooted in a reviewed release index, not presentation metadata.
 /// A deployment must independently authenticate the circuit's manifest and
@@ -46,17 +49,38 @@ impl<R> ZkPersonaCredentialEvidenceStageVerifier
 where
     R: BarretenbergPersonaCredentialEvidenceArtifactResolver,
 {
+    fn preflight_persona_credential_evidence_stage(
+        &self,
+        proof: &ZkPersonaCredentialEvidenceStageProof,
+    ) -> Result<(), ZkError> {
+        validate_stage_proof_length(proof)
+    }
+
     fn verify_persona_credential_evidence_stage_proof(
         &self,
         proof: &ZkPersonaCredentialEvidenceStageProof,
     ) -> Result<(), ZkError> {
-        let artifacts = self
-            .resolver
-            .resolve_persona_credential_evidence_artifacts(
-                proof.public_inputs().circuit_ref(),
-                proof.proof_suite(),
-            )?;
         self.backend
-            .verify_persona_credential_evidence_stage_exact_circuit(proof, &artifacts)
+            .verify_persona_credential_evidence_stage_with_resolver(&self.resolver, proof)
+    }
+}
+
+impl NativeBarretenbergBackend {
+    /// Verify a single prepared stage with its exact release-pinned artifacts.
+    /// Encoding checks run before the resolver is invoked.
+    pub fn verify_persona_credential_evidence_stage_with_resolver(
+        &self,
+        resolver: &dyn BarretenbergPersonaCredentialEvidenceArtifactResolver,
+        proof: &ZkPersonaCredentialEvidenceStageProof,
+    ) -> Result<(), ZkError> {
+        verify_prepared_stage_with(
+            proof,
+            |circuit_ref, suite| {
+                resolver.resolve_persona_credential_evidence_artifacts(circuit_ref, suite)
+            },
+            |proof, artifacts| {
+                self.verify_persona_credential_evidence_stage_exact_circuit(proof, artifacts)
+            },
+        )
     }
 }

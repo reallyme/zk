@@ -17,6 +17,8 @@ mod linked;
 mod native_backend;
 #[cfg(feature = "native")]
 mod persona_credential_evidence_provider;
+#[cfg(any(feature = "native", kani))]
+mod prepared_verification;
 mod proof_lengths;
 mod provider;
 mod public_input_codec;
@@ -45,7 +47,9 @@ pub use persona_credential_evidence_provider::{
     BarretenbergPersonaCredentialEvidenceArtifactResolver,
     BarretenbergPersonaCredentialEvidenceProvider,
 };
-pub use proof_lengths::validate_status_qualified_proof_lengths;
+pub use proof_lengths::{
+    validate_claim_bundle_proof_lengths, validate_status_qualified_proof_lengths,
+};
 pub use provider::{
     BarretenbergArtifactResolver, BarretenbergArtifactStore, BarretenbergBundleProvider,
     BarretenbergCommonCredentialRootArtifactResolver, BbStageArtifacts,

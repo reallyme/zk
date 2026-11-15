@@ -4,6 +4,8 @@
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 
+use reallyme_zk_api::{claim_bundle::ZkClaimProofBundleStageProof, proofs::ZkProof};
+
 use super::{
     artifact_bytes, binding, bundle_with_hashes, production_manifest, trusted_issuer,
     verify_presentation_bound_claim_bundle_with, ArtifactBytes, ArtifactKind,
@@ -43,7 +45,10 @@ fn claim_bundle_rejects_key_substitution_and_failed_verification_at_every_stage(
                 };
                 let resolver = ManifestBackedArtifactResolver::from_configured_trust_root(
                     manifest.clone(),
-                    KeyStore { rejection },
+                    KeyStore {
+                        rejection,
+                        ..KeyStore::default()
+                    },
                 );
                 let provider = BarretenbergBundleProvider::new(backend, resolver);
                 let result = verify_presentation_bound_claim_bundle_with(
@@ -85,8 +90,86 @@ fn claim_bundle_rejects_key_substitution_and_failed_verification_at_every_stage(
     Ok(())
 }
 
+#[test]
+fn claim_bundle_checks_every_proof_length_before_loading_artifacts() -> Result<(), ZkError> {
+    for &profile in ZkClaimProofBundleKind::ALL {
+        for &lane in ZkCredentialHashAlgorithm::ALL {
+            let manifest = production_manifest(profile, lane)?;
+            for &wrong_stage in ZkClaimProofBundleStage::ALL {
+                for oversized in [false, true] {
+                    let bundle = bundle_with_hashes(
+                        profile,
+                        &[Some(lane); ZkClaimProofBundleStage::ALL.len()],
+                    )?;
+                    let mut stages = bundle.into_stage_proofs();
+                    let index = usize::from(wrong_stage.index());
+                    let proof = stages.remove(index).into_proof();
+                    let (id, circuit_ref, suite, artifact, mut bytes, inputs) =
+                        proof.into_exact_parts();
+                    if oversized {
+                        bytes.push(0);
+                    } else {
+                        bytes.pop().ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+                    }
+                    let proof = ZkProof::try_from_exact_parts(
+                        id,
+                        circuit_ref,
+                        suite,
+                        artifact,
+                        bytes,
+                        inputs,
+                    )?;
+                    stages.insert(
+                        index,
+                        ZkClaimProofBundleStageProof::try_from_parts(profile, wrong_stage, proof)?,
+                    );
+                    let bundle =
+                        ZkClaimProofBundle::try_from_stage_proofs(profile, binding(7), stages)?;
+                    let provider = BarretenbergBundleProvider::new(
+                        InspectingBackend {
+                            bundle: &bundle,
+                            rejection: None,
+                            calls: AtomicUsize::new(0),
+                        },
+                        ManifestBackedArtifactResolver::from_configured_trust_root(
+                            manifest.clone(),
+                            KeyStore::default(),
+                        ),
+                    );
+                    let result = verify_presentation_bound_claim_bundle_with(
+                        &provider,
+                        ZkPresentationBoundClaimBundleVerifyRequest::try_new(
+                            &bundle,
+                            ZkProofSuite::PRODUCTION,
+                            binding(7),
+                            &[trusted_issuer()],
+                            41,
+                        )?,
+                    );
+                    assert_eq!(
+                        result.err().map(|error| error.reason()),
+                        Some(ZkErrorReason::InvalidProofEncoding)
+                    );
+                    assert_eq!(
+                        provider
+                            .artifact_resolver()
+                            .store()
+                            .key_reads
+                            .load(Ordering::Relaxed),
+                        0
+                    );
+                    assert_eq!(provider.backend().calls.load(Ordering::Relaxed), 0);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
 struct KeyStore {
     rejection: Option<Rejection>,
+    key_reads: AtomicUsize,
 }
 
 impl BarretenbergArtifactStore for KeyStore {
@@ -101,6 +184,7 @@ impl BarretenbergArtifactStore for KeyStore {
         &self,
         manifest: &ProductionArtifactManifest,
     ) -> Result<ArtifactBytes, ZkError> {
+        self.key_reads.fetch_add(1, Ordering::Relaxed);
         if matches!(self.rejection, Some(Rejection::Key(stage)) if stage == manifest.stage()) {
             // Supply a bounded key from a different stage to exercise the
             // configured pin check before the backend can see this proof.

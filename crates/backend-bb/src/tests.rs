@@ -619,7 +619,10 @@ fn stage_proof_with_manifest_digest_and_binding(
         circuit_ref,
         ZkProofSuite::PRODUCTION,
         artifact_manifest_sha256,
-        vec![stage.index().saturating_add(1)],
+        vec![
+            stage.index().saturating_add(1);
+            crate::proof_lengths::expected_production_proof_len(circuit_ref)?
+        ],
         public_inputs_for_circuit_and_holder(circuit_ref, session_binding, holder_link_commitment)?,
     )?;
     ZkClaimProofBundleStageProof::try_from_parts(profile, stage, proof)
