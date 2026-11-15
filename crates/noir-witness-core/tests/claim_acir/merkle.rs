@@ -13,6 +13,8 @@ use super::{
 mod affine;
 #[path = "merkle/bindings.rs"]
 pub(super) mod bindings;
+#[path = "merkle/bundle_slots.rs"]
+pub(super) mod bundle_slots;
 #[path = "merkle/canonical.rs"]
 mod canonical;
 #[path = "merkle/common_credential_binding.rs"]

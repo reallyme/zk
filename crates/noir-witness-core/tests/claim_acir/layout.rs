@@ -18,6 +18,7 @@ pub(super) const DIGEST_LEN: usize = 32;
 pub(super) const SIGNATURE_BYTES: u32 = 64;
 pub(super) const SALT_BYTES: u32 = 16;
 pub(super) const EXPIRY_BITS: u32 = 64;
+pub(super) const BUNDLE_SLOTS: u32 = 4;
 
 pub(super) struct BindingInputs {
     pub(super) issuer_x: u32,
@@ -198,6 +199,7 @@ pub(super) enum Shape {
     Unsigned(u32),
     Bytes(u32),
     Path,
+    Array(u32, &'static Shape),
 }
 
 impl Shape {
@@ -216,6 +218,9 @@ impl Shape {
             (Self::Path, AbiType::Array { length, typ }) => {
                 CLAIM_TREE_DEPTH == *length && Self::Bytes(DIGEST_BYTES).matches(typ)
             }
+            (Self::Array(expected, element), AbiType::Array { length, typ }) => {
+                expected == *length && element.matches(typ)
+            }
             _ => false,
         }
     }
@@ -225,6 +230,7 @@ impl Shape {
             Self::Unsigned(_) => Some(1),
             Self::Bytes(length) => Some(length),
             Self::Path => CLAIM_TREE_DEPTH.checked_mul(DIGEST_BYTES),
+            Self::Array(length, element) => length.checked_mul(element.field_count()?),
         }
     }
 }

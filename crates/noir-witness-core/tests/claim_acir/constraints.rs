@@ -16,8 +16,8 @@ use acir::{
 use super::{
     error::{ClaimAcirError, ClaimAcirErrorReason},
     layout::{
-        ClaimMembershipInputs, BYTE_BITS, CLAIM_TREE_DEPTH, CLAIM_TREE_LEAVES, CLAIM_VALUE_BYTES,
-        INTEGER_BITS,
+        ClaimMembershipInputs, BUNDLE_SLOTS, BYTE_BITS, CLAIM_TREE_DEPTH, CLAIM_TREE_LEAVES,
+        CLAIM_VALUE_BYTES, INTEGER_BITS,
     },
 };
 
@@ -29,13 +29,30 @@ pub(super) fn prove_shape(
     opcodes: &[Opcode<FieldElement>],
     inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
+    prove_shapes_with_consequences(opcodes, &[], std::slice::from_ref(inputs))
+}
+
+pub(super) fn prove_shapes_with_consequences(
+    opcodes: &[Opcode<FieldElement>],
+    consequences: &[Opcode<FieldElement>],
+    inputs: &[ClaimMembershipInputs],
+) -> Result<(), ClaimAcirError> {
     // After range and constant substitution, moving all terms of a selected
     // comparison to one side gives a signed integer of magnitude below 2^34.
     // A modulus at least that large makes zero the only possible multiple.
     if FieldElement::modulus().bits() <= u64::from(LINEAR_DIFFERENCE_BITS) {
         return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
     }
-    let constraints = Constraints::collect(opcodes);
+    let constraints = Constraints::collect(opcodes.iter().chain(consequences));
+    inputs
+        .iter()
+        .try_for_each(|slot| prove_slot(&constraints, slot))
+}
+
+fn prove_slot(
+    constraints: &Constraints<'_>,
+    inputs: &ClaimMembershipInputs,
+) -> Result<(), ClaimAcirError> {
     let length = inputs.value_length;
     require(
         constraints.has_range(length, INTEGER_BITS),
@@ -112,6 +129,52 @@ pub(super) fn prove_shape(
     Ok(())
 }
 
+pub(super) fn bundle_selectors(
+    opcodes: &[Opcode<FieldElement>],
+    count: Witness,
+) -> Result<BundleSelectors, ClaimAcirError> {
+    if FieldElement::modulus().bits() <= u64::from(LINEAR_DIFFERENCE_BITS) {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
+    }
+    let constraints = Constraints::collect(opcodes);
+    require(
+        constraints.has_range(count, INTEGER_BITS) && constraints.is_nonzero(count),
+        ClaimAcirErrorReason::InvalidBundleCount,
+    )?;
+    let upper_bound = constraints
+        .quotients(
+            count,
+            InputSign::Negative,
+            U32_RADIX + u128::from(BUNDLE_SLOTS),
+        )
+        .find(|&quotient| constraints.is_constant(quotient, FieldElement::one()))
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidBundleCount))?;
+    let mut selectors = Vec::new();
+    for slot in 1..BUNDLE_SLOTS {
+        let start = selectors.len();
+        // With bounded count and remainder, the quotient of
+        // 2^32 + slot - count is one exactly when the slot is inactive.
+        selectors.extend(
+            constraints
+                .quotients(count, InputSign::Negative, U32_RADIX + u128::from(slot))
+                .filter(|witness| constraints.has_range(*witness, BOOLEAN_BITS))
+                .map(|witness| (witness, slot)),
+        );
+        require(
+            selectors.len() > start,
+            ClaimAcirErrorReason::MissingBundleSlotSelector { slot },
+        )?;
+    }
+    Ok(BundleSelectors {
+        upper_bound,
+        inactive: selectors,
+    })
+}
+
+pub(super) struct BundleSelectors {
+    pub(super) upper_bound: Witness,
+    pub(super) inactive: Vec<(Witness, u32)>,
+}
 fn require(condition: bool, reason: ClaimAcirErrorReason) -> Result<(), ClaimAcirError> {
     if condition {
         Ok(())
@@ -135,7 +198,7 @@ struct Constraints<'a> {
 }
 
 impl<'a> Constraints<'a> {
-    fn collect(opcodes: &'a [Opcode<FieldElement>]) -> Self {
+    fn collect(opcodes: impl IntoIterator<Item = &'a Opcode<FieldElement>>) -> Self {
         let mut constraints = Self::default();
         for opcode in opcodes {
             match opcode {

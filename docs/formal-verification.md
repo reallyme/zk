@@ -29,8 +29,8 @@ linked regressions provide evidence at different boundaries.
 
 | Circuit family | Source circuits | Verified constraints and remaining scope |
 | --- | ---: | --- |
-| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim statement remains open. |
-| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim statement remains open. |
+| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, and ordering. Its active-claim membership and bundle digest remain open. |
+| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization as the single claim, plus count, slot constraints, and ordering. Its active-claim membership and bundle digest remain open. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
@@ -207,14 +207,40 @@ checker requires the subject and persona x-coordinates to differ. Its
 the claim path. The single-claim length, value prefix, salt, and path
 checks apply to its exact ABI.
 
-The outstanding four-claim checks cover counts one through four, active
-slot selection, inactive-slot zeroing, strict ordering by name hash,
-each active leaf's membership in the same signed root, and the exact
-length-dependent `BUNDLE1` transcript.
-
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo split-authorization
 scripts/check-claim-acir.sh /absolute/path/to/nargo private-claim
+```
+
+### Four-claim authorization, slot constraints, and ordering
+
+The compiled checker verifies the exact public and private ABIs of both
+four-claim families in SHA-256 and Poseidon2. It checks the issuer-subject
+signature, session binding, and request-bound credential binding, including
+the hidden-persona authorization and subject separation in private mode.
+
+The count is a nonzero 32-bit integer at most four. For each of its four
+possible values, bounded radix equations fix the compiled slot selectors.
+Every active slot then requires a length in `1..=64`, zero padding after
+the declared value, a nonzero name hash and salt, path depth six, and an
+index below 64. For every inactive slot, the checker derives that its
+lengths, index, and every name, value, salt and path byte equal zero. This
+uses both the guarded field equations and the bounded bitwise gates in
+the compiled zero tests.
+
+For each adjacent active pair, bounded radix-256 equations determine the
+comparison of corresponding name bytes. Equality of both full names and
+every case where the first difference puts the left byte above the right
+contradict the emitted constraints. The later bytes remain arbitrary.
+Deleting the count upper bound, an inactive path-byte assertion, or a
+guarded ordering assertion makes the checker reject the artifact.
+
+The remaining circuit checks are each active slot's length-dependent
+claim digest and Merkle reconstruction, and the exact `BUNDLE1` transcript
+over the request, count, and ordered active value prefixes.
+
+```sh
+scripts/check-claim-acir.sh /absolute/path/to/nargo bundle
 ```
 
 ## Implemented Rust checks

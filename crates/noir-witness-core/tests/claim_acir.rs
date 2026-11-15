@@ -14,6 +14,8 @@ use std::{
 use noirc_artifacts::program::ProgramArtifact;
 use reallyme_zk_noir_witness_core::MAX_COMPILED_PROGRAM_ARTIFACT_JSON_BYTES;
 
+#[path = "claim_acir/bundle.rs"]
+mod bundle;
 #[path = "claim_acir/common_root_abi.rs"]
 mod common_root_abi;
 #[path = "claim_acir/constraints.rs"]

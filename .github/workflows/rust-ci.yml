@@ -1114,6 +1114,10 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" private-claim
 
+      - name: Verify compiled four-claim authorization, slot shape, and ordering
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" bundle
+
       - name: Verify prepared credential evidence from compiled Noir constraints
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" prepared

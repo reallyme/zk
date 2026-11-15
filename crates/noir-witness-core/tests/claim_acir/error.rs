@@ -24,16 +24,26 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPathDepth,
     MissingIndexRange,
     MissingIndexBound,
-    MissingPadding { position: u32 },
+    MissingPadding {
+        position: u32,
+    },
     InvalidMutation,
     InvalidHashTrace,
     InvalidLeafWiring,
-    InvalidHashWiring { level: u32 },
-    MissingDirection { level: u32 },
+    InvalidHashWiring {
+        level: u32,
+    },
+    MissingDirection {
+        level: u32,
+    },
     InvalidDigestEncoding,
-    MissingRootEquality { position: u32 },
+    MissingRootEquality {
+        position: u32,
+    },
     MissingNonzeroSalt,
-    InvalidClaimDigest { length: u32 },
+    InvalidClaimDigest {
+        length: u32,
+    },
     InvalidBindingTrace,
     MissingExpiryRange,
     InvalidExpiryEncoding,
@@ -42,10 +52,16 @@ pub(super) enum ClaimAcirErrorReason {
     MissingIssuerSignatureCheck,
     InvalidSessionHash,
     InvalidCredentialHash,
-    MissingSessionEquality { position: u32 },
-    MissingCredentialEquality { position: u32 },
+    MissingSessionEquality {
+        position: u32,
+    },
+    MissingCredentialEquality {
+        position: u32,
+    },
     MissingPreparedBindingDigest,
-    MissingPreparedBindingInputRange { witness: u32 },
+    MissingPreparedBindingInputRange {
+        witness: u32,
+    },
     InvalidPreparedBindingHash,
     InvalidPreparedHolderSignature,
     InvalidPreparedHolderAuthorization,
@@ -64,14 +80,26 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPreparedStatusChunkRange,
     MissingPreparedStatusChunkMemory,
     MissingPreparedStatusChunkIndex,
-    MissingPreparedStatusBitCheck { shift: u32 },
+    MissingPreparedStatusBitCheck {
+        shift: u32,
+    },
     MissingPreparedStatusChunkCount,
-    MissingPreparedStatusPathDepth { chunks: u64 },
+    MissingPreparedStatusPathDepth {
+        chunks: u64,
+    },
     InvalidStatusTreeTrace,
     InvalidStatusTreeLeaf,
-    InvalidStatusTreeNode { depth: u32, level: u32 },
-    InvalidStatusTreePadding { depth: u32, level: u32 },
-    InvalidStatusTreeRoot { depth: u32 },
+    InvalidStatusTreeNode {
+        depth: u32,
+        level: u32,
+    },
+    InvalidStatusTreePadding {
+        depth: u32,
+        level: u32,
+    },
+    InvalidStatusTreeRoot {
+        depth: u32,
+    },
     MissingActiveSetDepthBound,
     MissingActiveSetIndexBound,
     InvalidCommonRootSubjectJoin,
@@ -92,9 +120,37 @@ pub(super) enum ClaimAcirErrorReason {
     MissingNonzeroRequestField,
     MissingNonzeroEnvelope,
     MissingNonzeroCredentialRoot,
+    InvalidBundleCount,
+    MissingBundleNameComparison {
+        slot: u32,
+        position: u32,
+    },
+    MissingBundleNameOrdering {
+        count: u32,
+        slot: u32,
+        equal_prefix: u32,
+    },
+    MissingBundleSlotSelector {
+        slot: u32,
+    },
+    ContradictoryBundleCase {
+        count: u32,
+    },
+    MissingInactiveBundleZero {
+        count: u32,
+        slot: u32,
+        witness: u32,
+    },
+    MissingActiveBundleNonzero {
+        count: u32,
+        slot: u32,
+        witness: u32,
+    },
     MissingPersonaSubjectSeparation,
     MissingReservedLineageNameRejection,
-    MissingStatusPurposeCheck { value: u8 },
+    MissingStatusPurposeCheck {
+        value: u8,
+    },
     InvalidLineageExtract,
     InvalidLineageContext,
     InvalidLineageExpand,
@@ -104,6 +160,8 @@ pub(super) enum ClaimAcirErrorReason {
     MissingLineageClaimSalt,
     InvalidLineageClaimDigest,
     InvalidLineageLeaf,
-    InvalidLineagePath { level: u32 },
+    InvalidLineagePath {
+        level: u32,
+    },
     InvalidLineageRootEquality,
 }
