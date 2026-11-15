@@ -4,8 +4,8 @@
 
 use super::{
     fixture_error, hash,
-    prepared::{algorithm, coordinates, key, Program, PublicWitness},
-    ClaimAcirError, DigestBytes, HashLane, Reason, LEAVES, MAX_VALUE,
+    prepared::{algorithm, coordinates, key, sign, Program, PublicWitness},
+    value, ClaimAcirError, DigestBytes, HashLane, Reason, LEAVES, MAX_VALUE,
 };
 use reallyme_zk_api::{
     artifacts::ZkArtifactManifestDigest,
@@ -92,6 +92,10 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
         let sha_full = capture(&sha, full)?;
         let poseidon_short = capture(&poseidon, short)?;
         let poseidon_full = capture(&poseidon, full)?;
+        if kind == Kind::CredentialSubjectClaimV1 {
+            sha.check_subject_session_domains(&keys, short)?;
+            poseidon.check_subject_session_domains(&keys, short)?;
+        }
         for (left, right, claim) in [
             (&sha_short, &poseidon_short, short),
             (&sha_full, &poseidon_full, full),
@@ -154,6 +158,64 @@ impl Programs {
             session_binding: reference.session_binding,
             credential_binding: reference.credential_binding,
         })
+    }
+
+    fn check_subject_session_domains(
+        &self,
+        keys: &Keys,
+        claim: &Claim<'_>,
+    ) -> Result<(), ClaimAcirError> {
+        let session = Stage::ALL
+            .iter()
+            .zip(&self.programs)
+            .find_map(|(stage, program)| (*stage == Stage::Session).then_some(program))
+            .ok_or_else(fixture_error)?;
+        let reference = Reference::new(self.lane, self.kind, keys, claim)?;
+        let expected = reference.expected(self.kind, Stage::Session)?;
+        let [x, y] = coordinates(&keys.subject)?;
+        let expiry = EXPIRY.to_be_bytes();
+        let nonce = &BINDING.nonce_hash;
+        let audience = &BINDING.audience_hash;
+
+        // Use the subject's own signing key for both persona domains. Keep
+        // the genuine binding in the signature case and vice versa.
+        for (signature_domain, binding_domain) in [(b"PERS1", b"PSESB1"), (b"PERS2", b"PSESB2")] {
+            let digest = hash(
+                self.lane,
+                &[signature_domain, nonce, audience, &TRANSACTION, &expiry],
+            )?;
+            let signature = sign(&keys.subject, &digest)?;
+            let mut signature_case = expected.clone();
+            *signature_case
+                .get_mut("subject_sig")
+                .ok_or_else(fixture_error)? = value(signature.as_slice())?;
+            session.reject(
+                &signature_case,
+                "persona authorization in a credential-subject session",
+            )?;
+
+            let binding = hash(
+                self.lane,
+                &[
+                    binding_domain,
+                    &x,
+                    &y,
+                    nonce,
+                    audience,
+                    &TRANSACTION,
+                    &expiry,
+                ],
+            )?;
+            let mut binding_case = expected.clone();
+            *binding_case
+                .get_mut("session_binding")
+                .ok_or_else(fixture_error)? = value(binding)?;
+            session.reject(
+                &binding_case,
+                "persona commitment in a credential-subject session",
+            )?;
+        }
+        Ok(())
     }
 }
 

@@ -667,6 +667,39 @@ from the reserved lineage name hash. Mutations swap signature-message
 bytes, remove signature success assertions, change the expected mode tags,
 and remove the checks that rule out the two forbidden inputs.
 
+The Rust helpers use a shared framer for each purpose before selecting
+SHA-256 or Poseidon2. Kani checks each of the six production entry
+points with a modeled hash. The selected hash receives exactly one
+preimage and returns its arbitrary digest bytes to the caller. The
+proofs cover every byte of the 38-byte `LINK1` frame, the 109-byte
+authorization frame, and the 174-byte session-binding frame. They range
+over both persona modes, both SEC1 parity prefixes, all key and request
+bytes, and all expiry values. The Poseidon2 helpers propagate the modeled
+backend failure. The key-bearing temporary frames are zeroized on drop.
+An isolated mutation that swapped the audience and transaction hashes
+in the authorization frame failed the exact-byte assertion.
+
+The reviewed set of 12 domain prefixes is pairwise prefix-disjoint.
+The set includes the persona authorization and binding domains,
+credential-subject session domains, and prepared-token and presentation
+domains. `LINK1` is the shared subject-to-persona key authorization.
+The common-root private session deliberately selects the same
+`PrivatePersonaClaimV1/Session` circuit as the baseline private-persona
+session. Its `PERS2` signature and `PSESB2` binding therefore have the
+same meaning in both consumers. A registry proof checks every common-root
+slot against every baseline stage, with independently selected hash
+lanes and modes. Only the private session in the same lane has an
+identical source reference and package name. The complete presentations
+have their own remaining stages and acceptance joins.
+
+The common-root compiled tests keep the same key, request and expiry
+while signing the opposite persona domain or `SESS1`. They also replace
+only the public session binding with the opposite persona binding or
+`SESSB1` binding. The compiled credential-subject circuit is checked
+in the reverse direction with each persona domain. All combinations
+reject in both hash lanes. The witness runner requires a compiled
+execution failure for these cases.
+
 ### Common credential root attestation
 
 In both lanes, the compiled root-attestation circuit requires P-256

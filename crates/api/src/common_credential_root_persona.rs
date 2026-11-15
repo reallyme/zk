@@ -4,13 +4,14 @@
 
 //! Common-credential-root persona transcripts shared by wallets and proof adapters.
 //!
-//! These helpers mirror the fixed SHA-256 transcripts consumed by the Noir
-//! common-credential-root v1 persona circuits. Keeping them in the proof-system-agnostic
-//! API prevents SDK adapters from copying fixture-generation logic when they
-//! need to sign request-bound holder/persona authorizations.
+//! These helpers mirror the byte preimages consumed by the SHA-256 and
+//! Poseidon2 common-credential-root v1 persona circuits. The shared API
+//! lets SDK adapters sign the required request-bound authorizations
+//! without duplicating the transcript encoding.
 
 use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, Poseidon2ErrorReason};
 use crypto_sha2_256::digest as sha2_256_digest;
+use zeroize::Zeroizing;
 
 use crate::{
     common_root::{
@@ -91,11 +92,8 @@ pub fn common_credential_root_sha256_compressed_persona_key(
 pub fn common_credential_root_sha256_subject_persona_link(
     persona_key: ZkCommonCredentialRootSubjectPublicKey,
 ) -> [u8; FIELD_BYTES] {
-    let compressed = common_credential_root_sha256_compressed_persona_key(persona_key);
-    let mut preimage = [0_u8; SUBJECT_PERSONA_LINK_PREIMAGE_BYTES];
-    preimage[..LINK_DOMAIN_END].copy_from_slice(SUBJECT_PERSONA_LINK_DOMAIN);
-    preimage[LINK_COMPRESSED_START..LINK_COMPRESSED_END].copy_from_slice(&compressed);
-    sha2_256_digest(preimage.as_slice()).into_bytes()
+    let preimage = subject_persona_link_preimage(persona_key);
+    sha256_digest(preimage.as_slice())
 }
 
 /// Poseidon2 digest signed by the credential subject to authorize a persona key.
@@ -107,10 +105,7 @@ pub fn common_credential_root_sha256_subject_persona_link(
 pub fn common_credential_root_poseidon2_subject_persona_link(
     persona_key: ZkCommonCredentialRootSubjectPublicKey,
 ) -> Result<[u8; FIELD_BYTES], ZkError> {
-    let compressed = common_credential_root_sha256_compressed_persona_key(persona_key);
-    let mut preimage = [0_u8; SUBJECT_PERSONA_LINK_PREIMAGE_BYTES];
-    preimage[..LINK_DOMAIN_END].copy_from_slice(SUBJECT_PERSONA_LINK_DOMAIN);
-    preimage[LINK_COMPRESSED_START..LINK_COMPRESSED_END].copy_from_slice(&compressed);
+    let preimage = subject_persona_link_preimage(persona_key);
     poseidon2_digest(preimage.as_slice())
 }
 
@@ -125,15 +120,8 @@ pub fn common_credential_root_sha256_persona_session_authorization(
     request: ZkCommonCredentialRootRequestJoinContext,
     expiry_unix: u64,
 ) -> [u8; FIELD_BYTES] {
-    let domain = persona_authorization_domain(persona_mode);
-    let mut preimage = [0_u8; SESSION_AUTHORIZATION_PREIMAGE_BYTES];
-    preimage[..AUTH_DOMAIN_END].copy_from_slice(domain);
-    preimage[AUTH_CHALLENGE_START..AUTH_CHALLENGE_END].copy_from_slice(&request.challenge);
-    preimage[AUTH_AUDIENCE_START..AUTH_AUDIENCE_END].copy_from_slice(&request.audience_hash);
-    preimage[AUTH_TRANSACTION_START..AUTH_TRANSACTION_END]
-        .copy_from_slice(&request.transaction_data_hash);
-    preimage[AUTH_EXPIRY_START..AUTH_EXPIRY_END].copy_from_slice(&expiry_unix.to_be_bytes());
-    sha2_256_digest(preimage.as_slice()).into_bytes()
+    let preimage = persona_authorization_preimage(persona_mode, request, expiry_unix);
+    sha256_digest(preimage.as_slice())
 }
 
 /// Poseidon2 digest signed by the persona key for this exact OpenID4VP request.
@@ -142,14 +130,7 @@ pub fn common_credential_root_poseidon2_persona_session_authorization(
     request: ZkCommonCredentialRootRequestJoinContext,
     expiry_unix: u64,
 ) -> Result<[u8; FIELD_BYTES], ZkError> {
-    let domain = persona_authorization_domain(persona_mode);
-    let mut preimage = [0_u8; SESSION_AUTHORIZATION_PREIMAGE_BYTES];
-    preimage[..AUTH_DOMAIN_END].copy_from_slice(domain);
-    preimage[AUTH_CHALLENGE_START..AUTH_CHALLENGE_END].copy_from_slice(&request.challenge);
-    preimage[AUTH_AUDIENCE_START..AUTH_AUDIENCE_END].copy_from_slice(&request.audience_hash);
-    preimage[AUTH_TRANSACTION_START..AUTH_TRANSACTION_END]
-        .copy_from_slice(&request.transaction_data_hash);
-    preimage[AUTH_EXPIRY_START..AUTH_EXPIRY_END].copy_from_slice(&expiry_unix.to_be_bytes());
+    let preimage = persona_authorization_preimage(persona_mode, request, expiry_unix);
     poseidon2_digest(preimage.as_slice())
 }
 
@@ -164,17 +145,9 @@ pub fn common_credential_root_sha256_persona_session_binding(
     request: ZkCommonCredentialRootRequestJoinContext,
     expiry_unix: u64,
 ) -> [u8; FIELD_BYTES] {
-    let domain = persona_session_binding_domain(persona_mode);
-    let mut preimage = [0_u8; SESSION_BINDING_PREIMAGE_BYTES];
-    preimage[..BIND_DOMAIN_END].copy_from_slice(domain);
-    preimage[BIND_PERSONA_X_START..BIND_PERSONA_X_END].copy_from_slice(&persona_key.x);
-    preimage[BIND_PERSONA_Y_START..BIND_PERSONA_Y_END].copy_from_slice(&persona_key.y);
-    preimage[BIND_CHALLENGE_START..BIND_CHALLENGE_END].copy_from_slice(&request.challenge);
-    preimage[BIND_AUDIENCE_START..BIND_AUDIENCE_END].copy_from_slice(&request.audience_hash);
-    preimage[BIND_TRANSACTION_START..BIND_TRANSACTION_END]
-        .copy_from_slice(&request.transaction_data_hash);
-    preimage[BIND_EXPIRY_START..BIND_EXPIRY_END].copy_from_slice(&expiry_unix.to_be_bytes());
-    sha2_256_digest(preimage.as_slice()).into_bytes()
+    let preimage =
+        persona_session_binding_preimage(persona_mode, persona_key, request, expiry_unix);
+    sha256_digest(preimage.as_slice())
 }
 
 /// Poseidon2 public session binding expected by common-credential-root persona proofs.
@@ -184,8 +157,48 @@ pub fn common_credential_root_poseidon2_persona_session_binding(
     request: ZkCommonCredentialRootRequestJoinContext,
     expiry_unix: u64,
 ) -> Result<[u8; FIELD_BYTES], ZkError> {
+    let preimage =
+        persona_session_binding_preimage(persona_mode, persona_key, request, expiry_unix);
+    poseidon2_digest(preimage.as_slice())
+}
+
+fn subject_persona_link_preimage(
+    persona_key: ZkCommonCredentialRootSubjectPublicKey,
+) -> Zeroizing<[u8; SUBJECT_PERSONA_LINK_PREIMAGE_BYTES]> {
+    // Private persona proofs keep these coordinates hidden.
+    let compressed = Zeroizing::new(common_credential_root_sha256_compressed_persona_key(
+        persona_key,
+    ));
+    let mut preimage = Zeroizing::new([0_u8; SUBJECT_PERSONA_LINK_PREIMAGE_BYTES]);
+    preimage[..LINK_DOMAIN_END].copy_from_slice(SUBJECT_PERSONA_LINK_DOMAIN);
+    preimage[LINK_COMPRESSED_START..LINK_COMPRESSED_END].copy_from_slice(compressed.as_slice());
+    preimage
+}
+
+fn persona_authorization_preimage(
+    persona_mode: ZkCommonCredentialRootPersonaMode,
+    request: ZkCommonCredentialRootRequestJoinContext,
+    expiry_unix: u64,
+) -> [u8; SESSION_AUTHORIZATION_PREIMAGE_BYTES] {
+    let domain = persona_authorization_domain(persona_mode);
+    let mut preimage = [0_u8; SESSION_AUTHORIZATION_PREIMAGE_BYTES];
+    preimage[..AUTH_DOMAIN_END].copy_from_slice(domain);
+    preimage[AUTH_CHALLENGE_START..AUTH_CHALLENGE_END].copy_from_slice(&request.challenge);
+    preimage[AUTH_AUDIENCE_START..AUTH_AUDIENCE_END].copy_from_slice(&request.audience_hash);
+    preimage[AUTH_TRANSACTION_START..AUTH_TRANSACTION_END]
+        .copy_from_slice(&request.transaction_data_hash);
+    preimage[AUTH_EXPIRY_START..AUTH_EXPIRY_END].copy_from_slice(&expiry_unix.to_be_bytes());
+    preimage
+}
+
+fn persona_session_binding_preimage(
+    persona_mode: ZkCommonCredentialRootPersonaMode,
+    persona_key: ZkCommonCredentialRootSubjectPublicKey,
+    request: ZkCommonCredentialRootRequestJoinContext,
+    expiry_unix: u64,
+) -> Zeroizing<[u8; SESSION_BINDING_PREIMAGE_BYTES]> {
     let domain = persona_session_binding_domain(persona_mode);
-    let mut preimage = [0_u8; SESSION_BINDING_PREIMAGE_BYTES];
+    let mut preimage = Zeroizing::new([0_u8; SESSION_BINDING_PREIMAGE_BYTES]);
     preimage[..BIND_DOMAIN_END].copy_from_slice(domain);
     preimage[BIND_PERSONA_X_START..BIND_PERSONA_X_END].copy_from_slice(&persona_key.x);
     preimage[BIND_PERSONA_Y_START..BIND_PERSONA_Y_END].copy_from_slice(&persona_key.y);
@@ -194,7 +207,11 @@ pub fn common_credential_root_poseidon2_persona_session_binding(
     preimage[BIND_TRANSACTION_START..BIND_TRANSACTION_END]
         .copy_from_slice(&request.transaction_data_hash);
     preimage[BIND_EXPIRY_START..BIND_EXPIRY_END].copy_from_slice(&expiry_unix.to_be_bytes());
-    poseidon2_digest(preimage.as_slice())
+    preimage
+}
+
+fn sha256_digest(preimage: &[u8]) -> [u8; FIELD_BYTES] {
+    sha2_256_digest(preimage).into_bytes()
 }
 
 fn poseidon2_digest(preimage: &[u8]) -> Result<[u8; FIELD_BYTES], ZkError> {
@@ -224,6 +241,10 @@ const fn persona_authorization_domain(mode: ZkCommonCredentialRootPersonaMode) -
         ZkCommonCredentialRootPersonaMode::PublicPersona => PUBLIC_PERSONA_AUTHORIZATION_DOMAIN,
     }
 }
+
+#[cfg(kani)]
+#[path = "common_credential_root_persona/proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "common_credential_root_persona/tests.rs"]

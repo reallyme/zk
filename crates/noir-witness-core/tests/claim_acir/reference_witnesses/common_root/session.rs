@@ -48,12 +48,38 @@ pub(super) fn binding(
         Mode::PublicPersona => b"PSESB1",
         Mode::PrivatePersona => b"PSESB2",
     };
+    binding_with_tag(lane, tag, persona, expiry)
+}
+
+fn binding_with_tag(
+    lane: HashLane,
+    tag: &[u8; 6],
+    persona: &Coordinates,
+    expiry: u64,
+) -> Result<DigestBytes, ClaimAcirError> {
     hash(
         lane,
         &[
             tag,
             &persona[0],
             &persona[1],
+            &CHALLENGE,
+            &AUDIENCE,
+            &TRANSACTION,
+            &expiry.to_be_bytes(),
+        ],
+    )
+}
+
+fn authorization(
+    lane: HashLane,
+    tag: &[u8; 5],
+    expiry: u64,
+) -> Result<DigestBytes, ClaimAcirError> {
+    hash(
+        lane,
+        &[
+            tag,
             &CHALLENGE,
             &AUDIENCE,
             &TRANSACTION,
@@ -90,26 +116,22 @@ pub(super) fn check(
     if actual != expected_commitment {
         return Err(ClaimAcirError(Reason::CommonRootReferenceMismatch));
     }
-    let tag = match mode {
-        Mode::PublicPersona => b"PERS1",
-        Mode::PrivatePersona => b"PERS2",
+    let (tag, opposite_tag, opposite_mode, signature_field) = match mode {
+        Mode::PublicPersona => (
+            b"PERS1",
+            b"PERS2",
+            Mode::PrivatePersona,
+            "persona_fresh_sig",
+        ),
+        Mode::PrivatePersona => (b"PERS2", b"PERS1", Mode::PublicPersona, "persona_sig"),
     };
-    let digest = hash(
-        lane,
-        &[
-            tag,
-            &CHALLENGE,
-            &AUDIENCE,
-            &TRANSACTION,
-            &expiry.to_be_bytes(),
-        ],
-    )?;
-    let signature = sign(persona, &digest)?;
+    let signature = sign(persona, &authorization(lane, tag, expiry)?)?;
     let mut expected = request_table()?;
     expected.insert("expiry_unix".into(), uint(expiry));
     expected.insert("session_binding".into(), value(actual)?);
     expected.insert("pk_persona_x".into(), value(x)?);
     expected.insert("pk_persona_y".into(), value(y)?);
+    expected.insert(signature_field.into(), value(signature.as_slice())?);
     let session_context = SessionContext {
         challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
         audience_hash: AudienceHash::new(AUDIENCE),
@@ -118,46 +140,64 @@ pub(super) fn check(
         session_binding_hash: SessionBindingHash::new(actual),
     };
     let generated = match mode {
-        Mode::PublicPersona => {
-            expected.insert("persona_fresh_sig".into(), value(signature.as_slice())?);
-            public::generate_witness_from_artifact_json(
-                program.json()?,
-                &public::CommonCredentialRootV1PublicSessionInputs {
-                    public_inputs: public::CommonCredentialRootV1PublicSessionPublicInputs {
-                        persona_public_key: public_key([x, y]),
-                        session_context,
-                    },
-                    private_inputs: SecretInputs::new(
-                        public::CommonCredentialRootV1PublicSessionPrivateInputs {
-                            authorization: PublicPersonaSessionAuthorization {
-                                persona_fresh_signature: PersonaFreshSignature::new(signature),
-                            },
-                        },
-                    ),
+        Mode::PublicPersona => public::generate_witness_from_artifact_json(
+            program.json()?,
+            &public::CommonCredentialRootV1PublicSessionInputs {
+                public_inputs: public::CommonCredentialRootV1PublicSessionPublicInputs {
+                    persona_public_key: public_key([x, y]),
+                    session_context,
                 },
-            )
-        }
-        Mode::PrivatePersona => {
-            expected.insert("persona_sig".into(), value(signature.as_slice())?);
-            private::generate_witness_from_artifact_json(
-                program.json()?,
-                &private::PrivatePersonaClaimV1SessionInputs {
-                    public_inputs: private::PrivatePersonaClaimV1SessionPublicInputs {
-                        session_context,
-                    },
-                    private_inputs: SecretInputs::new(
-                        private::PrivatePersonaClaimV1SessionPrivateInputs {
-                            authorization: PersonaSessionAuthorization {
-                                persona_public_key: public_key([x, y]),
-                                persona_signature: PersonaSignature::new(signature),
-                            },
+                private_inputs: SecretInputs::new(
+                    public::CommonCredentialRootV1PublicSessionPrivateInputs {
+                        authorization: PublicPersonaSessionAuthorization {
+                            persona_fresh_signature: PersonaFreshSignature::new(signature),
                         },
-                    ),
+                    },
+                ),
+            },
+        ),
+        Mode::PrivatePersona => private::generate_witness_from_artifact_json(
+            program.json()?,
+            &private::PrivatePersonaClaimV1SessionInputs {
+                public_inputs: private::PrivatePersonaClaimV1SessionPublicInputs {
+                    session_context,
                 },
-            )
-        }
+                private_inputs: SecretInputs::new(
+                    private::PrivatePersonaClaimV1SessionPrivateInputs {
+                        authorization: PersonaSessionAuthorization {
+                            persona_public_key: public_key([x, y]),
+                            persona_signature: PersonaSignature::new(signature),
+                        },
+                    },
+                ),
+            },
+        ),
     };
     let observed = program.capture(generated, &expected, expiry)?;
+    // Sign with the same key and request in each protocol. A rejection
+    // then depends on the authorization transcript selected by the circuit.
+    for (other_tag, description) in [
+        (opposite_tag, "session signature for the other persona mode"),
+        (b"SESS1", "credential-subject session signature"),
+    ] {
+        let other_signature = sign(persona, &authorization(lane, other_tag, expiry)?)?;
+        replace(
+            &mut expected,
+            signature_field,
+            value(other_signature.as_slice())?,
+        )?;
+        program.reject(&expected, description)?;
+    }
+    replace(&mut expected, signature_field, value(signature.as_slice())?)?;
+
+    // Hold the valid signature fixed and change only the public commitment.
+    let opposite_binding = binding(lane, opposite_mode, &[x, y], expiry)?;
+    replace(&mut expected, "session_binding", value(opposite_binding)?)?;
+    program.reject(&expected, "session binding for the other persona mode")?;
+    let subject_binding = binding_with_tag(lane, b"SESSB1", &[x, y], expiry)?;
+    replace(&mut expected, "session_binding", value(subject_binding)?)?;
+    program.reject(&expected, "credential-subject session binding")?;
+
     // Give the changed request its exact new binding while retaining the
     // original signature. Its failure exercises the signed expiry check.
     let later = expiry.checked_add(1).ok_or_else(fixture_error)?;
