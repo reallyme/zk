@@ -21,6 +21,8 @@ use super::{
     claim_circuit, load_artifact, ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
 
+#[path = "common_root_abi/attestation.rs"]
+mod attestation;
 #[path = "common_root_abi/claim.rs"]
 mod claim;
 #[path = "common_root_abi/lineage.rs"]
@@ -133,6 +135,20 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 .private_parameters
                 .iter()
                 .all(|witness| witness.0 >= count));
+            if stage == Stage::RootAttestation {
+                assert_eq!(
+                    attestation::check(&artifact.abi, circuit, count, &fields),
+                    Ok(()),
+                    "{source:?} attestation signature and joins"
+                );
+            }
+            if stage == Stage::RootStatus {
+                assert_eq!(
+                    attestation::check_status_joins(&artifact.abi, circuit, count, &fields),
+                    Ok(()),
+                    "{source:?} active-set joins"
+                );
+            }
             if matches!(
                 stage,
                 Stage::PublicPersonaClaim | Stage::PrivatePersonaClaim

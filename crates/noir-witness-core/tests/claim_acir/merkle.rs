@@ -15,6 +15,10 @@ mod affine;
 pub(super) mod bindings;
 #[path = "merkle/canonical.rs"]
 mod canonical;
+#[path = "merkle/common_root_attestation.rs"]
+pub(super) mod common_root_attestation;
+#[path = "merkle/common_root_joins.rs"]
+pub(super) mod common_root_joins;
 #[path = "merkle/common_root_subject_join.rs"]
 pub(super) mod common_root_subject_join;
 #[path = "merkle/equations.rs"]

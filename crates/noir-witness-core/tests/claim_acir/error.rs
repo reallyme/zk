@@ -74,4 +74,11 @@ pub(super) enum ClaimAcirErrorReason {
     InvalidPreparedStatusTreeRoot { depth: u32 },
     InvalidCommonRootSubjectJoin,
     MissingCommonRootSubjectJoinSalt,
+    InvalidCommonRootAttestationSignature,
+    InvalidCommonRootAttestationDigest,
+    InvalidCommonRootAttestationIdentity,
+    InvalidCommonRootAttestationTime,
+    InvalidCommonRootJoin,
+    InvalidCommonRootAttestationJoin,
+    MissingCommonRootJoinSalt,
 }

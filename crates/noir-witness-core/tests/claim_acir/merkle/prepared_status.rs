@@ -223,12 +223,12 @@ fn nonzero(opcodes: &[Opcode<F>], equations: &Equations<'_>, input: Witness) -> 
 }
 
 #[derive(Clone, Copy)]
-enum Operand {
+pub(super) enum Operand {
     Witness(Witness),
     Literal(u64),
 }
 
-fn comparison_constraint(
+pub(super) fn comparison_constraint(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
     lower: Operand,

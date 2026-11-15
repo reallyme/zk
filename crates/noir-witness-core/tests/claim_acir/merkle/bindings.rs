@@ -11,7 +11,7 @@ use acir::{
     AcirField, FieldElement as F,
 };
 
-use crate::layout::{ClaimInputs, DIGEST_BYTES, EXPIRY_BITS, SIGNATURE_BYTES};
+use crate::layout::{ClaimInputs, DIGEST_BYTES, SIGNATURE_BYTES};
 
 use super::{
     affine::{evaluate, Affine, Values},
@@ -206,16 +206,27 @@ pub(super) fn expiry_bytes(
     equations: &Equations<'_>,
     expiry: Witness,
 ) -> Result<[Witness; EXPIRY_BYTES], ClaimAcirError> {
-    if !equations.fits(expiry, EXPIRY_BITS) {
+    unsigned_be_bytes(equations, expiry)
+}
+
+pub(super) fn unsigned_be_bytes<const N: usize>(
+    equations: &Equations<'_>,
+    input: Witness,
+) -> Result<[Witness; N], ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidExpiryEncoding);
+    let bits = u32::try_from(N)
+        .ok()
+        .and_then(|width| width.checked_mul(BYTE_BITS))
+        .ok_or(invalid)?;
+    if !equations.fits(input, bits) {
         return Err(ClaimAcirError(ClaimAcirErrorReason::MissingExpiryRange));
     }
     // The ABI field and each bounded quotient have a unique unsigned
     // division. In big-endian order select its high byte, the low byte of
     // each shifted quotient, and finally the low byte of expiry itself.
-    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidExpiryEncoding);
-    let high_shift = EXPIRY_BITS.checked_sub(BYTE_BITS).ok_or(invalid)?;
+    let high_shift = bits.checked_sub(BYTE_BITS).ok_or(invalid)?;
     let high = equations
-        .divisions(expiry, high_shift)
+        .divisions(input, high_shift)
         .map(|division| division.quotient)
         .find(|byte| equations.fits(*byte, BYTE_BITS))
         .ok_or(invalid)?;
@@ -223,7 +234,7 @@ pub(super) fn expiry_bytes(
     for offset in (1..high_shift / BYTE_BITS).rev() {
         let shift = offset.checked_mul(BYTE_BITS).ok_or(invalid)?;
         let byte = equations
-            .divisions(expiry, shift)
+            .divisions(input, shift)
             .flat_map(|division| equations.divisions(division.quotient, BYTE_BITS))
             .map(|division| division.remainder)
             .next()
@@ -231,7 +242,7 @@ pub(super) fn expiry_bytes(
         bytes.push(byte);
     }
     let low = equations
-        .divisions(expiry, BYTE_BITS)
+        .divisions(input, BYTE_BITS)
         .find(|division| {
             equations
                 .divisions(division.quotient, BYTE_BITS)
@@ -244,7 +255,7 @@ pub(super) fn expiry_bytes(
     bytes.try_into().map_err(|_| invalid)
 }
 
-fn sha_stages<const N: usize>(
+pub(super) fn sha_stages<const N: usize>(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
     lengths: [usize; N],
