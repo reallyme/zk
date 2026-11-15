@@ -29,8 +29,8 @@ linked regressions provide evidence at different boundaries.
 
 | Circuit family | Source circuits | Verified constraints and remaining scope |
 | --- | ---: | --- |
-| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, and ordering. Its active-claim membership and bundle digest remain open. |
-| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization as the single claim, plus count, slot constraints, and ordering. Its active-claim membership and bundle digest remain open. |
+| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, and each active claim's digest and membership. Its bundle digest remains open. |
+| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, and each active claim's digest and membership. Its bundle digest remains open. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
@@ -212,7 +212,7 @@ scripts/check-claim-acir.sh /absolute/path/to/nargo split-authorization
 scripts/check-claim-acir.sh /absolute/path/to/nargo private-claim
 ```
 
-### Four-claim authorization, slot constraints, and ordering
+### Four-claim authorization, slot constraints, and membership
 
 The compiled checker verifies the exact public and private ABIs of both
 four-claim families in SHA-256 and Poseidon2. It checks the issuer-subject
@@ -235,9 +235,18 @@ contradict the emitted constraints. The later bytes remain arbitrary.
 Deleting the count upper bound, an inactive path-byte assertion, or a
 guarded ordering assertion makes the checker reject the artifact.
 
-The remaining circuit checks are each active slot's length-dependent
-claim digest and Merkle reconstruction, and the exact `BUNDLE1` transcript
-over the request, count, and ordered active value prefixes.
+For each slot, the Merkle checker specializes only equations whose facts
+hold for every count that activates that slot. It verifies the exact
+`CLM1` length encoding, value prefix, and salt for all 64 admissible lengths.
+It verifies the `LEAF1` hash of the name and claim digest, both directions
+at each of the six `NODE1` hashes, and equality of all 32 reconstructed
+root bytes to the root used in `CREDB1`. Guarded digest encodings are
+derived from bounded radix equations and the active branch. Changing an
+active claim's commitment tag or removing its guarded root equality makes
+the checker reject the trace.
+
+The remaining circuit check is the exact `BUNDLE1` transcript over the
+request, count, and ordered active value prefixes.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo bundle
@@ -832,7 +841,8 @@ minutes in separate local runs.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
-These times exclude Nargo compilation. The constraint checks run
+The four-claim checks took about 88 seconds together with one test per
+hash lane. These times exclude Nargo compilation. The constraint checks run
 in the 180-minute production-circuits job with toolchain setup and linked
 proving and verification. A Rust test runner message after 60 seconds
 reports a test that is still running.

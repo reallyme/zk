@@ -46,6 +46,24 @@ fn prove_lengths(
     stage: &InnerStage,
     lengths: impl Iterator<Item = u32>,
 ) -> Result<(), ClaimAcirError> {
+    let prefix = opcodes
+        .get(..stage.leaf_start)
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace))?;
+    let salt = input_bytes(inputs.salt_start, SALT_BYTES)
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidAbi))?;
+    if locate_nonzero_salt_check(prefix, &Equations::new(opcodes).constants, &salt).is_none() {
+        return Err(ClaimAcirError(ClaimAcirErrorReason::MissingNonzeroSalt));
+    }
+    prove_known_nonzero(lane, opcodes, inputs, stage, lengths)
+}
+
+pub(super) fn prove_known_nonzero(
+    lane: HashLane,
+    opcodes: &[Opcode<F>],
+    inputs: &ClaimMembershipInputs,
+    stage: &InnerStage,
+    lengths: impl Iterator<Item = u32>,
+) -> Result<(), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
     let value = input_bytes(inputs.value_start, CLAIM_VALUE_BYTES).ok_or(invalid)?;
     let salt = input_bytes(inputs.salt_start, SALT_BYTES).ok_or(invalid)?;
@@ -58,9 +76,6 @@ fn prove_lengths(
         .get(..stage.leaf_start)
         .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace))?;
     let program = Program::new(prefix);
-    if zero_salt_contradiction(&program, &equations.constants, &salt).is_none() {
-        return Err(ClaimAcirError(ClaimAcirErrorReason::MissingNonzeroSalt));
-    }
     // The preceding shape proof restricts length to this finite domain.
     // Value and salt bytes remain independent symbols in every case.
     for length in lengths {

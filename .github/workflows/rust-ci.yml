@@ -1114,7 +1114,7 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" private-claim
 
-      - name: Verify compiled four-claim authorization, slot shape, and ordering
+      - name: Verify compiled four-claim authorization, ordering, and membership
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" bundle
 

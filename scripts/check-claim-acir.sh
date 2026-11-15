@@ -43,8 +43,8 @@ case "$scope" in
       credential_subject_claim_v1/claim_bundle_4
       private_persona_claim_v1/claim_bundle_4
     )
-    test_filter=four_claim_bundle_acir_enforces_authorization_and_slot_shape
-    expected_tests=1
+    test_filter=four_claim_bundle_acir_
+    expected_tests=2
     ;;
   prepared)
     circuits=(

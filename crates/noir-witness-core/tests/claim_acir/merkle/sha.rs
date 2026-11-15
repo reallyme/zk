@@ -133,32 +133,41 @@ fn inner_cut(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> Result<Digest,
         else {
             continue;
         };
-        // The hint locates candidate bytes. The claim digest checker
-        // separately derives those bytes from the output constraints.
-        if word.mul_terms.len() != 2 {
-            continue;
-        }
         let Some(radix) = radix.to_const().and_then(F::try_to_u32) else {
             continue;
         };
         word_parts.push((word, radix, *quotient, *remainder));
     }
+    // Each mux word starts with a 24-bit division. Some guarded paths
+    // put the same word in a fresh witness before dividing it again.
+    // The hint only locates candidate bytes. The digest checker proves
+    // the selected bytes from the constrained compression outputs.
+    let boundaries: Vec<_> = word_parts
+        .iter()
+        .enumerate()
+        .filter_map(|(position, (word, radix, _, _))| {
+            (*radix == HIGH_BYTE_RADIX && word.mul_terms.len() == 2).then_some(position)
+        })
+        .chain([word_parts.len()])
+        .collect();
     let mut bytes = Vec::new();
-    for (word, radix, high, _) in &word_parts {
-        if *radix != HIGH_BYTE_RADIX {
-            continue;
-        }
-        let upper_half = word_parts
+    for window in boundaries.windows(2) {
+        let [start, end] = window else {
+            return Err(invalid);
+        };
+        let [(_, _, high, _), rest @ ..] = word_parts.get(*start..*end).ok_or(invalid)? else {
+            return Err(invalid);
+        };
+        let (word, _, upper_half, _) = rest
             .iter()
-            .find(|(candidate, radix, _, _)| *candidate == *word && *radix == HALF_WORD_RADIX)
-            .map(|(_, _, quotient, _)| *quotient)
+            .find(|(_, radix, _, _)| *radix == HALF_WORD_RADIX)
             .ok_or(invalid)?;
         let upper = equations
-            .divisions(upper_half, BYTE_BITS)
+            .divisions(*upper_half, BYTE_BITS)
             .next()
             .ok_or(invalid)?
             .remainder;
-        let mut low_parts = word_parts
+        let mut low_parts = rest
             .iter()
             .filter(|(candidate, radix, _, _)| *candidate == *word && *radix == BYTE_RADIX);
         let (_, _, penultimate_input, _) = low_parts.next().ok_or(invalid)?;

@@ -88,18 +88,39 @@ pub(super) fn prove(
     inputs: &ClaimMembershipInputs,
 ) -> Result<InnerStage, ClaimAcirError> {
     super::constraints::prove_shape(opcodes, inputs)?;
+    let equations = Equations::new(opcodes);
+    let (claim, root) = prove_hash_chain(lane, opcodes, &equations, inputs)?;
+    for (position, (actual, expected)) in (0..DIGEST_BYTES).zip(
+        root.digest
+            .into_iter()
+            .zip(digest_range(inputs.root_start)?),
+    ) {
+        if !equations.equal(actual, expected) {
+            return Err(ClaimAcirError(ClaimAcirErrorReason::MissingRootEquality {
+                position,
+            }));
+        }
+    }
+    Ok(claim)
+}
+
+fn prove_hash_chain(
+    lane: HashLane,
+    opcodes: &[Opcode<FieldElement>],
+    equations: &Equations<'_>,
+    inputs: &ClaimMembershipInputs,
+) -> Result<(InnerStage, Stage), ClaimAcirError> {
     // The largest bounded quotient and remainder equation fits below
     // 2^128. This also covers word packing and canonical byte comparisons.
     if FieldElement::modulus().bits() <= equations::DIVISION_BOUND_BITS {
         return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
     }
-    let equations = Equations::new(opcodes);
     let (claim, stages) = match lane {
-        HashLane::Poseidon2 => poseidon::trace(opcodes, &equations)?,
-        HashLane::Sha256 => sha::trace(opcodes, &equations)?,
+        HashLane::Poseidon2 => poseidon::trace(opcodes, equations)?,
+        HashLane::Sha256 => sha::trace(opcodes, equations)?,
     };
     let [leaf, nodes @ ..] = &stages;
-    if !verify_leaf(lane, opcodes, &equations, leaf, &claim.digest, inputs) {
+    if !verify_leaf(lane, opcodes, equations, leaf, &claim.digest, inputs) {
         return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidLeafWiring));
     }
     let mut current = leaf.digest;
@@ -162,16 +183,11 @@ pub(super) fn prove(
         current = stage.digest;
         previous_end = stage.end;
     }
-    for (position, (actual, expected)) in
-        (0..DIGEST_BYTES).zip(current.into_iter().zip(digest_range(inputs.root_start)?))
-    {
-        if !equations.equal(actual, expected) {
-            return Err(ClaimAcirError(ClaimAcirErrorReason::MissingRootEquality {
-                position,
-            }));
-        }
-    }
-    Ok(claim)
+    let root = stages
+        .into_iter()
+        .last()
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace))?;
+    Ok((claim, root))
 }
 
 pub(super) fn check_mutations(

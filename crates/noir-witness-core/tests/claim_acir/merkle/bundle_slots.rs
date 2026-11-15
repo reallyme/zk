@@ -15,10 +15,14 @@ use crate::{
     },
 };
 
-use super::{digest_range, ClaimAcirError, ClaimAcirErrorReason as Reason, DIGEST_BYTES};
+use super::{digest_range, ClaimAcirError, ClaimAcirErrorReason as Reason, HashLane, DIGEST_BYTES};
 
+#[path = "bundle_slots/aliases.rs"]
+mod aliases;
 #[path = "bundle_slots/facts.rs"]
 mod facts;
+#[path = "bundle_slots/membership.rs"]
+mod membership;
 #[path = "bundle_slots/ordering.rs"]
 mod ordering;
 
@@ -28,6 +32,7 @@ use ordering::Ordering;
 pub(crate) const SLOT_COUNT: usize = 4;
 
 pub(crate) fn check(
+    lane: HashLane,
     opcodes: &[Opcode<F>],
     count: Witness,
     slots: &[ClaimMembershipInputs; SLOT_COUNT],
@@ -35,13 +40,16 @@ pub(crate) fn check(
     let selectors = bundle_selectors(opcodes, count)?;
     let premises = Premises::new(opcodes);
     let ordering = Ordering::read(opcodes, slots)?;
+    let mut cases = Vec::new();
     for selected in 1..=BUNDLE_SLOTS {
         let facts = case_facts(&premises, count, &selectors.inactive, selected)?;
         check_case(opcodes, &premises, &facts, selected, slots)?;
         ordering.check(&premises, &facts, selected)?;
+        cases.push(facts);
     }
 
-    check_mutations(opcodes, &premises, &ordering, count, &selectors, slots)
+    check_mutations(opcodes, &premises, &ordering, count, &selectors, slots)?;
+    membership::check(lane, opcodes, &premises, slots, &cases)
 }
 
 fn check_mutations(

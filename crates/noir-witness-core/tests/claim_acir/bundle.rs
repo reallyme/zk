@@ -84,102 +84,107 @@ const SLOTS_ABI: [Parameter; 7] = [
 
 #[test]
 #[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with bundle"]
-fn four_claim_bundle_acir_enforces_authorization_and_slot_shape() -> Result<(), ClaimAcirError> {
+fn four_claim_bundle_acir_sha256() -> Result<(), ClaimAcirError> {
+    check_bundle(Lane::Sha256, HashLane::Sha256)
+}
+
+#[test]
+#[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with bundle"]
+fn four_claim_bundle_acir_poseidon2() -> Result<(), ClaimAcirError> {
+    check_bundle(Lane::Poseidon2, HashLane::Poseidon2)
+}
+
+fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
     let root = env::var_os(CIRCUITS_ROOT_ENV)
         .map(PathBuf::from)
         .ok_or(ClaimAcirError(Reason::ArtifactUnavailable))?;
-    for (lane, hash) in [
-        (Lane::Sha256, HashLane::Sha256),
-        (Lane::Poseidon2, HashLane::Poseidon2),
+    for family in [
+        Family::CredentialSubjectClaimV1,
+        Family::PrivatePersonaClaimV1,
     ] {
-        for family in [
-            Family::CredentialSubjectClaimV1,
-            Family::PrivatePersonaClaimV1,
-        ] {
-            let source = ZkCircuitRef::new(lane, family, Stage::ClaimBundle4);
-            assert!(ZkCircuitRef::ALL.contains(&source));
-            let package = format!("credential_{}_claim_bundle_4.json", family.source_dir());
-            let artifact = load_artifact(
-                &root
-                    .join(lane.source_dir())
-                    .join("families")
-                    .join(family.source_dir())
-                    .join("claim_bundle_4/target")
-                    .join(package),
-            )?;
-            let circuit = claim_circuit(&artifact)?;
-            let (common, link, slots) = offsets(&artifact.abi, circuit, family)?;
-            let [issuer_x, issuer_y, challenge, audience, transaction, expiry, session, credential, count, _bundle_hash, envelope, root, issuer_signature, subject_x, subject_y] =
-                common;
-            let issuer = [issuer_x, issuer_y];
-            let request = [challenge, audience, transaction];
-            let subject = [subject_x, subject_y];
-            let expiry = Witness(expiry);
-            let opcodes = &circuit.opcodes;
-            let slots: [ClaimMembershipInputs; SLOT_COUNT] = (0..BUNDLE_SLOTS)
-                .map(|slot| slot_inputs(root, slots, slot))
-                .collect::<Result<Vec<_>, _>>()?
-                .try_into()
-                .map_err(|_| invalid_layout())?;
-            assert_eq!(
-                bundle_slots::check(opcodes, Witness(count), &slots),
-                Ok(()),
-                "{source:?} bounded count and slot shape",
-            );
-            check_subject_binding(
+        let source = ZkCircuitRef::new(lane, family, Stage::ClaimBundle4);
+        assert!(ZkCircuitRef::ALL.contains(&source));
+        let package = format!("credential_{}_claim_bundle_4.json", family.source_dir());
+        let artifact = load_artifact(
+            &root
+                .join(lane.source_dir())
+                .join("families")
+                .join(family.source_dir())
+                .join("claim_bundle_4/target")
+                .join(package),
+        )?;
+        let circuit = claim_circuit(&artifact)?;
+        let (common, link, slots) = offsets(&artifact.abi, circuit, family)?;
+        let [issuer_x, issuer_y, challenge, audience, transaction, expiry, session, credential, count, _bundle_hash, envelope, root, issuer_signature, subject_x, subject_y] =
+            common;
+        let issuer = [issuer_x, issuer_y];
+        let request = [challenge, audience, transaction];
+        let subject = [subject_x, subject_y];
+        let expiry = Witness(expiry);
+        let opcodes = &circuit.opcodes;
+        let slots: [ClaimMembershipInputs; SLOT_COUNT] = (0..BUNDLE_SLOTS)
+            .map(|slot| slot_inputs(root, slots, slot))
+            .collect::<Result<Vec<_>, _>>()?
+            .try_into()
+            .map_err(|_| invalid_layout())?;
+        assert_eq!(
+            bundle_slots::check(hash, opcodes, Witness(count), &slots),
+            Ok(()),
+            "{source:?} slot constraints and membership",
+        );
+        check_subject_binding(
+            hash,
+            opcodes,
+            Signer {
+                x: issuer_x,
+                y: issuer_y,
+                signature: issuer_signature,
+            },
+            envelope,
+            subject,
+        )?;
+        let (authority, coordinates) = if let Some([x, y, signature]) = link {
+            let persona = [x, y];
+            check_subject_separation(opcodes, subject_x, x)?;
+            prepared_signatures::check_mutations(
                 hash,
                 opcodes,
-                Signer {
-                    x: issuer_x,
-                    y: issuer_y,
-                    signature: issuer_signature,
-                },
-                envelope,
-                subject,
-            )?;
-            let (authority, coordinates) = if let Some([x, y, signature]) = link {
-                let persona = [x, y];
-                check_subject_separation(opcodes, subject_x, x)?;
-                prepared_signatures::check_mutations(
-                    hash,
-                    opcodes,
-                    Edge::SubjectLink {
-                        subject: Signer {
-                            x: subject_x,
-                            y: subject_y,
-                            signature,
-                        },
-                        target: persona,
+                Edge::SubjectLink {
+                    subject: Signer {
+                        x: subject_x,
+                        y: subject_y,
+                        signature,
                     },
-                )?;
-                (Authority::PrivatePersona, persona)
-            } else {
-                (Authority::Subject, subject)
-            };
-            request_session::check_binding(
-                hash,
-                opcodes,
-                request_session::Inputs {
-                    authority,
-                    coordinates,
-                    request,
-                    expiry,
-                    binding: session,
+                    target: persona,
                 },
             )?;
-            common_credential_binding::check(
-                hash,
-                opcodes,
-                common_credential_binding::Inputs {
-                    issuer,
-                    envelope,
-                    root,
-                    request,
-                    expiry,
-                    public_binding: credential,
-                },
-            )?;
-        }
+            (Authority::PrivatePersona, persona)
+        } else {
+            (Authority::Subject, subject)
+        };
+        request_session::check_binding(
+            hash,
+            opcodes,
+            request_session::Inputs {
+                authority,
+                coordinates,
+                request,
+                expiry,
+                binding: session,
+            },
+        )?;
+        common_credential_binding::check(
+            hash,
+            opcodes,
+            common_credential_binding::Inputs {
+                issuer,
+                envelope,
+                root,
+                request,
+                expiry,
+                public_binding: credential,
+            },
+        )?;
     }
     Ok(())
 }

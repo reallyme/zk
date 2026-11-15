@@ -6,12 +6,15 @@ use std::collections::{BTreeMap, VecDeque};
 
 use acir::{
     circuit::{
+        brillig::BrilligInputs,
         opcodes::{BlackBoxFuncCall, FunctionInput},
         Opcode,
     },
     native_types::{Expression, Witness},
     AcirField, FieldElement as F,
 };
+
+use crate::merkle::equations::{RangeBounds, DIVISION_BOUND_BITS};
 
 pub(super) type Constants = BTreeMap<Witness, F>;
 
@@ -20,6 +23,7 @@ pub(super) type Constants = BTreeMap<Witness, F>;
 pub(super) struct Premises<'a> {
     rules: Vec<&'a Opcode<F>>,
     dependents: BTreeMap<Witness, Vec<&'a Opcode<F>>>,
+    ranges: RangeBounds,
 }
 
 impl<'a> Premises<'a> {
@@ -27,6 +31,7 @@ impl<'a> Premises<'a> {
         let mut premises = Self {
             rules: Vec::new(),
             dependents: BTreeMap::new(),
+            ranges: RangeBounds::from_opcodes(opcodes),
         };
         for opcode in opcodes {
             let mut depend_on =
@@ -66,7 +71,12 @@ impl<'a> Premises<'a> {
         assumptions: impl IntoIterator<Item = (Witness, F)>,
     ) -> Option<Constants> {
         let pending = self.rules.iter().copied().collect();
-        self.close(Constants::new(), pending, assumptions)
+        self.close(Constants::new(), pending, assumptions, None)
+    }
+
+    pub(super) fn refine(&self, facts: Constants) -> Option<Constants> {
+        let pending = self.rules.iter().copied().collect();
+        self.close(facts, pending, [], Some(&self.ranges))
     }
 
     pub(super) fn contradicted_by(
@@ -74,7 +84,7 @@ impl<'a> Premises<'a> {
         facts: &Constants,
         assumptions: impl IntoIterator<Item = (Witness, F)>,
     ) -> bool {
-        self.close(facts.clone(), VecDeque::new(), assumptions)
+        self.close(facts.clone(), VecDeque::new(), assumptions, None)
             .is_none()
     }
 
@@ -108,11 +118,13 @@ impl<'a> Premises<'a> {
         facts: Constants,
         pending: VecDeque<&'a Opcode<F>>,
         assumptions: impl IntoIterator<Item = (Witness, F)>,
+        ranges: Option<&RangeBounds>,
     ) -> Option<Constants> {
         let mut state = State {
             facts,
             pending,
             dependents: &self.dependents,
+            ranges,
         };
         for (witness, value) in assumptions {
             state.force(witness, value)?;
@@ -128,6 +140,7 @@ struct State<'a, 'rules> {
     facts: Constants,
     pending: VecDeque<&'rules Opcode<F>>,
     dependents: &'a BTreeMap<Witness, Vec<&'rules Opcode<F>>>,
+    ranges: Option<&'a RangeBounds>,
 }
 
 impl State<'_, '_> {
@@ -167,6 +180,19 @@ impl State<'_, '_> {
                             -reduced.q_c / *coefficient
                         };
                         self.force(*witness, value)
+                    }
+                    ([], [left, right]) => {
+                        if let Some([(quotient, high), (remainder, low)]) =
+                            self.ranges.and_then(|ranges| {
+                                bounded_division(*left, *right, reduced.q_c, ranges).or_else(|| {
+                                    bounded_division(*right, *left, reduced.q_c, ranges)
+                                })
+                            })
+                        {
+                            self.force(quotient, high)?;
+                            self.force(remainder, low)?;
+                        }
+                        Some(())
                     }
                     _ => Some(()),
                 }
@@ -212,6 +238,75 @@ impl State<'_, '_> {
             FunctionInput::Constant(constant) => Some(constant),
         }
     }
+}
+
+fn bounded_division(
+    (q, quotient): (F, Witness),
+    (r, remainder): (F, Witness),
+    constant: F,
+    ranges: &RangeBounds,
+) -> Option<[(Witness, F); 2]> {
+    if F::modulus().bits() <= DIVISION_BOUND_BITS || !ranges.fits(quotient, u64::BITS) {
+        return None;
+    }
+    let scaled = |value: F| {
+        if r == F::one() {
+            value
+        } else if r == -F::one() {
+            -value
+        } else {
+            value / r
+        }
+    };
+    let radix = scaled(q)
+        .try_to_u64()
+        .filter(|value| *value > 1 && value.is_power_of_two())?;
+    if !ranges.fits(remainder, radix.trailing_zeros()) {
+        return None;
+    }
+    // Both the bounded radix expansion and the canonical numerator fit
+    // below 2^128, so the field equation fixes the ordinary divmod.
+    let numerator = scaled(-constant).try_into_u128()?;
+    let radix = u128::from(radix);
+    Some([
+        (quotient, F::from(numerator / radix)),
+        (remainder, F::from(numerator % radix)),
+    ])
+}
+
+pub(super) fn specialize(opcode: &Opcode<F>, constants: &Constants) -> Opcode<F> {
+    match opcode {
+        Opcode::AssertZero(expression) if uses_known(expression, constants) => {
+            Opcode::AssertZero(substitute(expression, constants))
+        }
+        Opcode::BrilligCall { inputs, .. } => {
+            // The hint locates digest byte candidates. Specializing it can
+            // expose a branch's underlying state witness. The checker still
+            // derives its digest encoding from the arithmetic constraints.
+            let mut changed = opcode.clone();
+            if let Opcode::BrilligCall {
+                inputs: changed_inputs,
+                ..
+            } = &mut changed
+            {
+                for (source, target) in inputs.iter().zip(changed_inputs) {
+                    if let BrilligInputs::Single(expression) = source {
+                        *target = BrilligInputs::Single(substitute(expression, constants));
+                    }
+                }
+            }
+            changed
+        }
+        _ => opcode.clone(),
+    }
+}
+
+pub(super) fn constant_assertions(facts: &Constants) -> impl Iterator<Item = Opcode<F>> + '_ {
+    facts.iter().map(|(&witness, &value)| {
+        let mut expression = Expression::from(witness);
+        expression.q_c = -value;
+        Opcode::AssertZero(expression)
+    })
 }
 
 fn uses_known(expression: &Expression<F>, constants: &Constants) -> bool {
