@@ -272,6 +272,28 @@ with identical authenticated status values are equivalent at the join
 boundary. Request uniqueness and the selection of current signed snapshots
 depend on verifier-owned nonce and freshness policy.
 
+## Prepared credential token joins
+
+The pairwise join checker requires the selected claim and another stage to
+share the hash lane, masked proof suite, issuer and holder coordinates,
+token nonce, credential binding, and both proof interval endpoints. Kani
+checks every combination of substitutions in those ten components in both
+hash lanes. Separate checks cover unmasked suites and the reserved zero nonce,
+credential binding, and holder key on either side. The interval checks use
+arbitrary ordered `u64` endpoints. The verifier clock must be in the prepared
+interval, including its start and excluding its end, and the prepared interval
+must be contained within the issuer's signed interval.
+
+The private token authorization uses SHA-256 in both lanes. Kani checks all
+88 bytes of the `PKAUTH1` preimage, including the parity tag and x coordinate
+of the compressed holder key, the nonce, and both big-endian endpoints.
+The separate `PRECB2` transcript uses the selected credential hash lane.
+Kani checks all 310 bytes, including the issuer coordinates, hidden envelope
+and claim root, hidden subject key, public holder key, nonce, and both
+big-endian endpoints. These are preimage checks. Binding distinct inputs to
+distinct digest values relies on collision resistance. Native tests check
+the credential-binding digest vectors in both hash lanes.
+
 ## Signed root-status admission and rollback protection
 
 The snapshot API harnesses call `verify_root_status_snapshot` with a modeled

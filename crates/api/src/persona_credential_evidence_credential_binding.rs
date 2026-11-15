@@ -114,6 +114,24 @@ pub fn derive_persona_credential_evidence_binding(
     {
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
+    let preimage = credential_binding_preimage(&inputs)?;
+    match credential_hash_algorithm {
+        ZkCredentialHashAlgorithm::Sha256 => Ok(sha2_256_digest(preimage.as_slice()).into_bytes()),
+        ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage.as_slice())
+            .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
+            .map_err(|error| {
+                ZkError::new(match error.reason() {
+                    Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
+                    Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
+                    _ => ZkErrorReason::BackendFailure,
+                })
+            }),
+    }
+}
+
+fn credential_binding_preimage(
+    inputs: &ZkPersonaCredentialEvidenceBindingInputs,
+) -> Result<Zeroizing<[u8; PREIMAGE_BYTES]>, ZkError> {
     let mut preimage = Zeroizing::new([0_u8; PREIMAGE_BYTES]);
     preimage[..DOMAIN.len()].copy_from_slice(DOMAIN);
     let mut cursor = DOMAIN.len();
@@ -143,18 +161,7 @@ pub fn derive_persona_credential_evidence_binding(
     if cursor != PREIMAGE_BYTES {
         return Err(ZkError::new(ZkErrorReason::LengthOverflow));
     }
-    match credential_hash_algorithm {
-        ZkCredentialHashAlgorithm::Sha256 => Ok(sha2_256_digest(preimage.as_slice()).into_bytes()),
-        ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage.as_slice())
-            .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
-            .map_err(|error| {
-                ZkError::new(match error.reason() {
-                    Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
-                    Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
-                    _ => ZkErrorReason::BackendFailure,
-                })
-            }),
-    }
+    Ok(preimage)
 }
 
 fn write<const N: usize>(
@@ -172,6 +179,10 @@ fn write<const N: usize>(
     *cursor = end;
     Ok(())
 }
+
+#[cfg(kani)]
+#[path = "persona_credential_evidence_credential_binding/proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[cfg(any(feature = "native", feature = "wasm"))]

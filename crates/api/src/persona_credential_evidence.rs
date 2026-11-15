@@ -151,6 +151,10 @@ impl ZkPersonaCredentialEvidenceValidityWindow {
     }
 }
 
+#[cfg(kani)]
+#[path = "persona_credential_evidence/proofs.rs"]
+mod proofs;
+
 #[cfg(test)]
 #[path = "persona_credential_evidence/tests.rs"]
 mod tests;
