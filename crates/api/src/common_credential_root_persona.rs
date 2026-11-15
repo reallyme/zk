@@ -9,7 +9,7 @@
 //! lets SDK adapters sign the required request-bound authorizations
 //! without duplicating the transcript encoding.
 
-use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, Poseidon2ErrorReason};
+use crypto_poseidon2::hash_bytes as poseidon2_hash_bytes;
 use crypto_sha2_256::digest as sha2_256_digest;
 use zeroize::Zeroizing;
 
@@ -18,7 +18,7 @@ use crate::{
         ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootRequestJoinContext,
         ZkCommonCredentialRootSubjectPublicKey,
     },
-    errors::{ZkError, ZkErrorReason},
+    errors::ZkError,
 };
 
 const FIELD_BYTES: usize = 32;
@@ -217,13 +217,7 @@ fn sha256_digest(preimage: &[u8]) -> [u8; FIELD_BYTES] {
 fn poseidon2_digest(preimage: &[u8]) -> Result<[u8; FIELD_BYTES], ZkError> {
     poseidon2_hash_bytes(preimage)
         .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
-        .map_err(|error| {
-            ZkError::new(match error.reason() {
-                Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
-                Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
-                _ => ZkErrorReason::BackendFailure,
-            })
-        })
+        .map_err(crate::error::map_poseidon2_error)
 }
 
 const fn persona_session_binding_domain(

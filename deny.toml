@@ -47,9 +47,8 @@ workspace-default-features = "allow"
 external-default-features = "allow"
 deny = []
 # These exact duplicate-version exceptions are tied to the reviewed dependency
-# graph for Buffa 0.9.2 and Noir 1.0.0. They are intentionally not
-# wildcard skips: remove each one as soon as the pinned upstream that introduces
-# it moves onto the workspace-major line.
+# graph. Remove an exception when its pinned upstream moves onto the workspace
+# version.
 skip = [
     # Buffa 0.9.2 still requires base64 0.22.1. ZK itself and ReallyMe Codec
     # use base64 0.23.1.
@@ -69,6 +68,10 @@ skip = [
     { name = "itertools", version = "=0.14.0" },
     { name = "num-bigint", version = "=0.4.8" },
     { name = "rand_core", version = "=0.6.4" },
+    # The optional SSI stack-error adapter preserves the published 0.6.2
+    # wire contract, which still depends on the Crypto 0.3.17 error schema.
+    { name = "reallyme-crypto-core", version = "=0.3.17" },
+    { name = "reallyme-crypto-proto", version = "=0.3.17" },
     # Proc-macro dependencies in the pinned graph currently span syn 2 and 3.
     { name = "syn", version = "=3.0.10" },
     # noirc_abi still uses toml 0.8/toml_edit 0.22, while workspace tooling

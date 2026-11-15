@@ -10,7 +10,7 @@ fixture_source="${repo_root}/crates/noir-witness-core/src/bin/poseidon2-bounded-
 fixture_tests="${repo_root}/crates/noir-witness-core/src/bin/poseidon2_bounded_fixture/tests.rs"
 vector_file="${repo_root}/vectors/poseidon2-crypto-contract-v1.tsv"
 crypto_poseidon2_package="reallyme-crypto-poseidon2"
-crypto_poseidon2_version="0.3.17"
+crypto_poseidon2_version="0.4.2"
 target_parent="${repo_root}/target"
 if [[ -L "${target_parent}" ]]; then
   echo "poseidon2 crypto contract: refusing to use symlinked target parent ${target_parent}" >&2
@@ -132,7 +132,7 @@ cargo generate-lockfile \
   --manifest-path "${runner_manifest}"
 
 require_contains "${contract_root}/Cargo.lock" 'name = "reallyme-crypto-poseidon2"'
-require_contains "${contract_root}/Cargo.lock" 'version = "0.3.17"'
+require_contains "${contract_root}/Cargo.lock" 'version = "0.4.2"'
 require_contains "${contract_root}/Cargo.lock" 'source = "registry+https://github.com/rust-lang/crates.io-index"'
 
 cargo run \

@@ -10,7 +10,7 @@
 //! by another subject. A fresh token nonce and holder key prevent reuse as a
 //! cross-presentation handle.
 
-use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, Poseidon2ErrorReason};
+use crypto_poseidon2::hash_bytes as poseidon2_hash_bytes;
 use crypto_sha2_256::digest as sha2_256_digest;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -119,13 +119,7 @@ pub fn derive_persona_credential_evidence_binding(
         ZkCredentialHashAlgorithm::Sha256 => Ok(sha2_256_digest(preimage.as_slice()).into_bytes()),
         ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage.as_slice())
             .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
-            .map_err(|error| {
-                ZkError::new(match error.reason() {
-                    Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
-                    Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
-                    _ => ZkErrorReason::BackendFailure,
-                })
-            }),
+            .map_err(crate::error::map_poseidon2_error),
     }
 }
 

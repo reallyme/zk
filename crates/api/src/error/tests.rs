@@ -2,9 +2,11 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use crypto_poseidon2::Poseidon2Error;
+
 use super::{
-    ZkBackendErrorReason, ZkBindingErrorReason, ZkError, ZkErrorKind, ZkTransportErrorReason,
-    IDENTITY_STACK_ERROR_DOMAIN_ZK_CODE,
+    map_poseidon2_error, ZkBackendErrorReason, ZkBindingErrorReason, ZkError, ZkErrorKind,
+    ZkTransportErrorReason, IDENTITY_STACK_ERROR_DOMAIN_ZK_CODE,
 };
 use crate::error_reason::{ZkErrorReason, ZK_ERROR_REASON_UNSPECIFIED_CODE};
 
@@ -41,6 +43,26 @@ const ALL_REASONS: &[(ZkErrorReason, u32)] = &[
     (ZkErrorReason::PresentationExpiryTooFar, 30),
     (ZkErrorReason::ResourceExhausted, 31),
 ];
+
+#[test]
+fn poseidon2_errors_preserve_zk_reason_codes() {
+    for (primitive, expected) in [
+        (
+            Poseidon2Error::PRIMITIVE_RESOURCE_LIMIT_EXCEEDED,
+            ZkErrorReason::ClaimPayloadTooLarge,
+        ),
+        (
+            Poseidon2Error::PRIMITIVE_INVALID_LENGTH,
+            ZkErrorReason::LengthOverflow,
+        ),
+        (
+            Poseidon2Error::BACKEND_INTERNAL,
+            ZkErrorReason::BackendFailure,
+        ),
+    ] {
+        assert_eq!(map_poseidon2_error(primitive).reason(), expected);
+    }
+}
 
 #[test]
 fn reason_codes_match_proto_contract() -> Result<(), ZkError> {
