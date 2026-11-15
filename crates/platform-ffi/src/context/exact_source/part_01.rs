@@ -9,8 +9,12 @@ use std::path::PathBuf;
 use std::{fs, io::Read, path::Path};
 
 #[cfg(feature = "diagnostic-exact-source")]
-use reallyme_zk_api::{artifacts::{ZkArtifactSetIdentity}, circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm}};
-use reallyme_zk_api::{errors::{ZkError, ZkErrorReason}, proofs::{ZkProofSuite}};
+use reallyme_zk_api::{
+    artifacts::ZkArtifactSetIdentity,
+    circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm},
+    proofs::ZkProofSuite,
+};
+use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 #[cfg(feature = "diagnostic-exact-source")]
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_artifacts::{
@@ -19,7 +23,7 @@ use reallyme_zk_artifacts::{
     VerifiedArtifactBytes,
 };
 use reallyme_zk_backend_bb::BbExactCircuitArtifacts;
-use reallyme_zk_proto_codec::release::ReleasePersonaCredentialEvidenceArtifactPin;
+use crate::trust_root::PinnedPreparedArtifact;
 
 use super::{map_filesystem_error, secure_open};
 
@@ -133,10 +137,9 @@ pub(super) fn common_credential_root_release_artifacts(
 /// Loads one prepared program and VK only from the pinned release index.
 pub(crate) fn persona_credential_evidence_release_artifacts(
     artifact_root: &Path,
-    pin: ReleasePersonaCredentialEvidenceArtifactPin,
-    proof_suite: ZkProofSuite,
+    selected: &PinnedPreparedArtifact,
 ) -> Result<BbExactCircuitArtifacts, ZkError> {
-    proof_suite.require_production()?;
+    let pin = selected.pin();
     ensure_directory_not_symlink(artifact_root)?;
     let layout =
         PersonaCredentialEvidenceArtifactLayout::try_new(artifact_root, pin.circuit_ref())?;
@@ -151,23 +154,12 @@ pub(crate) fn persona_credential_evidence_release_artifacts(
     let program = read_bounded_regular_file(&layout.program(), ArtifactKind::AcirBytecode)?;
     let verification_key =
         read_bounded_regular_file(&layout.verification_key(), ArtifactKind::VerificationKey)?;
-    if !pin.bytecode_sha256().matches_sha256(&program)
-        || !pin
-            .verification_key_sha256()
-            .matches_sha256(&verification_key)
-    {
-        return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-    }
     let bytecode = VerifiedArtifactBytes::try_from_bytes(
         ArtifactKind::AcirBytecode,
         program,
         pin.bytecode_sha256(),
     )?;
-    let key = VerifiedArtifactBytes::try_from_bytes(
-        ArtifactKind::VerificationKey,
-        verification_key,
-        pin.verification_key_sha256(),
-    )?;
+    let key = selected.verify_key(verification_key)?;
     BbExactCircuitArtifacts::try_new(
         pin.circuit_ref(),
         pin.artifact_identity_sha256(),

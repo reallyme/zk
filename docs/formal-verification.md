@@ -294,6 +294,15 @@ big-endian endpoints. These are preimage checks. Binding distinct inputs to
 distinct digest values relies on collision resistance. Native tests check
 the credential-binding digest vectors in both hash lanes.
 
+For prepared credential evidence, release-index admission selects the pin for
+the requested revision, hash lane, and source stage under the configured
+production suite. Kani places a matching pin at any of the 12 index positions
+and checks that independent stage and hash-lane entries cannot stand in for it.
+The same harness checks that the selected pin admits only the key whose
+modeled hash matches that entry and preserves the verified key bytes. The
+platform checks the source lock, source closure, and program digest before
+giving the linked verifier those artifacts.
+
 ## Signed root-status admission and rollback protection
 
 The snapshot API harnesses call `verify_root_status_snapshot` with a modeled

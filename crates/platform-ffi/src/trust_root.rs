@@ -16,8 +16,11 @@ use reallyme_zk_proto_codec::{
 };
 
 mod common_root;
+mod prepared;
 #[cfg(feature = "native")]
 pub(crate) use common_root::{verify_pinned_key, CommonRootArtifactPin, PinnedCommonRootArtifact};
+#[cfg(feature = "native")]
+pub(crate) use prepared::PinnedPreparedArtifact;
 
 #[cfg(kani)]
 mod proofs;
