@@ -12,7 +12,7 @@ use std::{
 use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
     circuits::{ZkCircuitRef, ZkCredentialHashAlgorithm},
-    common_root::ZkCommonCredentialRootProofSlot,
+    common_root::{ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootProofSlot},
     errors::{ZkError, ZkErrorReason},
     persona_evidence::ZkPersonaCredentialEvidenceSourceStage,
 };
@@ -394,12 +394,19 @@ fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError
     const RAW_FIELD_TAIL: usize = 31;
     let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let context = linked_common_root_verifier(&repository)?;
-    for lane in ["sha256", "poseidon2"] {
-        for mode in ["private", "public"] {
-            let fixture = repository.join(format!(
-                "vectors/common-credential-root-mobile-fixtures-v1/common-credential-root-{lane}-{mode}.pb"
-            ));
-            let request = read(&fixture)?;
+    let sha = ("sha256", ZkCredentialHashAlgorithm::Sha256);
+    let poseidon = ("poseidon2", ZkCredentialHashAlgorithm::Poseidon2);
+    for ((lane, lane_id), (foreign, foreign_id)) in [(sha, poseidon), (poseidon, sha)] {
+        for (mode, persona_mode) in [
+            ("private", ZkCommonCredentialRootPersonaMode::PrivatePersona),
+            ("public", ZkCommonCredentialRootPersonaMode::PublicPersona),
+        ] {
+            let fixture = |hash| {
+                repository.join(format!(
+                "vectors/common-credential-root-mobile-fixtures-v1/common-credential-root-{hash}-{mode}.pb"
+            ))
+            };
+            let request = read(&fixture(lane))?;
             let response = dispatch_operation(&context, &request)?;
             let outcome = decode_operation_response(response.as_slice())?.into_outcome();
             match outcome {
@@ -414,6 +421,15 @@ fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError
             }
 
             common_root_joins::reject_mixed_valid_slots(&context, &request)?;
+            let foreign_request = read(&fixture(foreign))?;
+            common_root_joins::reject_foreign_hash_lane(
+                &context,
+                &request,
+                &foreign_request,
+                persona_mode,
+                lane_id,
+                foreign_id,
+            )?;
 
             // Mutate the original proof and a canonical public byte in each
             // slot, including the second proof of every shared-key pair.

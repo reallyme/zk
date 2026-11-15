@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::circuits::ZkCircuitStage;
+use reallyme_zk_api::{
+    circuits::ZkCircuitStage, common_root::ZkCommonCredentialRootIssuerStatusExpectation,
+    issuer_status::ZkIssuerStatusPurpose,
+};
 use reallyme_zk_noir_witness_core::{
     circuits::common_credential_root_v1_issuer_credential_status::{
         generate_witness_from_artifact_json as generate,
@@ -17,8 +20,8 @@ use toml::{Table, Value};
 use super::super::status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH};
 use super::{
     fixture_error, hash, program, replace, request_table, section, sign, uint, value,
-    ClaimAcirError, Credential, DigestBytes, HashLane, Program, Reason, AUDIENCE, BASE_EXPIRY,
-    CHALLENGE, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES, TRANSACTION,
+    ClaimAcirError, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, AUDIENCE,
+    BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES, TRANSACTION,
 };
 
 const PUBLIC_NAMES: [&str; 4] = [
@@ -48,14 +51,57 @@ const BASE: Session = Session {
     expiry: BASE_EXPIRY,
 };
 
-pub(super) fn check(lane: HashLane, credential: &Credential<'_>) -> Result<(), ClaimAcirError> {
-    let program = program(
+fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
+    program(
         lane,
         ZkCircuitStage::IssuerCredentialStatus,
         "issuer_credential_status",
         "issuer_credential_status",
         &PUBLIC_NAMES,
-    )?;
+    )
+}
+
+pub(super) fn expectation(
+    length: u64,
+    index: u64,
+    purpose: ZkIssuerStatusPurpose,
+) -> Result<ZkCommonCredentialRootIssuerStatusExpectation, ClaimAcirError> {
+    let (opening, bits) = StatusOpening::build(length, index, false)?;
+    opening.compare_wallet(&bits, length, index)?;
+    Ok(ZkCommonCredentialRootIssuerStatusExpectation {
+        root: opening.root,
+        length,
+        list_id: LIST_ID,
+        url_hash: LIST_URL,
+        purpose,
+    })
+}
+
+pub(super) fn capture(
+    lane: HashLane,
+    credential: &Credential<'_>,
+    length: u64,
+    index: u64,
+    purpose: ZkIssuerStatusPurpose,
+) -> Result<PublicWitness, ClaimAcirError> {
+    let program = load(lane)?;
+    let source = Source {
+        lane,
+        credential,
+        program: &program,
+    };
+    let (opening, _) = StatusOpening::build(length, index, false)?;
+    let statement = source.statement(BASE, length, index, purpose.wire_value(), &opening)?;
+    let expected = statement.table()?;
+    program.capture(
+        generate(program.json()?, &statement.into_inputs()),
+        &expected,
+        index,
+    )
+}
+
+pub(super) fn check(lane: HashLane, credential: &Credential<'_>) -> Result<(), ClaimAcirError> {
+    let program = load(lane)?;
     let fixed = Source {
         lane,
         credential,

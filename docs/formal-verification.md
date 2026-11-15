@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
 | P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, and release indexes. Extend the generated-field proofs to nested owners and compose the prepared request and authentication handlers and merge-loop contracts with their canonical re-encoding gates. Check cross-version separation and account for intentionally shared transcripts. |
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
-| P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check equivalent independently built witnesses and rejection of foreign circuit identities, keys, and proof material. Account for the shared public-input layouts. |
+| P1 | Hash-lane agreement | The nine-slot common-root presentation has paired compiled witnesses and linked checks for cross-lane substitution. Extend these checks to the baseline compact and prepared presentations, including their shared public-input layouts and lane-specific commitments. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
@@ -780,6 +780,23 @@ The selected-bit and path-depth rejections carry independently
 recomputed roots. Every accepted reference uses the production typed
 builder and preserves all decoded public and private ABI inputs.
 
+### Paired common-credential-root witnesses
+
+One synthetic request and verifier policy are used in both hash lanes and
+persona modes. Each lane independently derives and signs the commitments for
+two credentials with distinct issuers, subjects, claims, and issuer status
+entries. The paired check captures the original public fields from all 36
+solved slot witnesses in the sealed common-root scope. The production decoder
+checks the field layout and session binding, and the production join checker
+accepts each complete presentation under the same policy.
+
+Each corresponding slot exposes identical named public fields after removing
+its lane-specific credential and session bindings. Each removed binding is
+checked against its independent derivation. Both lanes reject a changed
+challenge, a changed second issuer status root, and reversed credential roles.
+The agreement check covers this paired fixture. The compiled constraint checks
+and symbolic join proofs establish their own separately stated properties.
+
 ## Rust claim bundle verifier
 
 The production Rust provider requires the session, credential-envelope,
@@ -906,7 +923,9 @@ release index.
 Kani checks the route for each slot in both persona modes and hash lanes.
 It checks exact pin selection across the raw release matrix, key digest and
 kind admission, typed artifact identity equality, and the nine-slot loop's
-first-error behavior. A dispatch harness checks that every slot forwards the
+first-error behavior. The exact circuit check varies the expected and resolved
+lanes independently and rejects a foreign circuit even when the digest bytes
+and identity kind agree. A dispatch harness checks that every slot forwards the
 same proof, input, and admitted key owners and returns the backend outcome.
 It models already validated input layout and circuit capabilities during
 fixture construction. The raw framing harness checks two symbolic canonical
@@ -921,6 +940,16 @@ combinations. The opt-in linked regression uses real proofs and accepts all
 four presentations. It requires `InvalidProof` after independently changing
 a proof byte or one canonical public-input byte in each slot, for 72
 negative cases.
+
+The linked regression also substitutes the other lane's complete proof
+package and then its release identity alone, in every slot, both directions,
+and both persona modes. Platform admission rejects all 36 substitutions of
+each kind. In the staged release the two SHA-256-only circuits, root
+attestation and active status, have byte-identical keys across lanes and
+distinct release identities. For the remaining 28 substitutions the exact
+destination key pin rejects the foreign key. Using the destination key with
+the original foreign public fields and proof yields 24 linked cryptographic
+rejections and four session proof length rejections.
 
 ## Common-credential-root cross-slot joins
 
@@ -1658,6 +1687,10 @@ retained release index in both hash lanes and persona modes.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
+The sealed common-root run with the paired presentation witnesses took
+74 seconds across its three tests. The targeted four-harness provider and
+proof-length run passed with a two-minute per-harness limit. Its longest
+harness took 27 seconds.
 The four-claim membership and transcript checks took about 79 and 190
 seconds respectively, with a test per hash lane in each scope. The bundle
 scope took about 186 seconds in the local sealed run that added the

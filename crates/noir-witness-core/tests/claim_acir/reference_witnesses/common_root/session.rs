@@ -17,8 +17,8 @@ use reallyme_zk_noir_witness_core::{
 
 use super::{
     coordinates, fixture_error, hash, program, public_key, replace, request_table, sign, uint,
-    value, ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, Reason, SigningKey,
-    AUDIENCE, CHALLENGE, TRANSACTION,
+    value, ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason,
+    SigningKey, AUDIENCE, CHALLENGE, TRANSACTION,
 };
 
 const PRIVATE_NAMES: [&str; 5] = [
@@ -68,7 +68,7 @@ pub(super) fn check(
     persona: &SigningKey,
     expiry: u64,
     expected_commitment: DigestBytes,
-) -> Result<(), ClaimAcirError> {
+) -> Result<PublicWitness, ClaimAcirError> {
     let program = match mode {
         Mode::PublicPersona => program(
             lane,
@@ -157,7 +157,7 @@ pub(super) fn check(
             )
         }
     };
-    program.check(generated, &expected, expiry)?;
+    let observed = program.capture(generated, &expected, expiry)?;
     // Give the changed request its exact new binding while retaining the
     // original signature. Its failure exercises the signed expiry check.
     let later = expiry.checked_add(1).ok_or_else(fixture_error)?;
@@ -167,5 +167,6 @@ pub(super) fn check(
         "session_binding",
         value(binding(lane, mode, &[x, y], later)?)?,
     )?;
-    program.reject(&expected, "session signature for a different expiry")
+    program.reject(&expected, "session signature for a different expiry")?;
+    Ok(observed)
 }

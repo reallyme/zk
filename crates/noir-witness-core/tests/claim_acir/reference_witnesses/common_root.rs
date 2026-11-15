@@ -16,7 +16,10 @@ use toml::{Table, Value};
 
 use super::{
     fixture_error, hash,
-    prepared::{algorithm, coordinates, key, sign, uint, Coordinates, Program, SIGNATURE_BYTES},
+    prepared::{
+        algorithm, coordinates, key, sign, uint, Coordinates, Program, PublicWitness,
+        SIGNATURE_BYTES,
+    },
     value, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES,
 };
 
@@ -30,6 +33,8 @@ mod claim;
 mod issuer_status;
 #[path = "common_root/lineage.rs"]
 mod lineage;
+#[path = "common_root/paired.rs"]
+mod paired;
 #[path = "common_root/session.rs"]
 mod session;
 

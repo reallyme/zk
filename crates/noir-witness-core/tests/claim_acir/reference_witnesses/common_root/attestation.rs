@@ -28,8 +28,8 @@ use toml::Table;
 
 use super::{
     coordinates, hash, join, program, public_key, replace, request_table, sign, uint, value,
-    ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, Reason, SigningKey, AUDIENCE,
-    BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT, SIGNATURE_BYTES, TRANSACTION,
+    ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason, SigningKey,
+    AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT, SIGNATURE_BYTES, TRANSACTION,
 };
 
 const NAMES: [&str; 10] = [
@@ -44,7 +44,8 @@ const NAMES: [&str; 10] = [
     "root_join",
     "attestation_join",
 ];
-const POLICY: DigestBytes = [0xe1; DIGEST_BYTES];
+pub(super) const POLICY: DigestBytes = [0xe1; DIGEST_BYTES];
+pub(super) const REQUEST_TIME: u64 = 100;
 
 #[derive(Clone, Copy)]
 struct Times {
@@ -56,19 +57,38 @@ struct Times {
 
 const BASE: Times = Times {
     issued: 100,
-    request: 100,
+    request: REQUEST_TIME,
     presentation_expiry: BASE_EXPIRY,
     expires: BASE_EXPIRY + 1,
 };
 
-pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestBytes, ClaimAcirError> {
-    let program = program(
+fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
+    program(
         lane,
         ZkCircuitStage::RootAttestation,
         "root_attestation",
         "attestation",
         &NAMES,
+    )
+}
+
+pub(super) fn capture(
+    lane: HashLane,
+    authority: &SigningKey,
+) -> Result<(PublicWitness, DigestBytes), ClaimAcirError> {
+    let program = load(lane)?;
+    let attestation = Attestation::new(authority, BASE, POLICY, 1)?;
+    attestation.compare_derivations()?;
+    let observed = program.capture(
+        generate(program.json()?, &attestation.inputs()?),
+        &attestation.table()?,
+        BASE.request,
     )?;
+    Ok((observed, attestation.id))
+}
+
+pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestBytes, ClaimAcirError> {
+    let program = load(lane)?;
     let base = Attestation::new(authority, BASE, POLICY, 1)?;
     accept(&program, &base)?;
     for (times, epoch) in [

@@ -2,6 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeMap;
+
+use acir::{native_types::WitnessStack, AcirField, FieldElement};
+use noirc_abi::input_parser::InputValue;
 use noirc_artifacts::program::ProgramArtifact;
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
 use reallyme_zk_api::{
@@ -13,6 +17,7 @@ use reallyme_zk_noir_witness_core::{
     SerializedWitnessStack, WitnessError, WitnessErrorReason,
 };
 use toml::{Table, Value};
+use zeroize::Zeroizing;
 
 use super::{
     check_witness_inputs, circuit_directory, fixture_error, hash, parse_artifact, read_artifact,
@@ -31,6 +36,11 @@ pub(super) struct Program {
     bytes: Vec<u8>,
     stage: ZkCircuitStage,
     lane: HashLane,
+}
+
+pub(super) struct PublicWitness {
+    pub(super) inputs: BTreeMap<String, InputValue>,
+    pub(super) raw: Zeroizing<Vec<u8>>,
 }
 
 impl Program {
@@ -91,6 +101,15 @@ impl Program {
         expected: &Table,
         index: u64,
     ) -> Result<(), ClaimAcirError> {
+        self.checked_witness(generated, expected, index).map(|_| ())
+    }
+
+    fn checked_witness(
+        &self,
+        generated: Result<SerializedWitnessStack, WitnessError>,
+        expected: &Table,
+        index: u64,
+    ) -> Result<SerializedWitnessStack, ClaimAcirError> {
         let witness = generated.map_err(|error| {
             ClaimAcirError(Reason::CircuitReferenceRejected {
                 lane: self.lane,
@@ -100,7 +119,44 @@ impl Program {
             })
         })?;
         let names: Vec<_> = expected.keys().map(String::as_str).collect();
-        check_witness_inputs(&self.artifact.abi, &witness, expected, &names)
+        check_witness_inputs(&self.artifact.abi, &witness, expected, &names)?;
+        Ok(witness)
+    }
+
+    pub(super) fn capture(
+        &self,
+        generated: Result<SerializedWitnessStack, WitnessError>,
+        expected: &Table,
+        index: u64,
+    ) -> Result<PublicWitness, ClaimAcirError> {
+        const FIELD_BYTES: usize = 32;
+        let mismatch = ClaimAcirError(Reason::ReferenceWitnessInputsMismatch);
+        let witness = self.checked_witness(generated, expected, index)?;
+        let stack =
+            WitnessStack::<FieldElement>::deserialize(witness.as_bytes()).map_err(|_| mismatch)?;
+        let main = stack
+            .peek()
+            .filter(|main| main.index == 0)
+            .ok_or(mismatch)?;
+        let mut abi = self.artifact.abi.clone();
+        abi.parameters.retain(|parameter| parameter.is_public());
+        let (inputs, returned) = abi.decode(&main.witness).map_err(|_| mismatch)?;
+        if returned.is_some() {
+            return Err(mismatch);
+        }
+        let circuit = super::super::claim_circuit(&self.artifact)?;
+        let parameters = &circuit.public_parameters.0;
+        let capacity = parameters.len().checked_mul(FIELD_BYTES).ok_or(mismatch)?;
+        let mut raw = Zeroizing::new(Vec::new());
+        raw.try_reserve_exact(capacity).map_err(|_| mismatch)?;
+        for parameter in parameters {
+            let field = main.witness.get(parameter).ok_or(mismatch)?.to_be_bytes();
+            if field.len() != FIELD_BYTES {
+                return Err(mismatch);
+            }
+            raw.extend_from_slice(&field);
+        }
+        Ok(PublicWitness { inputs, raw })
     }
 
     pub(super) fn reject(&self, input: &Table, label: &str) -> Result<(), ClaimAcirError> {

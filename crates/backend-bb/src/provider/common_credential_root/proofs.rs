@@ -122,6 +122,11 @@ fn each_raw_slot_requires_the_exact_circuit_and_typed_artifact_identity() {
     } else {
         ZkCredentialHashAlgorithm::Poseidon2
     };
+    let artifact_lane = if kani::any() {
+        ZkCredentialHashAlgorithm::Sha256
+    } else {
+        ZkCredentialHashAlgorithm::Poseidon2
+    };
     let mode = if kani::any() {
         Mode::PrivatePersona
     } else {
@@ -131,7 +136,7 @@ fn each_raw_slot_requires_the_exact_circuit_and_typed_artifact_identity() {
     let other_slot: usize = kani::any();
     kani::assume(slot < SLOTS.len() && other_slot < SLOTS.len());
     let expected = mode.source_ref(lane, SLOTS[slot]);
-    let mut actual = mode.source_ref(lane, SLOTS[other_slot]);
+    let mut actual = mode.source_ref(artifact_lane, SLOTS[other_slot]);
     actual.revision = kani::any();
     let first: [u8; 32] = kani::any();
     let second: [u8; 32] = kani::any();
@@ -154,7 +159,18 @@ fn each_raw_slot_requires_the_exact_circuit_and_typed_artifact_identity() {
         result.is_ok(),
         expected == actual && first == second && first_manifest == second_manifest
     );
+    if lane != artifact_lane {
+        assert_eq!(result, Err(ZkError::new(ZkErrorReason::ArtifactMismatch)));
+    }
     kani::cover!(result.is_ok());
+    kani::cover!(
+        lane != artifact_lane
+            && slot == other_slot
+            && expected.revision == actual.revision
+            && first == second
+            && first_manifest == second_manifest
+            && result == Err(ZkError::new(ZkErrorReason::ArtifactMismatch))
+    );
     kani::cover!(
         expected == actual
             && first == second

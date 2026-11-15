@@ -19,8 +19,8 @@ use reallyme_zk_noir_witness_core::{
     ClaimValueLength, CredentialBindingHash, EnvelopeHash, IssuerBoundContext,
     IssuerSubjectBindingSignature, JoinSalt, MerkleClaimProof, MerkleLeafIndex, MerklePath,
     MerklePathLength, MerkleRoot, MerkleSiblingHash, PersonaClaimLink, PublicPersonaClaimLink,
-    SecretInputs, SessionBindingHash, SubjectJoinHash, SubjectLinkSignature, TransactionDataHash,
-    UnixTimestamp,
+    SecretInputs, SerializedWitnessStack, SessionBindingHash, SubjectJoinHash,
+    SubjectLinkSignature, TransactionDataHash, UnixTimestamp, WitnessError,
 };
 use toml::Table;
 
@@ -30,9 +30,9 @@ use super::super::{
 };
 use super::{
     coordinates, fixture_error, hash, join, key, public_key, replace, request, request_table, sign,
-    uint, value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program, Reason,
-    SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, ENVELOPE, FAMILY, JOIN_SALT, SIGNATURE_BYTES,
-    TRANSACTION,
+    uint, value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program,
+    PublicWitness, Reason, SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, ENVELOPE, FAMILY,
+    JOIN_SALT, SIGNATURE_BYTES, TRANSACTION,
 };
 
 const CLAIM_NAME: &[u8] = b"reference.claim";
@@ -76,14 +76,28 @@ impl Selected {
         length: usize,
         index: usize,
     ) -> Result<Self, ClaimAcirError> {
-        let name = hash(HashLane::Sha256, &[name])?;
         let mut padded = [0_u8; MAX_VALUE];
         let prefix = padded.get_mut(..length).ok_or_else(fixture_error)?;
         for (byte, datum) in prefix.iter_mut().zip(1..=u8::MAX) {
             *byte = datum;
         }
-        let leaf = claim_leaf(lane, &name, prefix, &SALT)?;
-        let length = u32::try_from(length).map_err(|_| fixture_error())?;
+        Self::from_value(lane, name, prefix, index)
+    }
+
+    pub(super) fn from_value(
+        lane: HashLane,
+        name: &[u8],
+        bytes: &[u8],
+        index: usize,
+    ) -> Result<Self, ClaimAcirError> {
+        let name = hash(HashLane::Sha256, &[name])?;
+        let mut padded = [0_u8; MAX_VALUE];
+        padded
+            .get_mut(..bytes.len())
+            .ok_or_else(fixture_error)?
+            .copy_from_slice(bytes);
+        let leaf = claim_leaf(lane, &name, bytes, &SALT)?;
+        let length = u32::try_from(bytes.len()).map_err(|_| fixture_error())?;
         Ok(Self {
             name,
             padded,
@@ -92,6 +106,29 @@ impl Selected {
             leaf,
         })
     }
+}
+
+pub(super) fn capture(
+    lane: HashLane,
+    mode: Mode,
+    credential: &Credential<'_>,
+    subject: &SigningKey,
+    persona: &SigningKey,
+    selected: &Selected,
+    path: ClaimPath,
+) -> Result<PublicWitness, ClaimAcirError> {
+    let program = load(lane, mode)?;
+    let case = Case {
+        lane,
+        mode,
+        expiry: BASE_EXPIRY,
+        subject,
+        persona,
+    };
+    let statement = Statement::new(&case, credential, path)?;
+    let (expected, generated) = statement.solve(&program, &case, selected)?;
+    let index = u64::try_from(selected.index).map_err(|_| fixture_error())?;
+    program.capture(generated, &expected, index)
 }
 
 pub(super) fn check(
@@ -372,6 +409,18 @@ impl Statement {
         case: &Case<'_>,
         selected: &Selected,
     ) -> Result<Table, ClaimAcirError> {
+        let (expected, generated) = self.solve(program, case, selected)?;
+        let index = u64::try_from(selected.index).map_err(|_| fixture_error())?;
+        program.check(generated, &expected, index)?;
+        Ok(expected)
+    }
+
+    fn solve(
+        &self,
+        program: &Program,
+        case: &Case<'_>,
+        selected: &Selected,
+    ) -> Result<(Table, Result<SerializedWitnessStack, WitnessError>), ClaimAcirError> {
         let mode = self.mode;
         let persona = ZkCommonCredentialRootSubjectPublicKey {
             x: self.persona[0],
@@ -474,8 +523,7 @@ impl Statement {
                 },
             ),
         };
-        program.check(generated, &expected, u64::from(index))?;
-        Ok(expected)
+        Ok((expected, generated))
     }
 
     fn table(&self, selected: &Selected) -> Result<Table, ClaimAcirError> {

@@ -19,7 +19,8 @@ use toml::Table;
 
 use super::{
     fixture_error, hash, join, program, replace, request_table, value, ClaimAcirError, DigestBytes,
-    HashLane, Program, Reason, AUDIENCE, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT, TRANSACTION,
+    HashLane, Program, PublicWitness, Reason, AUDIENCE, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT,
+    TRANSACTION,
 };
 
 const MAX_DEPTH: usize = 20;
@@ -35,14 +36,32 @@ const PUBLIC_NAMES: [&str; 6] = [
     "attestation_join",
 ];
 
-pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), ClaimAcirError> {
-    let program = program(
+fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
+    program(
         lane,
         ZkCircuitStage::RootStatus,
         "root_status",
         "status",
         &PUBLIC_NAMES,
+    )
+}
+
+pub(super) fn capture(
+    lane: HashLane,
+    attestation: DigestBytes,
+) -> Result<(PublicWitness, DigestBytes), ClaimAcirError> {
+    let program = load(lane)?;
+    let opening = Opening::build(attestation, 1, 1)?;
+    let observed = program.capture(
+        generate(program.json()?, &opening.inputs()?),
+        &opening.table()?,
+        u64::from(opening.index),
     )?;
+    Ok((observed, opening.status_root))
+}
+
+pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), ClaimAcirError> {
+    let program = load(lane)?;
     for (depth, index) in [
         (0, 0),
         (1, 0),
@@ -130,33 +149,8 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
 }
 
 fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {
-    let length =
-        CommonCredentialRootStatusPathLength::new(opening.depth).map_err(|_| fixture_error())?;
-    let inputs = Inputs {
-        public_inputs: Public {
-            challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
-            audience_hash: AudienceHash::new(AUDIENCE),
-            transaction_data_hash: TransactionDataHash::new(TRANSACTION),
-            active_status_root: ActiveStatusRoot::new(opening.status_root),
-            root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
-            attestation_join_hash: AttestationJoinHash::new(join(
-                b"RMATJOIN1",
-                &[&opening.attestation],
-            )?),
-        },
-        private_inputs: SecretInputs::new(Private {
-            root: RootCommitment::new(ROOT),
-            attestation_id: AttestationId::new(opening.attestation),
-            join_salt: JoinSalt::new(JOIN_SALT),
-            status_index: CommonCredentialRootStatusIndex::new(opening.index),
-            status_path: CommonCredentialRootStatusPath::new(
-                opening.siblings.map(MerkleSiblingHash::new),
-                length,
-            ),
-        }),
-    };
     program.check(
-        generate(program.json()?, &inputs),
+        generate(program.json()?, &opening.inputs()?),
         &opening.table()?,
         u64::from(opening.index),
     )
@@ -171,6 +165,34 @@ struct Opening {
 }
 
 impl Opening {
+    fn inputs(&self) -> Result<Inputs, ClaimAcirError> {
+        let length =
+            CommonCredentialRootStatusPathLength::new(self.depth).map_err(|_| fixture_error())?;
+        Ok(Inputs {
+            public_inputs: Public {
+                challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+                audience_hash: AudienceHash::new(AUDIENCE),
+                transaction_data_hash: TransactionDataHash::new(TRANSACTION),
+                active_status_root: ActiveStatusRoot::new(self.status_root),
+                root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
+                attestation_join_hash: AttestationJoinHash::new(join(
+                    b"RMATJOIN1",
+                    &[&self.attestation],
+                )?),
+            },
+            private_inputs: SecretInputs::new(Private {
+                root: RootCommitment::new(ROOT),
+                attestation_id: AttestationId::new(self.attestation),
+                join_salt: JoinSalt::new(JOIN_SALT),
+                status_index: CommonCredentialRootStatusIndex::new(self.index),
+                status_path: CommonCredentialRootStatusPath::new(
+                    self.siblings.map(MerkleSiblingHash::new),
+                    length,
+                ),
+            }),
+        })
+    }
+
     fn build(attestation: DigestBytes, depth: usize, index: u32) -> Result<Self, ClaimAcirError> {
         let mut siblings = [DigestBytes::default(); MAX_DEPTH];
         let active = siblings.get_mut(..depth).ok_or_else(fixture_error)?;

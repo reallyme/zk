@@ -28,8 +28,8 @@ use super::super::{claim_leaf, ClaimPath, ReferenceTree, DEPTH, SALT};
 use super::{
     coordinates, fixture_error, hash, join, program, public_key, replace, request_table, section,
     sign, uint, value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program,
-    Reason, SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE, JOIN_SALT, ROOT,
-    SIGNATURE_BYTES, TRANSACTION,
+    PublicWitness, Reason, SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE,
+    JOIN_SALT, ROOT, SIGNATURE_BYTES, TRANSACTION,
 };
 
 const PUBLIC_FIELDS: [&str; 5] = [
@@ -60,19 +60,39 @@ const RESERVED: ReservedLeaf<'static> = ReservedLeaf {
     index: LINEAGE_INDEX,
 };
 
+fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
+    program(
+        lane,
+        ZkCircuitStage::Lineage,
+        "lineage",
+        "lineage",
+        &PUBLIC_FIELDS,
+    )
+}
+
+pub(super) fn capture<'a>(
+    lane: HashLane,
+    issuer: &'a SigningKey,
+    subject: Coordinates,
+    selected: (usize, DigestBytes),
+) -> Result<(Credential<'a>, ClaimPath, PublicWitness), ClaimAcirError> {
+    let program = load(lane)?;
+    let (lineage, tree) = Lineage::build(lane, issuer, subject, RESERVED, Some(selected))?;
+    let observed = program.capture(
+        generate(program.json()?, &lineage.inputs(lane, BASE_EXPIRY)?),
+        &lineage.table(lane, BASE_EXPIRY)?,
+        u64::from(lineage.index),
+    )?;
+    Ok((lineage.credential, tree.path(selected.0)?, observed))
+}
+
 pub(super) fn check<'a>(
     lane: HashLane,
     issuer: &'a SigningKey,
     subject: &Coordinates,
     selected: (usize, DigestBytes),
 ) -> Result<(Credential<'a>, ClaimPath), ClaimAcirError> {
-    let program = program(
-        lane,
-        ZkCircuitStage::Lineage,
-        "lineage",
-        "lineage",
-        &PUBLIC_FIELDS,
-    )?;
+    let program = load(lane)?;
     let (base, tree) = Lineage::build(lane, issuer, *subject, RESERVED, Some(selected))?;
     accept(&program, lane, &base, BASE_EXPIRY)?;
     let (second, _) = Lineage::build(
