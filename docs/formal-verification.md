@@ -17,7 +17,7 @@ both guarantees and an authenticated verification key.
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
 | P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check equivalent independently built witnesses and rejection of foreign circuit identities, keys, and proof material. Account for the shared public-input layouts. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
-| P1 | Verification resource bounds | Check accepted and first rejected values for input, field-count, recursion, and allocation limits. Prove malformed requests stop before expensive verification, then measure worst-case accepted work and queueing under supported concurrency. Exercise cancellation and authenticated retry around durable commit at the verifier host's configured deadline. |
+| P1 | Verification resource bounds | Check accepted and first rejected values for input, field-count, recursion, and allocation limits. Prove malformed requests stop before expensive verification, then measure worst-case accepted work and queueing under supported concurrency. Exercise deployment cancellation policy in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
 ### Evidence by method
@@ -1431,6 +1431,42 @@ missing or different digest, or expired response yields no code. The nonce
 and session remain spent. The proof assumes collision resistance for the
 recovery digest. A subprocess test exits after the real encrypted commit
 and before replying, then checks exact recovery and follow-back isolation.
+
+### Caller deadline during the verifier host's commit
+
+The verifier host delegates presentation processing to a blocking worker.
+The caller's response deadline can expire while that worker holds a live
+reservation or after it has committed. Kani checks the replay and recovery
+rules for retries before and after a successful commit, using the
+production lease transitions and receipt authorization. Before commit, no
+receipt exists and the reservation refuses a contender's lease. After
+commit, a retry can recover the original code only with the authentic
+credential and before expiry. Recovery leaves the lease spent.
+
+Identity tests expire the wait on the host's blocking response adapter at
+each boundary and submit the same request again while the original
+worker is paused. They exercise the runtime's plain and encrypted response
+routes, real compact JWE decryption, and the encrypted file store. The
+fixture supplies the accepted holder binding. The first worker can still
+finish and commit exactly once after the early caller timeout. The owner
+recovers the exact code after reopening the store. A foreign token or
+session key cannot recover it, and follow-back still requires the original
+browser binding. The configured outbound status-list timeout covers
+provider I/O. End-to-end service cancellation and latency at deployment
+concurrency require measurements under that deployment's policy.
+
+The ten Identity store harnesses passed in 2 minutes 36 seconds in the
+local run that included the deadline proof.
+
+Run the deadline regressions and recovery proofs from the Identity
+checkout.
+
+```sh
+cargo nextest run --locked -p reallyme-identity-oidf-openid4vp-verifier-host deadline_
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options \
+  -p reallyme-identity-openid4vp-product-store --lib \
+  --harness response_recovery::proofs --jobs 2 --output-format terse
+```
 
 ## Native operation ingress bounds
 
