@@ -8,7 +8,7 @@ use acir::{
     native_types::{WitnessMap, WitnessStack},
 };
 use acvm::{
-    pwg::{ACVMStatus, BrilligSolverStatus, StepResult, ACVM},
+    pwg::{ACVMStatus, BrilligSolver, BrilligSolverStatus, StepResult, ACVM},
     FieldElement,
 };
 use bn254_blackbox_solver::Bn254BlackBoxSolver;
@@ -20,8 +20,11 @@ use crate::error::{WitnessError, WitnessErrorReason};
 use crate::input_cleanup::{wipe_abi_error, wipe_parser_error, InputMapOwner};
 use crate::witness_serialization::serialize_witness_stack;
 
+mod acir_resources;
+mod brillig_memory;
 mod budget;
 
+use self::brillig_memory::BrilligMemory;
 use self::budget::ExecutionBudget;
 
 const MAX_ACIR_CALL_DEPTH: usize = 32;
@@ -112,6 +115,7 @@ impl<'a> ProgramExecutor<'a> {
         mut self,
         initial_witness: WitnessMap<acvm::FieldElement>,
     ) -> Result<WitnessStack<acvm::FieldElement>, WitnessError> {
+        acir_resources::admit_program(self.program)?;
         let mut active_functions = Vec::new();
         let main_witness = self.execute_circuit(
             Self::MAIN_FUNCTION_INDEX,
@@ -226,15 +230,26 @@ impl<'a> ProgramExecutor<'a> {
             StepResult::IntoBrillig(solver) => solver,
         };
         let bytecode = bytecode.ok_or(execution_failed)?;
+        let mut memory = BrilligMemory::default();
         loop {
             let program_counter = solver.program_counter();
             let opcode = bytecode.get(program_counter).ok_or(execution_failed)?;
-            match self
-                .budget
-                .brillig
-                .run(|| solver.step())?
-                .map_err(|_| execution_failed)?
+            let status = self.budget.brillig.run(|| {
+                let write = memory.preflight(opcode, solver.get_memory().len(), |index| {
+                    read_brillig_u32(&solver, index)
+                })?;
+                let status = solver.step().map_err(|_| execution_failed)?;
+                memory.observe_write(write, || read_brillig_u32(&solver, 0));
+                Ok::<_, WitnessError>(status)
+            })??;
+            #[cfg(test)]
             {
+                self.budget.peak_brillig_slots = self
+                    .budget
+                    .peak_brillig_slots
+                    .max(solver.get_memory().len());
+            }
+            match status {
                 BrilligSolverStatus::InProgress => {}
                 BrilligSolverStatus::ForeignCallWait(_) => {
                     return Err(WitnessError::new(
@@ -261,21 +276,31 @@ impl<'a> ProgramExecutor<'a> {
     }
 }
 
+fn read_brillig_u32(
+    solver: &BrilligSolver<'_, FieldElement, Bn254BlackBoxSolver>,
+    index: usize,
+) -> Option<u32> {
+    solver
+        .get_memory()
+        .get(index)
+        .and_then(|&value| u32::try_from(value).ok())
+}
+
 fn return_values_for_child_call(
     child_circuit: &Circuit<acvm::FieldElement>,
     child_witness: &WitnessMap<acvm::FieldElement>,
 ) -> Result<Vec<acvm::FieldElement>, WitnessError> {
     let mut output_values = Vec::new();
+    let return_witnesses = &child_circuit.return_values.0;
     output_values
-        .try_reserve_exact(child_circuit.return_values.indices().len())
+        .try_reserve_exact(return_witnesses.len())
         .map_err(|_| WitnessError::new(WitnessErrorReason::CircuitExecutionFailed))?;
-    for return_witness_index in child_circuit.return_values.indices() {
-        let return_value =
-            child_witness
-                .get_index(return_witness_index)
-                .ok_or(WitnessError::new(
-                    WitnessErrorReason::CircuitExecutionFailed,
-                ))?;
+    for return_witness in return_witnesses {
+        let return_value = child_witness
+            .get_index(return_witness.witness_index())
+            .ok_or(WitnessError::new(
+                WitnessErrorReason::CircuitExecutionFailed,
+            ))?;
         output_values.push(*return_value);
     }
     Ok(output_values)

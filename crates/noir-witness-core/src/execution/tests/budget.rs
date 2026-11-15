@@ -23,7 +23,9 @@ use noirc_abi::input_parser::Format;
 use reallyme_zk_api::circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage};
 use zeroize::Zeroizing;
 
-use super::super::{parse_program_artifact, ExecutionBudget, ProgramExecutor};
+use super::super::{
+    acir_resources::admit_program, parse_program_artifact, ExecutionBudget, ProgramExecutor,
+};
 use super::{
     all_circuits_v1_fixture_root_from_env, calling_circuit, empty_returning_circuit,
     initial_witness, single_file_with_extension, test_failure, CompiledProgramArtifactJson,
@@ -144,7 +146,7 @@ fn brillig_fallthrough_returns_a_typed_failure_before_finalizing() {
     assert_eq!(budget.remaining(), (1, 1));
 }
 
-fn brillig_program(bytecode: Vec<BrilligOpcode<FieldElement>>) -> Program<FieldElement> {
+pub(super) fn brillig_program(bytecode: Vec<BrilligOpcode<FieldElement>>) -> Program<FieldElement> {
     let mut main = empty_returning_circuit("main", Witness::new(0));
     main.opcodes.push(Opcode::BrilligCall {
         id: BrilligFunctionId::new(0),
@@ -209,6 +211,16 @@ fn measure_fixture(
     };
     let json = fs::read(single_file_with_extension(&stage, "json")?).map_err(|_| test_failure())?;
     let artifact = parse_program_artifact(CompiledProgramArtifactJson::try_from_bytes(&json)?)?;
+    let resources = admit_program(&artifact.bytecode)?;
+    writeln!(
+        io::stdout(),
+        "ACIR resources: {} terms, {} blocks and slots, {} input and {} output Brillig fields",
+        resources.expression_terms,
+        resources.blocks_and_slots,
+        resources.brillig_inputs,
+        resources.brillig_outputs
+    )
+    .map_err(|_| test_failure())?;
     let fixture = Zeroizing::new(fs::read_to_string(input_file).map_err(|_| test_failure())?);
     let input = InputMapOwner::new(
         Format::Toml
@@ -241,6 +253,12 @@ fn measure_fixture(
         return Err(test_failure());
     }
     let remaining = budget.remaining();
+    writeln!(
+        io::stdout(),
+        "Peak Brillig slots: {}",
+        budget.peak_brillig_slots
+    )
+    .map_err(|_| test_failure())?;
     let acir = initial
         .0
         .checked_sub(remaining.0)

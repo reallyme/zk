@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Extend the [witness execution limits](#witness-execution-limits) to cover per-instruction work and memory and characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Extend the [witness resource limits](#witness-operand-and-memory-limits) to cover artifact decoding, aggregate upstream heap use, and Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2466,8 +2466,9 @@ proved and verified 20 prepared cases and exercised all 36 common-root
 stage requests through the mobile FFI. The runtime limit bounds dispatch
 count even when a Brillig path repeats. The fixture
 measurements do not establish the Brillig allowance needed by every valid
-witness. Individual instructions, upstream allocations and erasure, and
-the duration of a linked prover call are separate obligations.
+witness. The operand checks below bound individual requests for slots and
+copies. Upstream erasure and the duration of a linked prover call require
+separate evidence.
 
 Set `REALLYME_ZK_ALL_CIRCUITS_V1_ROOT` to a circuit tree containing pinned
 Nargo artifacts and witnesses from the canonical `Prover.toml` for each
@@ -2479,6 +2480,58 @@ cargo test --locked -p reallyme-zk-noir-witness-core --lib -- \
   execution::tests::budget::opt_in_pinned_execution_budget_witness_parity \
   --ignored --exact --nocapture
 ```
+
+### Witness operand and memory limits
+
+Before constructing an ACVM instance, the executor checks the compiled
+program against the dispatch limit and checks the size of each instruction's
+operands. Each instruction can contain at most 64 multiplication and linear
+terms across its expressions. Each ACIR frame can declare up to 8,192
+memory block entries and slots, counted together. This count charges empty
+blocks as well. Ordinary ACIR calls are limited to 512 input and output
+witness references combined, and each circuit can return up to 512 fields.
+The Brillig boundary limits both input and output descriptors and their
+flattened widths to 512 each. Memory-backed inputs count the full length
+from the preceding ACIR block initialization. ACIR reads and writes keep
+that length fixed.
+
+The reviewed ACIR black boxes are bounded-width AND, XOR, and range checks,
+fixed-shape SHA-256 compression and P-256 verification, and the four-field
+Poseidon2 permutation. Other native shapes fail with a typed unsupported
+error. The pinned circuits use no Brillig black boxes, so that family is
+rejected before invocation. Brillig foreign calls are rejected before the
+VM materializes any inputs for them.
+
+The Brillig executor checks scalar addresses, indirect pointers, calldata
+copies, and terminal payloads before dispatch. These checks bound the
+logical memory to 512 slots and apply even when a zero-length copy asks
+the VM to grow to its destination. A nonempty return or trap payload must
+fit initialized memory. The guard mirrors the pinned VM's cached stack
+pointer by observing writes to the direct stack-pointer address when the
+updated cell contains a `u32`. Relative aliases do not update that cache.
+Bounds violations are typed `ExecutionMemoryLimitExceeded` errors and
+surface as `ResourceExhausted` at the platform boundary.
+
+Across the 46 canonical pinned fixtures, the largest ACIR instruction had
+33 expression terms. The largest frame declared 5,868 block entries and
+slots combined. Brillig calls needed at most 3 input and 32 output fields,
+and the peak Brillig memory size was 42 slots. The static ACIR limits round
+up the measured maxima. The Brillig limit allows headroom for runtime
+addresses. The native tests use the same bounds on all canonical fixtures
+and alternate common-root status and lineage witnesses in both lanes.
+
+Kani checks the shared size arithmetic over every `usize` value, mixed
+memory-backed and scalar calldata widths, relative and indirect addresses,
+the stack-pointer update rule, and copy and terminal payload ranges. The
+terminal guard is checked for empty, oversized, and remaining spans. A
+native regression exercises its dispatch through both `Stop` and `Trap`.
+Native regressions cover the final slot and first excess slot, empty copy
+growth, writes through relative aliases, indirect writes to the stack pointer,
+empty block accounting, and declared return widths. Removing the
+destination range check caused Kani to reject the modified calldata-copy
+guard. The logical bounds use the pinned Noir opcode and memory contracts.
+They do not quantify parser allocations, allocator capacity, upstream
+secret erasure, or wall-clock time spent in an admitted native primitive.
 
 ### Common-credential-root resource admission
 
@@ -2578,7 +2631,7 @@ the runner cancels externally can still lose the artifact.
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
-| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 5 passed, 13 s |
+| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 13 passed, 1 min 45 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
 | Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
 | Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |

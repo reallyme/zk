@@ -2,7 +2,23 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::{ExecutionBudget, RemainingSteps, WitnessErrorReason};
+use super::{bounded_sum, ExecutionBudget, RemainingSteps, WitnessErrorReason};
+
+#[kani::proof]
+fn resource_counts_require_the_complete_sum_to_fit() {
+    let (base, additional, limit): (usize, usize, usize) = kani::any();
+    let end = u128::try_from(base).unwrap() + u128::try_from(additional).unwrap();
+    let expected = if end <= u128::try_from(limit).unwrap() {
+        Ok(usize::try_from(end).unwrap())
+    } else {
+        Err(WitnessErrorReason::ExecutionMemoryLimitExceeded)
+    };
+    let actual = bounded_sum(base, additional, limit).map_err(|error| error.reason);
+    assert_eq!(actual, expected);
+    kani::cover!(additional > 0 && actual == Ok(limit));
+    kani::cover!(additional == 1 && base == limit && actual.is_err());
+    kani::cover!(additional == 1 && base == usize::MAX && actual.is_err());
+}
 
 #[kani::proof]
 fn execution_step_requires_and_consumes_one_credit_before_running() {

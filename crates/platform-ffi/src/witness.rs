@@ -184,8 +184,13 @@ fn map_witness_error(error: WitnessError) -> ZkError {
         WitnessErrorReason::ArtifactEmpty => ZkError::new(ZkErrorReason::EmptyInput),
         WitnessErrorReason::ArtifactTooLarge => ZkError::new(ZkErrorReason::ArtifactTooLarge),
         WitnessErrorReason::WitnessTooLarge => ZkError::new(ZkErrorReason::WitnessTooLarge),
-        WitnessErrorReason::ExecutionBudgetExceeded => {
+        WitnessErrorReason::ExecutionBudgetExceeded
+        | WitnessErrorReason::ExecutionMemoryLimitExceeded => {
             ZkError::new(ZkErrorReason::ResourceExhausted)
+        }
+        WitnessErrorReason::UnsupportedBrilligOpcode
+        | WitnessErrorReason::UnsupportedAcirBlackBox => {
+            ZkError::new(ZkErrorReason::UnsupportedCircuit)
         }
         WitnessErrorReason::ClaimValueLengthOutOfRange
         | WitnessErrorReason::MerklePathLengthOutOfRange

@@ -28,6 +28,7 @@ use crate::witness_serialization::serialize_witness_stack;
 use crate::{CompiledProgramArtifactJson, WitnessError, WitnessErrorReason};
 
 mod budget;
+mod resources;
 
 const ALL_CIRCUITS_V1_ROOT_ENV: &str = "REALLYME_ZK_ALL_CIRCUITS_V1_ROOT";
 const EXPECTED_ALL_CIRCUITS_V1_FIXTURE_COUNT: usize = 20;

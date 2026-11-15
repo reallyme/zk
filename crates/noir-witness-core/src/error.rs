@@ -22,6 +22,9 @@ pub enum WitnessErrorReason {
     AbiEncodingFailed,
     CircuitExecutionFailed,
     ExecutionBudgetExceeded,
+    ExecutionMemoryLimitExceeded,
+    UnsupportedBrilligOpcode,
+    UnsupportedAcirBlackBox,
     ForeignCallResolutionFailed,
     RequiredFixtureRootMissing,
     WitnessTooLarge,
@@ -59,6 +62,15 @@ impl Display for WitnessErrorReason {
             Self::AbiEncodingFailed => "typed inputs could not be encoded into the initial witness",
             Self::CircuitExecutionFailed => "circuit execution failed",
             Self::ExecutionBudgetExceeded => "witness execution exceeds the supported step budget",
+            Self::ExecutionMemoryLimitExceeded => {
+                "witness execution exceeds the supported memory limits"
+            }
+            Self::UnsupportedBrilligOpcode => {
+                "Brillig opcode does not have a reviewed resource bound"
+            }
+            Self::UnsupportedAcirBlackBox => {
+                "ACIR black box does not have a reviewed resource bound"
+            }
             Self::ForeignCallResolutionFailed => {
                 "circuit requires unsupported foreign call resolution"
             }
