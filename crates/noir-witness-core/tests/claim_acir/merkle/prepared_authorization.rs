@@ -17,7 +17,7 @@ use super::{
     digest_range,
     equations::{Equations, DIVISION_BOUND_BITS},
     prepared_binding::find_sha_digest,
-    sha, ClaimAcirError, ClaimAcirErrorReason, Digest,
+    sha, ClaimAcirError, ClaimAcirErrorReason, Digest, BYTE_BITS,
 };
 
 const TAG: &[u8] = b"PKAUTH1";
@@ -28,7 +28,7 @@ const TOKEN_NONCE_START: u32 = 128;
 const PREPARED_FROM: Witness = Witness(160);
 const PREPARED_UNTIL: Witness = Witness(161);
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Signer {
     pub(crate) x: u32,
     pub(crate) y: u32,
@@ -49,35 +49,48 @@ pub(crate) fn prove(opcodes: &[Opcode<F>], signer: Signer) -> Result<(), ClaimAc
     let from = expiry_bytes(&equations, PREPARED_FROM)?;
     let until = expiry_bytes(&equations, PREPARED_UNTIL)?;
 
-    // A bounded division fixes the remainder to the low bit of the admitted
-    // y byte. A derived zero flag is its complement. Check both possible
-    // parity values of any such constrained control used by the lowering.
-    let bits = equations
-        .divisions(HOLDER_Y_LOW_BYTE, 1)
-        .map(|division| (division.remainder, [false, true]));
-    let flags = equations
-        .direction_flags(HOLDER_Y_LOW_BYTE, 0)
-        .into_iter()
-        .map(|flag| (flag, [true, false]));
-    let matched = bits.chain(flags).any(|(control, control_values)| {
-        [2_u32, 3]
-            .into_iter()
-            .zip(control_values)
-            .all(|(prefix, value)| {
-                let mut preimage = Preimage::new(TAG, [&x[..], &nonce, &from, &until]);
-                preimage
-                    .bytes
-                    .insert(TAG.len(), Affine::constant(F::from(prefix)));
-                let mut values = equations.constants.clone();
-                values.extend(preimage.symbols.clone());
-                values.insert(control, Affine::constant(F::from(value)));
-                sha::verify_hash(before, &stage, values, &preimage.symbols, &preimage.bytes)
-            })
-    });
+    let matched =
+        check_compressed_prefix(&equations, HOLDER_Y_LOW_BYTE, |prefix, control, value| {
+            let mut preimage = Preimage::new(TAG, [&x[..], &nonce, &from, &until]);
+            preimage.bytes.insert(TAG.len(), prefix);
+            let mut values = equations.constants.clone();
+            values.extend(preimage.symbols.clone());
+            values.insert(control, value);
+            sha::verify_hash(before, &stage, values, &preimage.symbols, &preimage.bytes)
+        });
     if !matched {
         return Err(invalid);
     }
     Ok(())
+}
+
+pub(super) fn check_compressed_prefix(
+    equations: &Equations<'_>,
+    y_low: Witness,
+    check: impl Fn(Affine, Witness, Affine) -> bool,
+) -> bool {
+    if !equations.fits(y_low, BYTE_BITS) {
+        return false;
+    }
+    // Bounded division fixes the remainder to the low bit of y. The
+    // corresponding zero flag, when present, has the opposite value.
+    let bits = equations
+        .direction_bits(y_low, 0)
+        .into_iter()
+        .map(|bit| (bit, [false, true]));
+    let flags = equations
+        .direction_flags(y_low, 0)
+        .into_iter()
+        .map(|flag| (flag, [true, false]));
+    bits.chain(flags).any(|(control, values)| {
+        [2_u32, 3].into_iter().zip(values).all(|(prefix, value)| {
+            check(
+                Affine::constant(F::from(prefix)),
+                control,
+                Affine::constant(F::from(value)),
+            )
+        })
+    })
 }
 
 pub(super) fn required_signature(

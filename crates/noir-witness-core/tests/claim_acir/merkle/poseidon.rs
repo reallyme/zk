@@ -180,7 +180,7 @@ pub(super) fn verify_hash(
     mut values: Values,
     preimage: &[Affine],
 ) -> bool {
-    let Some((mut state, message)) = constant_prefix(preimage) else {
+    let Some((mut state, message)) = constant_prefix(preimage, stage.hashes.len()) else {
         return false;
     };
     let Some(start) = stage.end.checked_sub(before.len()) else {
@@ -244,16 +244,25 @@ pub(super) fn verify_hash(
     consumed == stage.hashes.len() && consumed == message.len().div_ceil(RATE)
 }
 
-fn constant_prefix(preimage: &[Affine]) -> Option<([Affine; STATE_LEN], &[Affine])> {
+fn constant_prefix(
+    preimage: &[Affine],
+    emitted_permutations: usize,
+) -> Option<([Affine; STATE_LEN], &[Affine])> {
     let length = u64::try_from(preimage.len()).ok()?;
     let mut state = [F::zero(); STATE_LEN];
     state[RATE] = F::from(u128::from(length) << IV_SHIFT);
     let mut rest = preimage;
-    // Match the compiler's constant folding. Only complete constant
-    // rate blocks before the first symbolic byte can be folded here.
-    while let Some((chunk, next)) = rest.split_first_chunk::<RATE>() {
+    // Account for the constant permutations absent from the compiled
+    // trace. A rate block that becomes constant only after specializing
+    // a branch may still have an emitted permutation to verify.
+    let folded = preimage
+        .len()
+        .div_ceil(RATE)
+        .checked_sub(emitted_permutations)?;
+    for _ in 0..folded {
+        let (chunk, next) = rest.split_first_chunk::<RATE>()?;
         let [Some(a), Some(b), Some(c)] = chunk.each_ref().map(Affine::scalar) else {
-            break;
+            return None;
         };
         for (slot, byte) in state.iter_mut().zip([a, b, c]) {
             *slot += byte;

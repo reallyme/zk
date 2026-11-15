@@ -30,7 +30,7 @@ linked regressions provide evidence at different boundaries.
 | --- | ---: | --- |
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
-| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The private claim has a holder-authorization proof. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. Verify the remaining issuer and persona signature edges and both claim variants' membership. |
+| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. Verify both claim variants' membership. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. Compare the raw ABIs to the compiled layouts. |
 
 ### Applicability
@@ -359,6 +359,21 @@ determine the holder's y-coordinate parity. The checker verifies both
 parities, the exact holder x coordinate, the nonce, and both endpoints.
 Disabling signature verification or removing its success assertion fails
 the check.
+
+In both lanes the issuer-envelope stage requires the issuer's P-256
+signature over the exact envelope digest. The issuer-envelope and both
+claim stages also require a separate issuer signature over
+`SHA256(BINDSUB1 || envelope_hash || subject_x || subject_y)`.
+The claim-root stage requires the issuer's signature over
+`SHA256(BINDMRK1 || envelope_hash || claims_root)`.
+
+The public and private claim stages require a subject signature over the
+lane hash of `LINK1 || compressed_key`. The compressed key uses the
+public holder coordinates in the public claim stage and the same hidden
+persona coordinates used by `PKAUTH1` in the private claim stage. The
+checker verifies both compressed-key prefixes and the canonical
+Poseidon2 digest supplied to P-256. Swapping signed digest bytes or removing
+the signature success constraint fails each edge check.
 
 The signed-validity and current-state circuits in both lanes require an
 issuer P-256 signature over the SHA-256 digest of `BINDVLD1`. The checker

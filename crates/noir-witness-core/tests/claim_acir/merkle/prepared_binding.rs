@@ -26,6 +26,7 @@ const PREPARED_PREIMAGE_BYTES: usize =
     PREPARED_BINDING_TAG.len() + 9 * FIELD_DIGEST_BYTES + 2 * size_of::<u64>();
 const SHA_SUFFIX_BYTES: usize = 1 + size_of::<u64>();
 const SHA_BLOCKS: usize = (PREPARED_PREIMAGE_BYTES + SHA_SUFFIX_BYTES).div_ceil(sha::BLOCK_BYTES);
+const PUBLIC_BYTE_PREFIX_END: u32 = 160;
 
 pub(crate) fn prove(
     lane: HashLane,
@@ -58,13 +59,8 @@ pub(crate) fn prove(
             .map(|bytes| bytes.as_slice())
             .chain([&from[..], &until]),
     );
-    // The Rust raw ABI bounds the public input bytes. For the private
-    // inputs, a P-256 coordinate is a sequence of byte operands, and other
-    // inputs need a range constraint of their own.
     let signature_key_bytes = signature_key_bytes(opcodes, &equations);
-    if let Some(byte) = preimage.symbols.keys().find(|byte| {
-        byte.0 >= 160 && !equations.fits(**byte, BYTE_BITS) && !signature_key_bytes.contains(byte)
-    }) {
+    if let Some(byte) = unbounded_prepared_byte(&equations, &signature_key_bytes, &preimage) {
         return Err(ClaimAcirError(
             ClaimAcirErrorReason::MissingPreparedBindingInputRange { witness: byte.0 },
         ));
@@ -98,7 +94,24 @@ pub(crate) fn prove(
     Ok(())
 }
 
-fn signature_key_bytes(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> BTreeSet<Witness> {
+pub(super) fn unbounded_prepared_byte(
+    equations: &Equations<'_>,
+    signature_key_bytes: &BTreeSet<Witness>,
+    preimage: &Preimage,
+) -> Option<Witness> {
+    // The raw ABI bounds the first five public byte arrays. A private input
+    // requires its own range constraint or a required P-256 key byte operand.
+    preimage.symbols.keys().copied().find(|byte| {
+        byte.0 >= PUBLIC_BYTE_PREFIX_END
+            && !equations.fits(*byte, BYTE_BITS)
+            && !signature_key_bytes.contains(byte)
+    })
+}
+
+pub(super) fn signature_key_bytes(
+    opcodes: &[Opcode<F>],
+    equations: &Equations<'_>,
+) -> BTreeSet<Witness> {
     opcodes
         .iter()
         .filter_map(|opcode| {
@@ -160,7 +173,7 @@ pub(super) fn find_sha_digest(
     Err(missing)
 }
 
-fn find_poseidon_digest(
+pub(super) fn find_poseidon_digest(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
     public: &Digest,

@@ -4,7 +4,7 @@
 
 use std::{env, path::PathBuf};
 
-use acir::native_types::Witness;
+use acir::{circuit::Circuit, native_types::Witness, FieldElement as F};
 use noirc_abi::{AbiType, Sign};
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm as Lane,
@@ -23,7 +23,9 @@ use super::{
     load_artifact,
     merkle::{
         inner::{status_bit, status_depth, status_tree},
-        prepared_authorization, prepared_binding, prepared_status, HashLane,
+        prepared_authorization, prepared_binding,
+        prepared_signatures::{self, Edge},
+        prepared_status, HashLane,
     },
     ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
@@ -32,6 +34,8 @@ const FIELD_WIDTH: usize = 32;
 const PREPARED_FROM: u64 = 0x0102_0304_0506_0708;
 const PREPARED_UNTIL: u64 = 0x0102_0304_0506_0709;
 const STATUS_LENGTH: u64 = 0x000c_4739;
+const SIGNATURE_BYTES: usize = 64;
+const PUBLIC_HOLDER: [u32; 2] = [64, 96];
 
 #[test]
 #[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with prepared"]
@@ -95,21 +99,14 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 "{lane:?} {stage:?}"
             );
             prepared_binding::check_equality_mutation(hash_lane, &circuit.opcodes, hidden)?;
-            if stage == Stage::PrivateClaim {
-                let (signer, signature_end) = private_token_signer(&artifact.abi, private_end)?;
-                assert!(circuit
-                    .private_parameters
-                    .iter()
-                    .copied()
-                    .filter(|witness| (private_end..signature_end).contains(&witness.0))
-                    .eq((private_end..signature_end).map(Witness)));
-                assert_eq!(
-                    prepared_authorization::prove(&circuit.opcodes, signer),
-                    Ok(()),
-                    "{lane:?} {stage:?} holder authorization"
-                );
-                prepared_authorization::check_mutations(&circuit.opcodes, signer)?;
-            }
+            check_prepared_signatures(
+                hash_lane,
+                stage,
+                &artifact.abi,
+                circuit,
+                hidden,
+                private_end,
+            )?;
             if matches!(stage, Stage::SignedValidity | Stage::CurrentState) {
                 let (status, status_end) =
                     signed_status_inputs(&artifact.abi, stage, hidden, private_end)?;
@@ -285,23 +282,135 @@ fn private_binding_starts(
     Ok((starts.try_into().map_err(|_| invalid)?, cursor))
 }
 
-fn private_token_signer(
+fn check_prepared_signatures(
+    lane: HashLane,
+    stage: Stage,
     abi: &noirc_abi::Abi,
+    circuit: &Circuit<F>,
+    [envelope, root, subject_x, subject_y]: [u32; 4],
     private_end: u32,
-) -> Result<(prepared_authorization::Signer, u32), ClaimAcirError> {
+) -> Result<(), ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    let subject = [subject_x, subject_y];
+    let mut edges = Vec::new();
+    let mut token_signer = None;
+    let end = match stage {
+        Stage::IssuerEnvelope => {
+            let ([envelope_signature, subject_signature], end) = private_fields(
+                abi,
+                4,
+                private_end,
+                [
+                    ("issuer_envelope_sig", SIGNATURE_BYTES),
+                    ("issuer_subject_bind_sig", SIGNATURE_BYTES),
+                ],
+            )?;
+            edges.push(Edge::Envelope {
+                envelope,
+                signature: envelope_signature,
+            });
+            edges.push(Edge::Subject {
+                envelope,
+                subject,
+                signature: subject_signature,
+            });
+            end
+        }
+        Stage::ClaimRoot => {
+            let ([signature], end) = private_fields(
+                abi,
+                4,
+                private_end,
+                [("issuer_root_bind_sig", SIGNATURE_BYTES)],
+            )?;
+            edges.push(Edge::ClaimRoot {
+                envelope,
+                root,
+                signature,
+            });
+            end
+        }
+        Stage::PublicClaim | Stage::PrivateClaim => {
+            // The common witness prefix places the issuer/subject signature
+            // immediately after the Merkle root in both claim circuits.
+            let signature = root.checked_add(DIGEST_BYTES).ok_or(invalid)?;
+            edges.push(Edge::Subject {
+                envelope,
+                subject,
+                signature,
+            });
+            let (target, subject_link, end) = if stage == Stage::PublicClaim {
+                let ([link], end) =
+                    private_fields(abi, 5, private_end, [("subject_link_sig", SIGNATURE_BYTES)])?;
+                (PUBLIC_HOLDER, link, end)
+            } else {
+                let ([x, y, link, signature], end) = private_fields(
+                    abi,
+                    5,
+                    private_end,
+                    [
+                        ("pk_persona_x", FIELD_WIDTH),
+                        ("pk_persona_y", FIELD_WIDTH),
+                        ("subject_link_sig", SIGNATURE_BYTES),
+                        ("persona_token_auth_sig", SIGNATURE_BYTES),
+                    ],
+                )?;
+                token_signer = Some(prepared_authorization::Signer { x, y, signature });
+                ([x, y], link, end)
+            };
+            edges.push(Edge::SubjectLink {
+                subject: prepared_authorization::Signer {
+                    x: subject_x,
+                    y: subject_y,
+                    signature: subject_link,
+                },
+                target,
+            });
+            end
+        }
+        Stage::SignedValidity | Stage::CurrentState => return Ok(()),
+    };
+    if !circuit
+        .private_parameters
+        .iter()
+        .copied()
+        .filter(|witness| (private_end..end).contains(&witness.0))
+        .eq((private_end..end).map(Witness))
+    {
+        return Err(invalid);
+    }
+    for edge in edges {
+        assert_eq!(
+            prepared_signatures::prove(lane, &circuit.opcodes, edge),
+            Ok(()),
+            "{lane:?} {stage:?} {edge:?}"
+        );
+        prepared_signatures::check_mutations(lane, &circuit.opcodes, edge)?;
+    }
+    if let Some(signer) = token_signer {
+        assert_eq!(
+            prepared_authorization::prove(&circuit.opcodes, signer),
+            Ok(()),
+            "{lane:?} {stage:?} holder authorization"
+        );
+        prepared_authorization::check_mutations(&circuit.opcodes, signer)?;
+    }
+    Ok(())
+}
+
+fn private_fields<const N: usize>(
+    abi: &noirc_abi::Abi,
+    skip: usize,
+    private_end: u32,
+    spec: [(&str, usize); N],
+) -> Result<([u32; N], u32), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
     let mut tail = abi
         .parameters
         .iter()
         .filter(|parameter| !parameter.is_public())
-        .skip(5);
-    let spec = [
-        ("pk_persona_x", 32),
-        ("pk_persona_y", 32),
-        ("subject_link_sig", 64),
-        ("persona_token_auth_sig", 64),
-    ];
-    let mut starts = [0; 4];
+        .skip(skip);
+    let mut starts = [0; N];
     let mut cursor = private_end;
     for ((name, size), start) in spec.into_iter().zip(&mut starts) {
         let argument = tail.next().ok_or(invalid)?;
@@ -313,8 +422,7 @@ fn private_token_signer(
             .checked_add(u32::try_from(size).map_err(|_| invalid)?)
             .ok_or(invalid)?;
     }
-    let [x, y, _, signature] = starts;
-    Ok((prepared_authorization::Signer { x, y, signature }, cursor))
+    Ok((starts, cursor))
 }
 
 fn signed_status_inputs(
