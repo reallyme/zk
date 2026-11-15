@@ -16,7 +16,7 @@ use acir::{
 use super::{
     error::{ClaimAcirError, ClaimAcirErrorReason},
     layout::{
-        ClaimInputs, BYTE_BITS, CLAIM_TREE_DEPTH, CLAIM_TREE_LEAVES, CLAIM_VALUE_BYTES,
+        ClaimMembershipInputs, BYTE_BITS, CLAIM_TREE_DEPTH, CLAIM_TREE_LEAVES, CLAIM_VALUE_BYTES,
         INTEGER_BITS,
     },
 };
@@ -27,7 +27,7 @@ const LINEAR_DIFFERENCE_BITS: u32 = 34;
 
 pub(super) fn prove_shape(
     opcodes: &[Opcode<FieldElement>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
     // After range and constant substitution, moving all terms of a selected
     // comparison to one side gives a signed integer of magnitude below 2^34.

@@ -30,7 +30,7 @@ linked regressions provide evidence at different boundaries.
 | --- | ---: | --- |
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
-| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. Verify both claim variants' membership. |
+| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. Compare the raw ABIs to the compiled layouts. |
 
 ### Applicability
@@ -374,6 +374,16 @@ persona coordinates used by `PKAUTH1` in the private claim stage. The
 checker verifies both compressed-key prefixes and the canonical
 Poseidon2 digest supplied to P-256. Swapping signed digest bytes or removing
 the signature success constraint fails each edge check.
+
+The compiled public and private claim circuits meet the same claim membership
+contract as the baseline single-claim circuit. For all 64 value lengths, the
+checker verifies the big-endian length, the exact value prefix, and the
+nonzero salt in `CLM1`. The public value is zero after its declared length.
+The checker traces that digest and the public name through `LEAF1` and six
+`NODE1` steps into the same hidden claim root committed by `PRECB2`. The
+index is below 64 and its bits select the child order from least to most
+significant. The baseline constraint mutations also run against all four
+prepared claim artifacts.
 
 The signed-validity and current-state circuits in both lanes require an
 issuer P-256 signature over the SHA-256 digest of `BINDVLD1`. The checker

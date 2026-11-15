@@ -6,7 +6,7 @@ use acir::{circuit::Opcode, native_types::Witness, AcirField, FieldElement};
 
 use super::{
     error::{ClaimAcirError, ClaimAcirErrorReason},
-    layout::{ClaimInputs, BYTE_BITS, CLAIM_TREE_DEPTH, DIGEST_BYTES, DIGEST_LEN},
+    layout::{ClaimMembershipInputs, BYTE_BITS, CLAIM_TREE_DEPTH, DIGEST_BYTES, DIGEST_LEN},
 };
 
 #[path = "merkle/affine.rs"]
@@ -62,7 +62,7 @@ impl HashLane {
 pub(super) fn prove(
     lane: HashLane,
     opcodes: &[Opcode<FieldElement>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> Result<InnerStage, ClaimAcirError> {
     super::constraints::prove_shape(opcodes, inputs)?;
     // The largest bounded quotient and remainder equation fits below
@@ -154,7 +154,7 @@ pub(super) fn prove(
 pub(super) fn check_mutations(
     lane: HashLane,
     opcodes: &[Opcode<FieldElement>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
     mutations::check(lane, opcodes, inputs)
 }
@@ -195,7 +195,7 @@ fn verify_leaf(
     equations: &Equations<'_>,
     leaf: &Stage,
     inner: &Digest,
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> bool {
     let Ok(name) = digest_range(inputs.name_start) else {
         return false;

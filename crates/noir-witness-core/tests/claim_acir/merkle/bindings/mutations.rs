@@ -147,7 +147,7 @@ pub(crate) fn check(
             ClaimAcirErrorReason::InvalidIssuerSubjectHash,
         ),
         (
-            inputs.root_start,
+            inputs.membership.root_start,
             binding.envelope,
             ClaimAcirErrorReason::InvalidCredentialHash,
         ),

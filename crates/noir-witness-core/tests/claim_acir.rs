@@ -28,7 +28,7 @@ mod mutations;
 mod prepared_abi;
 
 use error::{ClaimAcirError, ClaimAcirErrorReason};
-use layout::ClaimInputs;
+use layout::{ClaimInputs, ClaimMembershipInputs};
 
 const CIRCUITS_ROOT_ENV: &str = "REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT";
 const PINNED_NOIR_VERSION: &str = "1.0.0+275d3ab1a5c916c6ea73e8d6b943f685f574500c";
@@ -60,17 +60,25 @@ fn credential_subject_claim_v1_acir_enforces_digest_and_merkle_path() -> Result<
         let artifact = load_lane(lane)?;
         let circuit = claim_circuit(&artifact)?;
         let inputs = ClaimInputs::from_abi(&artifact.abi, circuit)?;
-        let inner = merkle::prove(lane, &circuit.opcodes, &inputs)?;
         assert_eq!(
-            merkle::inner::prove(lane, &circuit.opcodes, &inputs, &inner),
+            check_membership(lane, circuit, &inputs.membership),
             Ok(()),
             "{lane:?}"
         );
-        merkle::inner::mutations::check(lane, &circuit.opcodes, &inputs, &inner)?;
-        mutations::check(circuit, &inputs)?;
-        merkle::check_mutations(lane, &circuit.opcodes, &inputs)?;
     }
     Ok(())
+}
+
+fn check_membership(
+    lane: merkle::HashLane,
+    circuit: &acir::circuit::Circuit<acir::FieldElement>,
+    inputs: &ClaimMembershipInputs,
+) -> Result<(), ClaimAcirError> {
+    let inner = merkle::prove(lane, &circuit.opcodes, inputs)?;
+    merkle::inner::prove(lane, &circuit.opcodes, inputs, &inner)?;
+    merkle::inner::mutations::check(lane, &circuit.opcodes, inputs, &inner)?;
+    mutations::check(circuit, inputs)?;
+    merkle::check_mutations(lane, &circuit.opcodes, inputs)
 }
 
 fn load_lane(lane: merkle::HashLane) -> Result<ProgramArtifact, ClaimAcirError> {

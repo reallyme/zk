@@ -14,12 +14,12 @@ use acir::{
 use super::{
     constraints::prove_shape,
     error::{ClaimAcirError, ClaimAcirErrorReason},
-    layout::{ClaimInputs, CLAIM_VALUE_BYTES},
+    layout::{ClaimMembershipInputs, CLAIM_VALUE_BYTES},
 };
 
 pub(super) fn check(
     circuit: &Circuit<FieldElement>,
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
     let mut missing_depth = circuit.opcodes.clone();
     missing_depth.retain(|opcode| {

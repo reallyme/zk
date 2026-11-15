@@ -35,6 +35,11 @@ pub(super) struct BindingInputs {
 }
 
 pub(super) struct ClaimInputs {
+    pub(super) membership: ClaimMembershipInputs,
+    pub(super) binding: BindingInputs,
+}
+
+pub(super) struct ClaimMembershipInputs {
     pub(super) value_length: Witness,
     pub(super) value_start: u32,
     pub(super) index: Witness,
@@ -43,7 +48,6 @@ pub(super) struct ClaimInputs {
     pub(super) root_start: u32,
     pub(super) salt_start: u32,
     pub(super) path_start: u32,
-    pub(super) binding: BindingInputs,
 }
 
 impl ClaimInputs {
@@ -98,14 +102,16 @@ impl ClaimInputs {
         let [issuer_x, issuer_y, challenge, audience, transaction, expiry, session, credential, value_length, value_start, name_start, envelope, root_start, signature, subject_x, subject_y, salt_start, index, path_length, path_start] =
             starts;
         Ok(Self {
-            value_length: Witness(value_length),
-            value_start,
-            index: Witness(index),
-            path_length: Witness(path_length),
-            name_start,
-            root_start,
-            salt_start,
-            path_start,
+            membership: ClaimMembershipInputs {
+                value_length: Witness(value_length),
+                value_start,
+                index: Witness(index),
+                path_length: Witness(path_length),
+                name_start,
+                root_start,
+                salt_start,
+                path_start,
+            },
             binding: BindingInputs {
                 issuer_x,
                 issuer_y,

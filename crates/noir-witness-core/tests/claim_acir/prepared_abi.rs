@@ -18,8 +18,10 @@ use reallyme_zk_api::{
 };
 
 use super::{
-    claim_circuit,
-    layout::DIGEST_BYTES,
+    check_membership, claim_circuit,
+    layout::{
+        ClaimMembershipInputs, CLAIM_TREE_DEPTH, CLAIM_VALUE_BYTES, DIGEST_BYTES, SALT_BYTES,
+    },
     load_artifact,
     merkle::{
         inner::{status_bit, status_depth, status_tree},
@@ -36,6 +38,7 @@ const PREPARED_UNTIL: u64 = 0x0102_0304_0506_0709;
 const STATUS_LENGTH: u64 = 0x000c_4739;
 const SIGNATURE_BYTES: usize = 64;
 const PUBLIC_HOLDER: [u32; 2] = [64, 96];
+const CLAIM_VALUE_LENGTH: Witness = Witness(194);
 
 #[test]
 #[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with prepared"]
@@ -99,7 +102,7 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 "{lane:?} {stage:?}"
             );
             prepared_binding::check_equality_mutation(hash_lane, &circuit.opcodes, hidden)?;
-            check_prepared_signatures(
+            let signature_end = check_prepared_signatures(
                 hash_lane,
                 stage,
                 &artifact.abi,
@@ -107,6 +110,15 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 hidden,
                 private_end,
             )?;
+            if matches!(stage, Stage::PublicClaim | Stage::PrivateClaim) {
+                let membership =
+                    prepared_membership_inputs(&artifact.abi, circuit, hidden[1], signature_end)?;
+                assert_eq!(
+                    check_membership(hash_lane, circuit, &membership),
+                    Ok(()),
+                    "{lane:?} {stage:?} claim membership"
+                );
+            }
             if matches!(stage, Stage::SignedValidity | Stage::CurrentState) {
                 let (status, status_end) =
                     signed_status_inputs(&artifact.abi, stage, hidden, private_end)?;
@@ -289,7 +301,7 @@ fn check_prepared_signatures(
     circuit: &Circuit<F>,
     [envelope, root, subject_x, subject_y]: [u32; 4],
     private_end: u32,
-) -> Result<(), ClaimAcirError> {
+) -> Result<u32, ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
     let subject = [subject_x, subject_y];
     let mut edges = Vec::new();
@@ -368,7 +380,7 @@ fn check_prepared_signatures(
             });
             end
         }
-        Stage::SignedValidity | Stage::CurrentState => return Ok(()),
+        Stage::SignedValidity | Stage::CurrentState => return Ok(private_end),
     };
     if !circuit
         .private_parameters
@@ -395,7 +407,69 @@ fn check_prepared_signatures(
         );
         prepared_authorization::check_mutations(&circuit.opcodes, signer)?;
     }
-    Ok(())
+    Ok(end)
+}
+
+fn prepared_membership_inputs(
+    abi: &noirc_abi::Abi,
+    circuit: &Circuit<F>,
+    root_start: u32,
+    salt_start: u32,
+) -> Result<ClaimMembershipInputs, ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    let mut private = abi
+        .parameters
+        .iter()
+        .filter(|param| !param.is_public())
+        .rev();
+    let path = private.next().ok_or(invalid)?;
+    let depth = private.next().ok_or(invalid)?;
+    let index = private.next().ok_or(invalid)?;
+    let salt = private.next().ok_or(invalid)?;
+    if path.name != "path"
+        || !matches!(&path.typ, AbiType::Array { length, typ }
+            if *length == CLAIM_TREE_DEPTH && FieldValue::Bytes(32, 0).matches(typ))
+        || depth.name != "path_len"
+        || !FieldValue::U32(0).matches(&depth.typ)
+        || index.name != "index"
+        || !FieldValue::U32(0).matches(&index.typ)
+        || salt.name != "salt"
+        || !matches!(&salt.typ, AbiType::Array { length, typ }
+            if *length == SALT_BYTES && FieldValue::Byte(0).matches(typ))
+    {
+        return Err(invalid);
+    }
+    let index = salt_start.checked_add(SALT_BYTES).ok_or(invalid)?;
+    let path_length = index.checked_add(1).ok_or(invalid)?;
+    let path_start = path_length.checked_add(1).ok_or(invalid)?;
+    let end = DIGEST_BYTES
+        .checked_mul(CLAIM_TREE_DEPTH)
+        .and_then(|len| path_start.checked_add(len))
+        .ok_or(invalid)?;
+    if !circuit
+        .private_parameters
+        .iter()
+        .copied()
+        .filter(|witness| witness.0 >= salt_start)
+        .eq((salt_start..end).map(Witness))
+    {
+        return Err(invalid);
+    }
+
+    // The checked public ABI places the length after the credential binding,
+    // followed by the 64 value bytes and the name digest.
+    let value_start = CLAIM_VALUE_LENGTH.0.checked_add(1).ok_or(invalid)?;
+    let name_start = value_start.checked_add(CLAIM_VALUE_BYTES).ok_or(invalid)?;
+    Ok(ClaimMembershipInputs {
+        value_length: CLAIM_VALUE_LENGTH,
+        value_start,
+        index: Witness(index),
+        path_length: Witness(path_length),
+        name_start,
+        root_start,
+        salt_start,
+        path_start,
+    })
 }
 
 fn private_fields<const N: usize>(

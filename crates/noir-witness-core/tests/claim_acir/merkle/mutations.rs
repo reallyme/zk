@@ -13,13 +13,14 @@ use acir::{
 };
 
 use super::{
-    prove, ClaimAcirError, ClaimAcirErrorReason, ClaimInputs, Equations, HashLane, DIGEST_LEN,
+    prove, ClaimAcirError, ClaimAcirErrorReason, ClaimMembershipInputs, Equations, HashLane,
+    DIGEST_LEN,
 };
 
 pub(in crate::merkle) fn check(
     lane: HashLane,
     opcodes: &[Opcode<F>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
     let equations = Equations::new(opcodes);
     let mut reversed_direction = opcodes.to_vec();
@@ -110,7 +111,7 @@ pub(in crate::merkle) fn check(
 
 fn check_noncanonical_digest(
     opcodes: &[Opcode<F>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidMutation);
     let (position, high_byte) = opcodes

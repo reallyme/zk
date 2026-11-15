@@ -10,14 +10,14 @@ use acir::{
 
 use super::{
     input_bytes, prove_lengths, zero_salt_contradiction, ClaimAcirError, ClaimAcirErrorReason,
-    ClaimInputs, Equations, HashLane, InnerStage, Program, CLAIM_TAG, CLAIM_VALUE_BYTES,
+    ClaimMembershipInputs, Equations, HashLane, InnerStage, Program, CLAIM_TAG, CLAIM_VALUE_BYTES,
     SALT_BYTES,
 };
 
 pub(crate) fn check(
     lane: HashLane,
     opcodes: &[Opcode<F>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
     stage: &InnerStage,
 ) -> Result<(), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidMutation);
@@ -86,7 +86,7 @@ pub(crate) fn check(
 fn check_invalid(
     lane: HashLane,
     opcodes: &[Opcode<F>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
     stage: &InnerStage,
     length: u32,
 ) {

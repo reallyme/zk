@@ -4,7 +4,7 @@
 
 use acir::{circuit::Opcode, native_types::Witness, AcirField, FieldElement as F};
 
-use crate::layout::{ClaimInputs, BYTE_BITS, CLAIM_VALUE_BYTES, SALT_BYTES};
+use crate::layout::{ClaimMembershipInputs, BYTE_BITS, CLAIM_VALUE_BYTES, SALT_BYTES};
 
 use super::{
     affine::{Affine, Values},
@@ -31,7 +31,7 @@ const CLAIM_TAG: &[u8; 4] = b"CLM1";
 pub(crate) fn prove(
     lane: HashLane,
     opcodes: &[Opcode<F>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
     stage: &InnerStage,
 ) -> Result<(), ClaimAcirError> {
     prove_lengths(lane, opcodes, inputs, stage, 1..=CLAIM_VALUE_BYTES)
@@ -40,7 +40,7 @@ pub(crate) fn prove(
 fn prove_lengths(
     lane: HashLane,
     opcodes: &[Opcode<F>],
-    inputs: &ClaimInputs,
+    inputs: &ClaimMembershipInputs,
     stage: &InnerStage,
     lengths: impl Iterator<Item = u32>,
 ) -> Result<(), ClaimAcirError> {

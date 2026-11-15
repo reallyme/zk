@@ -11,14 +11,13 @@ use acir::{
     AcirField, FieldElement as F,
 };
 
-use crate::layout::{DIGEST_BYTES, EXPIRY_BITS, SIGNATURE_BYTES};
+use crate::layout::{ClaimInputs, DIGEST_BYTES, EXPIRY_BITS, SIGNATURE_BYTES};
 
 use super::{
     affine::{evaluate, Affine, Values},
     canonical, digest_range,
     equations::{Equations, DIVISION_BOUND_BITS},
-    poseidon, sha, ClaimAcirError, ClaimAcirErrorReason, ClaimInputs, Digest, HashLane, Stage,
-    BYTE_BITS,
+    poseidon, sha, ClaimAcirError, ClaimAcirErrorReason, Digest, HashLane, Stage, BYTE_BITS,
 };
 
 #[path = "bindings/mutations.rs"]
@@ -45,7 +44,7 @@ pub(crate) fn prove(
     let subject_x = digest_range(binding.subject_x)?;
     let subject_y = digest_range(binding.subject_y)?;
     let envelope = digest_range(binding.envelope)?;
-    let root = digest_range(inputs.root_start)?;
+    let root = digest_range(inputs.membership.root_start)?;
     let challenge = digest_range(binding.challenge)?;
     let audience = digest_range(binding.audience)?;
     let transaction = digest_range(binding.transaction)?;
