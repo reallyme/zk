@@ -31,7 +31,7 @@ linked regressions provide evidence at different boundaries.
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
-| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers both claim variants' membership and their subject joins with lineage, the root-attestation signature and time window, and the attestation and root joins shared by root attestation and root status. Verify active-set/status membership and the remaining lineage, issuer-status, claim authorization and credential-binding, and session statements. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers claim membership, subject and root joins with lineage, the root-attestation signature and time window, and membership of that attestation in the active set. Verify the remaining lineage, issuer-status, claim authorization and credential-binding, and session statements. |
 
 ### Applicability
 
@@ -259,6 +259,25 @@ Mutations remove the signature success equation, alter the signed times
 or signature bytes in the identity, remove the presentation-expiry
 comparison, change the root or ID in its join, and remove the salt
 constraint.
+
+### Common credential root active-set membership
+
+The root-status circuit hashes the same private attestation ID used by
+`RMATJOIN1` as `SHA256(RMSTL2 || attestation_id)`. The checker verifies
+the emitted bounds on the index and path depth. The index is below
+`2^20`. At every depth from 0 through 20 the checker verifies both child
+orders for `SHA256(RMSTN1 || left || right)` at each active level. The
+index bits apply least significant first. Every unused direction bit and
+sibling is zero. The final selected digest equals all 32 public active-set
+root bytes. Mutations remove the depth bound, change node input order,
+remove unused sibling padding, and drop an equation binding a public
+root byte.
+
+Both lineage circuits also prove the exact `RMRJOIN1` commitment to their
+private root, using the same join salt and request fields as their
+`RMSJOIN1` commitment. The Rust verifier compares the root join across
+root attestation, root status, and lineage. The active-set root is
+authenticated separately by the verifier's signed snapshot policy.
 
 ## Rust claim bundle verifier
 

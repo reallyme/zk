@@ -7,13 +7,16 @@ use noirc_abi::{Abi, AbiType};
 
 use crate::{
     layout::{DIGEST_BYTES, SIGNATURE_BYTES},
-    merkle::common_root_subject_join::{self, SubjectJoinInputs},
+    merkle::{
+        common_root_joins::{self, RootJoinInputs},
+        common_root_subject_join::{self, SubjectJoinInputs},
+    },
     ClaimAcirError,
 };
 
 use super::{invalid_abi, Field, Probe, Width};
 
-pub(super) fn check_subject_join(
+pub(super) fn check_joins(
     abi: &Abi,
     circuit: &Circuit<FieldElement>,
     public_count: u32,
@@ -66,6 +69,16 @@ pub(super) fn check_subject_join(
     {
         return Err(invalid_abi());
     }
+    let request = public.request()?;
+    common_root_joins::check_lineage_root(
+        &circuit.opcodes,
+        RootJoinInputs {
+            root_start: public_count,
+            salt: join_salt,
+            request,
+            public_join: public.witness_start("root_join")?,
+        },
+    )?;
     common_root_subject_join::check(
         &circuit.opcodes,
         SubjectJoinInputs {
@@ -73,7 +86,7 @@ pub(super) fn check_subject_join(
             public_join: public.witness_start("subject_join")?,
             subject,
             join_salt,
-            request: public.request()?,
+            request,
         },
     )
     .map(|_| ())

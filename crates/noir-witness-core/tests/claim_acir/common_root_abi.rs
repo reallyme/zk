@@ -144,9 +144,9 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
             }
             if stage == Stage::RootStatus {
                 assert_eq!(
-                    attestation::check_status_joins(&artifact.abi, circuit, count, &fields),
+                    attestation::check_active_set(&artifact.abi, circuit, count, &fields),
                     Ok(()),
-                    "{source:?} active-set joins"
+                    "{source:?} active-set membership and joins"
                 );
             }
             if matches!(
@@ -161,9 +161,9 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
             }
             if stage == Stage::Lineage {
                 assert_eq!(
-                    lineage::check_subject_join(&artifact.abi, circuit, count, &fields),
+                    lineage::check_joins(&artifact.abi, circuit, count, &fields),
                     Ok(()),
-                    "{source:?} lineage subject join"
+                    "{source:?} lineage root and subject joins"
                 );
             }
             fields.check(source)?;

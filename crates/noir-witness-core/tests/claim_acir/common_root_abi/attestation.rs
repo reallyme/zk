@@ -3,11 +3,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use acir::{circuit::Circuit, native_types::Witness, FieldElement};
-use noirc_abi::Abi;
+use noirc_abi::{Abi, AbiType};
 
 use crate::{
-    layout::SIGNATURE_BYTES,
-    merkle::{common_root_attestation, common_root_joins, prepared_authorization::Signer},
+    layout::{DIGEST_BYTES, SIGNATURE_BYTES},
+    merkle::{
+        common_root_attestation, common_root_joins, inner::status_tree,
+        prepared_authorization::Signer,
+    },
     ClaimAcirError,
 };
 
@@ -56,13 +59,14 @@ pub(super) fn check(
     common_root_attestation::check(&circuit.opcodes, inputs)
 }
 
-pub(super) fn check_status_joins(
+pub(super) fn check_active_set(
     abi: &Abi,
     circuit: &Circuit<FieldElement>,
     count: u32,
     public: &Probe,
 ) -> Result<(), ClaimAcirError> {
-    let [root, id, salt] = private_fields(
+    let invalid = invalid_abi();
+    let [root, id, salt, index, length] = private_fields(
         abi,
         circuit,
         count,
@@ -70,10 +74,58 @@ pub(super) fn check_status_joins(
             Field::digest("root"),
             Field::digest("attestation_id"),
             Field::digest("join_salt"),
+            Field {
+                name: "status_index",
+                width: Width::U32,
+            },
+            Field {
+                name: "status_path_len",
+                width: Width::U32,
+            },
         ],
     )?;
-    common_root_joins::check_status_joins(&circuit.opcodes, join_inputs(public, root, salt)?, id)
-        .map(|_| ())
+    let path = abi
+        .parameters
+        .iter()
+        .filter(|argument| !argument.is_public())
+        .nth(5)
+        .ok_or(invalid)?;
+    if path.name != "status_path"
+        || !matches!(&path.typ, AbiType::Array { length, typ }
+            if *length == status_tree::ACTIVE_SET_DEPTH && Field::digest("status_path").matches("status_path", typ))
+    {
+        return Err(invalid);
+    }
+    let path_start = length.checked_add(1).ok_or(invalid)?;
+    let path_end = status_tree::ACTIVE_SET_DEPTH
+        .checked_mul(DIGEST_BYTES)
+        .and_then(|len| path_start.checked_add(len))
+        .ok_or(invalid)?;
+    if !circuit
+        .private_parameters
+        .iter()
+        .copied()
+        .filter(|witness| witness.0 >= path_start)
+        .eq((path_start..path_end).map(Witness))
+    {
+        return Err(invalid);
+    }
+    let after_status = common_root_joins::check_status_joins(
+        &circuit.opcodes,
+        join_inputs(public, root, salt)?,
+        id,
+    )?;
+    let membership = circuit.opcodes.get(..after_status).ok_or(invalid)?;
+    status_tree::check_active_set(
+        membership,
+        status_tree::ActiveSetInputs {
+            root_start: public.witness_start("active_status_root")?,
+            attestation_id: id,
+            status_index: Witness(index),
+            path_length: Witness(length),
+            path_start,
+        },
+    )
 }
 
 fn join_inputs(
@@ -82,10 +134,12 @@ fn join_inputs(
     salt: u32,
 ) -> Result<common_root_joins::Inputs, ClaimAcirError> {
     Ok(common_root_joins::Inputs {
-        root,
-        salt,
-        request: public.request()?,
-        root_join: public.witness_start("root_join")?,
+        root: common_root_joins::RootJoinInputs {
+            root_start: root,
+            salt,
+            request: public.request()?,
+            public_join: public.witness_start("root_join")?,
+        },
         attestation_join: public.witness_start("attestation_join")?,
     })
 }

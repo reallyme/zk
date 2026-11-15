@@ -235,28 +235,47 @@ pub(super) fn comparison_constraint(
     upper: Operand,
     strict: bool,
 ) -> Option<usize> {
+    unsigned_comparison(opcodes, equations, u64::BITS, lower, upper, strict)
+}
+
+pub(super) fn unsigned_comparison(
+    opcodes: &[Opcode<F>],
+    equations: &Equations<'_>,
+    bits: u32,
+    lower: Operand,
+    upper: Operand,
+    strict: bool,
+) -> Option<usize> {
+    let radix = 1_u128.checked_shl(bits)?;
+    if F::modulus().bits() <= u64::from(bits.checked_add(2)?) {
+        return None;
+    }
     let mut values = equations.constants.clone();
     let mut operand_value = |operand| match operand {
-        Operand::Witness(witness) if equations.fits(witness, u64::BITS) => {
+        Operand::Witness(witness) if equations.fits(witness, bits) => {
             let value = Affine::witness(witness);
             values.insert(witness, value.clone());
             Some(value)
         }
         Operand::Witness(_) => None,
-        Operand::Literal(value) => Some(Affine::constant(F::from(value))),
+        Operand::Literal(value) if u128::from(value) < radix => {
+            Some(Affine::constant(F::from(value)))
+        }
+        Operand::Literal(_) => None,
     };
     let lower_value = operand_value(lower)?;
     let upper_value = operand_value(upper)?;
 
     // For ordinary unsigned values, order follows from a nonnegative
-    // (upper - lower - strict) or from a (lower - upper + 2^64 - 1 + strict)
-    // that fits in 64 bits. The field modulus exceeds the magnitude of the
+    // (upper - lower - strict) or from a (lower - upper + radix - 1 + strict)
+    // that fits in the same width. The field modulus exceeds the magnitude of the
     // resulting integer equality.
     let gap = u128::from(strict);
     let mut nonnegative = Affine::constant(-F::from(gap));
     nonnegative.add_scaled(&upper_value, F::one());
     nonnegative.add_scaled(&lower_value, -F::one());
-    let mut bounded_below_radix = Affine::constant(F::from(u128::from(u64::MAX) + gap));
+    let mut bounded_below_radix =
+        Affine::constant(F::from(radix.checked_sub(1)?.checked_add(gap)?));
     bounded_below_radix.add_scaled(&lower_value, F::one());
     bounded_below_radix.add_scaled(&upper_value, -F::one());
     opcodes.iter().position(|opcode| {
@@ -265,7 +284,7 @@ pub(super) fn comparison_constraint(
         };
         expression.mul_terms.is_empty()
             && solve_single_unknown(expression, &values).is_some_and(|(remainder, value)| {
-                equations.fits(remainder, u64::BITS)
+                equations.fits(remainder, bits)
                     && (value == nonnegative || value == bounded_below_radix)
             })
     })

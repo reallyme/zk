@@ -134,7 +134,7 @@ fn prove(opcodes: &[Opcode<F>], inputs: Inputs) -> Result<Trace, ClaimAcirError>
         return Err(invalid_digest);
     }
 
-    let root = digest_range(inputs.joins.root)?;
+    let root = digest_range(inputs.joins.root.root_start)?;
     let policy = digest_range(inputs.policy)?;
     if root
         .iter()
