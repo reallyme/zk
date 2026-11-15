@@ -20,7 +20,8 @@ use reallyme_zk_api::{
 use super::{
     claim_circuit, load_artifact,
     merkle::{
-        inner::status_bit, prepared_authorization, prepared_binding, prepared_status, HashLane,
+        inner::{status_bit, status_depth},
+        prepared_authorization, prepared_binding, prepared_status, HashLane,
     },
     ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
@@ -122,7 +123,7 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                     "{lane:?} {stage:?} signed status binding"
                 );
                 prepared_status::check_mutations(&circuit.opcodes, status)?;
-                if stage == Stage::CurrentState {
+                if let prepared_status::StatusScope::CurrentState { length } = status.scope {
                     let chunk_end = status_chunk_end(&artifact.abi, status_end)?;
                     assert!(circuit
                         .private_parameters
@@ -136,6 +137,19 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                         "{lane:?} {stage:?} active status bit"
                     );
                     status_bit::check_mutation(&circuit.opcodes, status.status_index, status_end)?;
+                    let path_length = Witness(chunk_end);
+                    assert!(circuit.private_parameters.contains(&path_length));
+                    let depth_binding = status_depth::prove(&circuit.opcodes, length, path_length);
+                    assert!(
+                        depth_binding.is_ok(),
+                        "{lane:?} {stage:?} status path depth {depth_binding:?}"
+                    );
+                    status_depth::check_mutation(
+                        &circuit.opcodes,
+                        length,
+                        path_length,
+                        depth_binding?,
+                    )?;
                 }
             }
             let source = stage.source_ref(lane);
@@ -366,6 +380,10 @@ fn status_chunk_end(abi: &noirc_abi::Abi, start: u32) -> Result<u32, ClaimAcirEr
     };
     let (name, typ) = fields.get(8).ok_or(invalid)?;
     if name != "status_chunk" || !FieldValue::Bytes(32, 0).matches(typ) {
+        return Err(invalid);
+    }
+    let (name, typ) = fields.get(9).ok_or(invalid)?;
+    if name != "path_len" || !FieldValue::U32(0).matches(typ) {
         return Err(invalid);
     }
     start.checked_add(32).ok_or(invalid)

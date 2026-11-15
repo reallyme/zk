@@ -25,7 +25,7 @@ const TAG: &[u8] = b"BINDVLD1";
 const SHA_BLOCKS: usize = 3;
 const PREPARED_FROM: Witness = Witness(160);
 const PREPARED_UNTIL: Witness = Witness(161);
-const MAX_STATUS_LENGTH: u64 = 1_000_000;
+pub(super) const MAX_STATUS_LENGTH: u64 = 1_000_000;
 
 #[derive(Clone, Copy)]
 pub(crate) struct SignedStatusInputs {

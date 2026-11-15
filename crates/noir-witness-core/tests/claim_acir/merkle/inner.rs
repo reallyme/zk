@@ -20,6 +20,8 @@ mod inference;
 pub(crate) mod mutations;
 #[path = "inner/status_bit.rs"]
 pub(crate) mod status_bit;
+#[path = "inner/status_depth.rs"]
+pub(crate) mod status_depth;
 use inference::{Inference, Program};
 
 const CLAIM_TAG: &[u8; 4] = b"CLM1";

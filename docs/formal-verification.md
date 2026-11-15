@@ -30,7 +30,7 @@ linked regressions provide evidence at different boundaries.
 | --- | ---: | --- |
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
-| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The private claim has a holder-authorization proof. Signed validity and current state have exact status transcript, time and index checks, including the current-state selected bit. Verify the remaining issuer and persona signature edges, both claim variants' membership, and the canonical status path depth and reconstruction. |
+| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The private claim has a holder-authorization proof. Signed validity and current state have exact status transcript, time and index checks, including the current-state selected bit and path depth. Verify the remaining issuer and persona signature edges, both claim variants' membership, and status root reconstruction. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. Compare the raw ABIs to the compiled layouts. |
 
 ### Applicability
@@ -386,6 +386,14 @@ byte and proves it must be even. Both lanes reject removal of that parity
 equation. The check relies on the backend enforcing the ACIR memory address
 and read semantics.
 
+The compiled current-state path length equals the smallest depth with room
+for every chunk. The checker derives the chunk count by dividing the
+authenticated list length plus 255 by 256 with a bounded remainder. It
+checks the depth equality for every possible count from one to 3,907.
+Ranged arithmetic and the field modulus bound the comparison equations over
+the integers. Removing the path length equality fails the check in both
+lanes.
+
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared
 ```
@@ -547,9 +555,10 @@ the source crates and fails if a crate with harnesses is missing.
 | Platform FFI | 25 minutes | 50 minutes |
 | Root-status authority | 12 minutes | 25 minutes |
 
-The five-stage prepared dispatch harness took about 14 minutes on a local
-macOS run. The prepared token join checks took about 8 and 10 minutes,
-and the prepared status join about 5 minutes. These are local observations.
+The same five-stage prepared dispatch harness took about 3 and 14
+minutes in different local macOS runs. The prepared token join checks
+took about 8 and 10 minutes in a prior run, and the prepared status join
+about 5 minutes. These are local observations.
 Job limits also cover toolchain installation, dependency fetch, and build
 time. Use the first hosted runs to check headroom before adjusting limits.
 A timeout leaves the property unverified. Investigate the harness and its

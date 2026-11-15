@@ -62,4 +62,6 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPreparedStatusChunkMemory,
     MissingPreparedStatusChunkIndex,
     MissingPreparedStatusBitCheck { shift: u32 },
+    MissingPreparedStatusChunkCount,
+    MissingPreparedStatusPathDepth { chunks: u64 },
 }

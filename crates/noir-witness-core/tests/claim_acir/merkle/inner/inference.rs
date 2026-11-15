@@ -186,21 +186,33 @@ impl<'a> Inference<'a> {
         } else {
             a / b
         };
-        let Some(radix) = radix
-            .try_to_u64()
+        let Some(integer_radix) = radix
+            .try_into_u128()
             .filter(|radix| *radix > 1 && radix.is_power_of_two())
         else {
             return;
         };
-        let shift = radix.trailing_zeros();
-        if shift > u32::BITS || !self.program.ranges.fits(remainder, shift) {
+        let shift = integer_radix.trailing_zeros();
+        if shift > u64::BITS || !self.program.ranges.fits(remainder, shift) {
             return;
         }
-        // Normalize to radix*q+r = numerator. The ranged left side is at
-        // most 64 bits, so equality in BN254 gives integer division when
-        // the numerator splits into bounded unsigned parts.
+        // The bounded left side fits in 96 bits even for a 64-bit radix.
+        // A canonical unsigned numerator below 2^128 makes field equality
+        // equivalent to integer equality in BN254.
         let numerator = solve_linear(b, known);
-        if let Some((q, r)) = numerator.split(shift, self.bytes) {
+        let parts = if let Some(value) = numerator.scalar() {
+            value.try_into_u128().map(|integer| {
+                (
+                    Affine::constant(F::from(integer / integer_radix)),
+                    Affine::constant(F::from(integer % integer_radix)),
+                )
+            })
+        } else if shift <= u32::BITS {
+            numerator.split(shift, self.bytes)
+        } else {
+            None
+        };
+        if let Some((q, r)) = parts {
             self.values.insert(quotient, q);
             self.values.insert(remainder, r);
         }
