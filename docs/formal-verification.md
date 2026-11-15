@@ -366,6 +366,19 @@ command serialization. The admitted key bytes, original proof bytes, and
 original public inputs reach that serializer unchanged. The raw framing and
 linked verifier response checks apply to the resulting command.
 
+Kani exercises the production stage dispatch with both persona modes and
+hash lanes. It tests every subset of rejecting backend proofs. Stage
+verification succeeds exactly when all five calls succeed. Each call
+receives the corresponding original proof, and failure stops dispatch.
+The public-input decoder is modeled in this harness and checked separately
+against the compiled layouts.
+
+A separate status harness checks the production join with modeled decoded
+fields. Lookup requires the same signed list ID, URL hash, and purpose in
+both stages. The authority receives the verified issuer, that list pointer,
+and the original verifier time. Its authenticated feed must match all five
+current-state fields. An authority error or a mismatch prevents acceptance.
+
 ## Signed root-status admission and rollback protection
 
 The snapshot API harnesses call `verify_root_status_snapshot` with a modeled

@@ -323,6 +323,35 @@ pub fn verify_persona_credential_evidence_with(
     }) {
         return Err(ZkError::new(ZkErrorReason::UntrustedIssuer));
     }
+    verify_required_stages(verifier, &request)?;
+    for joined in [&issuer_join, &root_join, &validity_join, &state_join] {
+        check_persona_credential_evidence_v1_joins(
+            &claim_join,
+            joined,
+            request.verification_time_unix,
+        )
+        .map_err(|_| ZkError::new(ZkErrorReason::BindingMismatch))?;
+    }
+    verify_current_status(
+        request.status_authority,
+        &claim_join.issuer_key,
+        request.signed_validity.public_inputs(),
+        state,
+        request.verification_time_unix,
+    )?;
+    Ok(ZkVerifiedPersonaCredentialEvidence {
+        mode: request.mode,
+        holder_key: claim_join.holder_key,
+        proof_window: claim_join.proof_window,
+        credential_hash_algorithm: request.credential_hash_algorithm,
+        proof_suite: request.proof_suite,
+    })
+}
+
+fn verify_required_stages(
+    verifier: &dyn ZkPersonaCredentialEvidenceStageVerifier,
+    request: &ZkPersonaCredentialEvidenceVerifyRequest<'_>,
+) -> Result<(), ZkError> {
     for proof in [
         request.issuer_envelope,
         request.claim_root,
@@ -332,37 +361,29 @@ pub fn verify_persona_credential_evidence_with(
     ] {
         verifier.verify_persona_credential_evidence_stage_proof(proof)?;
     }
-    for joined in [&issuer_join, &root_join, &validity_join, &state_join] {
-        check_persona_credential_evidence_v1_joins(
-            &claim_join,
-            joined,
-            request.verification_time_unix,
-        )
-        .map_err(|_| ZkError::new(ZkErrorReason::BindingMismatch))?;
-    }
-    if request
-        .signed_validity
-        .public_inputs()
-        .status_list_pointer()?
-        != state.status_list_pointer()?
-    {
+    Ok(())
+}
+
+fn verify_current_status(
+    authority: &dyn ZkIssuerStatusAuthority,
+    issuer: &ZkIssuerPublicKey,
+    signed_validity: &ZkPersonaCredentialEvidenceRawPublicInputs,
+    current_state: &ZkPersonaCredentialEvidenceRawPublicInputs,
+    now: u64,
+) -> Result<(), ZkError> {
+    // The signed credential selects the feed. The status authority supplies
+    // its current authenticated root and length independently of both proofs.
+    let pointer = current_state.status_list_pointer()?;
+    if signed_validity.status_list_pointer()? != pointer {
         return Err(ZkError::new(ZkErrorReason::BindingMismatch));
     }
-    let status_pointer = state.status_list_pointer()?;
-    let authenticated_feed = request.status_authority.current_feed_for_issuer(
-        &claim_join.issuer_key,
-        &status_pointer,
-        request.verification_time_unix,
-    )?;
-    state.validate_status_feed(&authenticated_feed)?;
-    Ok(ZkVerifiedPersonaCredentialEvidence {
-        mode: request.mode,
-        holder_key: claim_join.holder_key,
-        proof_window: claim_join.proof_window,
-        credential_hash_algorithm: request.credential_hash_algorithm,
-        proof_suite: request.proof_suite,
-    })
+    let feed = authority.current_feed_for_issuer(issuer, &pointer, now)?;
+    current_state.validate_status_feed(&feed)
 }
+
+#[cfg(kani)]
+#[path = "persona_credential_evidence_verification/proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "persona_credential_evidence_verification/tests.rs"]
