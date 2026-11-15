@@ -1847,14 +1847,21 @@ step limit. The outer job limit reserves another five minutes for
 checkout, termination, log retention, and runner overhead. A job that
 the runner cancels externally can still lose the artifact.
 
-| Crate | Harness limit | Suite limit | Job limit |
-| --- | ---: | ---: | ---: |
-| API | 30 minutes | 55 minutes | 75 minutes |
-| Artifacts | 5 minutes | 8 minutes | 28 minutes |
-| Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes |
-| Platform FFI | 25 minutes | 30 minutes | 50 minutes |
-| Protobuf codec | 12 minutes | 25 minutes | 45 minutes |
-| Root-status authority | 12 minutes | 15 minutes | 35 minutes |
+| Crate | Harness limit | Suite limit | Job limit | Completed local suite |
+| --- | ---: | ---: | ---: | ---: |
+| API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
+| Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
+| Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 23 passed, 7 min 51 s |
+| Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
+| Protobuf codec | 12 minutes | 25 minutes | 45 minutes | 38 passed, 14 min 55 s |
+| Root-status authority | 12 minutes | 15 minutes | 35 minutes | 1 passed, 17 s |
+
+The measured suites include the proof build. The protobuf result is from
+the preceding codec pass. The other rows use the status-tree and credential
+framing revision. These are local macOS results with the configured
+two workers per crate, except for the status authority, which uses one.
+The longest proof in the API run was the five-stage prepared dispatch at
+8 minutes 55 seconds.
 
 All 47 harnesses then present passed in a local macOS run of the four suites.
 The longest individual proofs in that run took about 11 minutes for API,
@@ -1942,8 +1949,6 @@ each passed in under 13 seconds.
 The holder boundary proof took 100 seconds. The request boundary proof
 passed in 213 seconds with an eight-bit cursor that covers all positions
 through the largest canonical request.
-The 38-harness codec suite passed locally in 14 minutes 55 seconds with
-two workers, including compilation, under its 25-minute suite cap.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 
