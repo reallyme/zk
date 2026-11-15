@@ -156,7 +156,12 @@ fn common_credential_root_proofs() -> Result<Vec<ZkCommonCredentialRootProof>, Z
             *slot,
             ZkProofSuite::PRODUCTION,
             common_credential_root_artifact_identity(circuit_ref),
-            ZkProofBytes::try_copy_from_slice(&[slot.index().saturating_add(1)])?,
+            ZkProofBytes::try_from_bytes(vec![
+                slot.index().saturating_add(1);
+                crate::proof_lengths::expected_production_proof_len(
+                    circuit_ref
+                )?
+            ])?,
             public_inputs,
         )?);
     }

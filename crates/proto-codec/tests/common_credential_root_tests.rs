@@ -12,7 +12,7 @@ use reallyme_zk_api::{
         ZkCommonCredentialRootRawPublicInputs,
     },
     errors::{ZkError, ZkErrorReason},
-    proofs::ZkProofSuite,
+    proofs::{ZkProofSuite, MAX_PROOF_BYTES},
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
@@ -37,7 +37,9 @@ use reallyme_zk_proto_codec::common_credential_root::{
 
 #[path = "common_credential_root_tests/canonical_admission.rs"]
 mod canonical_admission;
-use canonical_admission::{admit_presentation, admit_raw_public_inputs};
+use canonical_admission::{
+    admit_presentation, admit_raw_public_inputs, admit_verification_request,
+};
 
 const REQUEST_TIME: u64 = 1;
 const EXPIRY: u64 = 181;
@@ -428,6 +430,60 @@ fn join_policy() -> ProtoCommonCredentialRootJoinPolicy {
         ],
         __buffa_unknown_fields: Default::default(),
     }
+}
+
+#[test]
+fn common_root_wire_admission_checks_slot_count_before_converting_packages() {
+    let full = presentation(ZkCommonCredentialRootPersonaMode::PrivatePersona);
+    let mut short = full.clone();
+    short.proofs.pop();
+    short.proofs[0] = ProtoCommonCredentialRootRawProofPackage::default();
+    let mut extra = full;
+    extra
+        .proofs
+        .push(ProtoCommonCredentialRootRawProofPackage::default());
+    for (candidate, expected) in [
+        (short, ZkErrorReason::MissingStage),
+        (extra, ZkErrorReason::InvalidClaimProofBundle),
+    ] {
+        assert_eq!(
+            admit_verification_request(candidate, join_policy())
+                .err()
+                .map(|error| error.reason()),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn common_root_wire_admission_accepts_nine_maximum_proof_buffers() -> Result<(), ZkError> {
+    use reallyme_zk_proto_codec::operation::ZkProviderOperation;
+
+    let mut full = presentation(ZkCommonCredentialRootPersonaMode::PrivatePersona);
+    for package in &mut full.proofs {
+        package.proof.resize(MAX_PROOF_BYTES, 0x7a);
+    }
+    let admitted = admit_verification_request(full.clone(), join_policy())?;
+    assert!(matches!(
+        admitted,
+        ZkProviderOperation::VerifyCommonCredentialRoot { presentation, .. }
+            if presentation.proofs().len() == ZkCommonCredentialRootProofSlot::ALL.len()
+                && presentation.proofs().iter().all(
+                    |proof| proof.proof_bytes().as_bytes().len() == MAX_PROOF_BYTES
+                )
+    ));
+    let last = full
+        .proofs
+        .last_mut()
+        .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
+    last.proof.push(0x7a);
+    assert_eq!(
+        admit_verification_request(full, join_policy())
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::ProofTooLarge)
+    );
+    Ok(())
 }
 
 #[test]

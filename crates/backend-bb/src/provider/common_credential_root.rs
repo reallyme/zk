@@ -6,6 +6,7 @@
 
 use crate::{
     linked::{BbCommonCredentialRootRawVerifyRequest, LinkedBarretenbergBackend},
+    proof_lengths::validate_expected_proof_len,
     BbExactCircuitArtifacts,
 };
 use reallyme_zk_api::{
@@ -42,19 +43,23 @@ where
             return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
         }
 
+        let mode = request.persona_mode();
+        let suite = request.expected_proof_suite();
         verify_required_slots(
             request.proofs(),
             ZkCommonCredentialRootProof::slot,
             |slot, proof| {
-                let mode = request.persona_mode();
-                let circuit_ref =
+                let expected_ref =
                     mode.source_ref(request.expected_credential_hash_algorithm(), slot);
-                let suite = request.expected_proof_suite();
-                if proof.public_inputs().circuit_ref() != circuit_ref
+                if proof.public_inputs().circuit_ref() != expected_ref
                     || proof.proof_suite() != suite
                 {
                     return Err(ZkError::new(ZkErrorReason::StageMismatch));
                 }
+                validate_expected_proof_len(expected_ref, proof.proof_bytes().as_bytes().len())
+            },
+            |slot, proof| {
+                let circuit_ref = proof.public_inputs().circuit_ref();
                 let artifacts = self
                     .artifact_resolver
                     .resolve_common_credential_root_artifacts(mode, slot, circuit_ref, suite)?;
@@ -92,18 +97,24 @@ fn dispatch_verified_slot<'a>(
 fn verify_required_slots<T>(
     proofs: &[T],
     slot_of: impl Fn(&T) -> ZkCommonCredentialRootProofSlot,
+    mut validate: impl FnMut(ZkCommonCredentialRootProofSlot, &T) -> Result<(), ZkError>,
     mut verify: impl FnMut(ZkCommonCredentialRootProofSlot, &T) -> Result<(), ZkError>,
 ) -> Result<(), ZkError> {
     let required = ZkCommonCredentialRootProofSlot::ALL;
     if proofs.len() != required.len() {
         return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
     }
-    // Some slots share a circuit and VK. Iterate the canonical slots so
-    // every original proof and input owner reaches the verifier separately.
+    // Check the entire shape before resolving any artifact or starting any
+    // linked verification. An invalid late slot must not cost eight proofs.
     for (&slot, proof) in required.iter().zip(proofs) {
         if slot_of(proof) != slot {
             return Err(ZkError::new(ZkErrorReason::StageMismatch));
         }
+        validate(slot, proof)?;
+    }
+    // Some slots share a circuit and VK. Iterate the canonical slots so
+    // every original proof and input owner reaches the verifier separately.
+    for (&slot, proof) in required.iter().zip(proofs) {
         verify(slot, proof)?;
     }
     Ok(())

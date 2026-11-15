@@ -17,6 +17,7 @@ mod linked;
 mod native_backend;
 #[cfg(feature = "native")]
 mod persona_credential_evidence_provider;
+mod proof_lengths;
 mod provider;
 mod public_input_codec;
 #[cfg(all(feature = "native", feature = "dev-cli"))]

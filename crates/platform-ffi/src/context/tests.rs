@@ -29,7 +29,7 @@ use super::exact_source::{
 };
 use super::{
     coordinates_for_circuit_ref, decode_pinned_release_index, read_exact_regular_file,
-    read_manifest_bytes, DispatchLease, PlatformContext, PlatformCrsMode,
+    read_manifest_bytes, PlatformContext, PlatformCrsMode,
 };
 
 #[path = "release_admission.rs"]
@@ -141,22 +141,6 @@ fn diagnostic_exact_source_rejects_symlinked_vendor_traversal() -> std::io::Resu
     assert_eq!(error, Some(ZkErrorReason::ArtifactMismatch));
     std::fs::remove_dir_all(&root)?;
     std::fs::remove_dir_all(&outside)?;
-    Ok(())
-}
-
-#[test]
-fn concurrent_dispatch_rejects_second_lease_and_recovers_after_release() -> Result<(), ZkError> {
-    let active = std::sync::atomic::AtomicBool::new(false);
-    let first = DispatchLease::try_acquire(&active)?;
-    let second_reason = DispatchLease::try_acquire(&active)
-        .err()
-        .map(|error| error.reason());
-
-    assert_eq!(second_reason, Some(ZkErrorReason::BackendUnavailable));
-    drop(first);
-
-    let recovered = DispatchLease::try_acquire(&active)?;
-    drop(recovered);
     Ok(())
 }
 

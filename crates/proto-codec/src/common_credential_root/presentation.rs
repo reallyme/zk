@@ -158,12 +158,7 @@ impl ZkCommonCredentialRootPresentation {
             credential_hash_algorithm,
             ZkCommonCredentialRootProofSlot::Session,
         ))?;
-        if proofs.len() < COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT {
-            return Err(ZkError::new(ZkErrorReason::MissingStage));
-        }
-        if proofs.len() > COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT {
-            return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
-        }
+        require_proof_count(proofs.len())?;
         for (index, proof) in proofs.iter().enumerate() {
             let expected_slot = *ZkCommonCredentialRootProofSlot::ALL
                 .get(index)
@@ -300,12 +295,7 @@ pub(crate) fn common_credential_root_presentation_from_proto(
         ZkCommonCredentialRootProofSlot::Session,
     ))?;
 
-    if presentation.proofs.len() < COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT {
-        return Err(ZkError::new(ZkErrorReason::MissingStage));
-    }
-    if presentation.proofs.len() > COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT {
-        return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
-    }
+    require_proof_count(presentation.proofs.len())?;
 
     let mut proofs = Vec::new();
     proofs
@@ -338,6 +328,17 @@ pub(crate) fn common_credential_root_presentation_from_proto(
         proofs,
     })
 }
+
+fn require_proof_count(count: usize) -> Result<(), ZkError> {
+    match count.cmp(&COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT) {
+        core::cmp::Ordering::Less => Err(ZkError::new(ZkErrorReason::MissingStage)),
+        core::cmp::Ordering::Equal => Ok(()),
+        core::cmp::Ordering::Greater => Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle)),
+    }
+}
+
+#[cfg(kani)]
+mod resource_proofs;
 
 /// Converts one generated raw common-credential-root proof package into the strict owner.
 pub(crate) fn common_credential_root_raw_proof_package_from_proto(

@@ -28,7 +28,7 @@ use crate::{
 fn every_slot_forwards_original_proof_and_inputs_and_requires_success() -> Result<(), ZkError> {
     for &mode in Mode::ALL {
         for &lane in Lane::ALL {
-            let proofs = fixture_proofs(mode, lane)?;
+            let proofs = fixture_proofs(mode, lane, None)?;
             let mut policy = common_credential_root_policy();
             policy.persona_mode = mode;
             let request = ZkCommonCredentialRootVerifyRequest::try_new(
@@ -63,7 +63,49 @@ fn every_slot_forwards_original_proof_and_inputs_and_requires_success() -> Resul
     Ok(())
 }
 
-fn fixture_proofs(mode: Mode, lane: Lane) -> Result<Vec<ZkCommonCredentialRootProof>, ZkError> {
+#[test]
+fn any_wrong_proof_length_rejects_the_bundle_before_resolving_or_verifying() -> Result<(), ZkError>
+{
+    for &mode in Mode::ALL {
+        for &lane in Lane::ALL {
+            for &slot in Slot::ALL {
+                let proofs = fixture_proofs(mode, lane, Some(slot))?;
+                let mut policy = common_credential_root_policy();
+                policy.persona_mode = mode;
+                let request = ZkCommonCredentialRootVerifyRequest::try_new(
+                    mode,
+                    lane,
+                    ZkProofSuite::PRODUCTION,
+                    common_credential_root_binding(),
+                    &proofs,
+                    policy,
+                )?;
+                // Reaching the resolver with an earlier slot would instead
+                // surface its deliberate incompatible artifact identity.
+                let provider = BarretenbergBundleProvider::new(
+                    ObservingBackend {
+                        proofs: &proofs,
+                        reject: None,
+                        calls: AtomicUsize::new(0),
+                    },
+                    StaticArtifactResolver::wrong_common_credential_root_artifact_identity(),
+                );
+                assert_eq!(
+                    provider.verify_common_credential_root_evidence(&request),
+                    Err(ZkError::new(ZkErrorReason::InvalidProofEncoding))
+                );
+                assert_eq!(provider.backend().calls.load(Ordering::Relaxed), 0);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn fixture_proofs(
+    mode: Mode,
+    lane: Lane,
+    wrong_length_at: Option<Slot>,
+) -> Result<Vec<ZkCommonCredentialRootProof>, ZkError> {
     let mut proofs = Vec::with_capacity(Slot::ALL.len());
     for &slot in Slot::ALL {
         let reference = mode.source_ref(lane, slot);
@@ -80,12 +122,18 @@ fn fixture_proofs(mode: Mode, lane: Lane) -> Result<Vec<ZkCommonCredentialRootPr
         // Distinct slot markers expose accidental re-use of the input stream
         // for another proof of the same circuit.
         raw[31] = slot.index() + 1;
+        let mut proof_len = crate::proof_lengths::expected_production_proof_len(reference)?;
+        if wrong_length_at == Some(slot) {
+            proof_len = proof_len
+                .checked_add(1)
+                .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+        }
         proofs.push(ZkCommonCredentialRootProof::try_from_parts(
             mode,
             slot,
             ZkProofSuite::PRODUCTION,
             common_credential_root_artifact_identity(reference),
-            ZkProofBytes::try_copy_from_slice(&[slot.index() + 1])?,
+            ZkProofBytes::try_from_bytes(vec![slot.index() + 1; proof_len])?,
             ZkCommonCredentialRootRawPublicInputs::try_from_bytes(reference, raw)?,
         )?);
     }

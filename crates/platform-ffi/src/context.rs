@@ -6,7 +6,6 @@ use std::{
     fs::File,
     io::{Read, Take},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
 };
 
 use reallyme_zk_api::{
@@ -29,6 +28,7 @@ pub(crate) const MAX_PLATFORM_PATH_BYTES: usize = 4096;
 
 pub(crate) use crate::trust_root::RELEASE_INDEX_SHA256_BYTES;
 use crate::{
+    dispatch_gate::DispatchGate,
     input::crs_lengths_for_mode,
     retained_witness::RetainedStageWitnessStore,
     trust_root::{decode_pinned_release_index, AdmittedReleaseIndex, PinnedStageManifest},
@@ -48,12 +48,8 @@ pub(crate) struct PlatformContext {
     artifact_root: PathBuf,
     release_index: AdmittedReleaseIndex,
     crs_mode: PlatformCrsMode,
-    dispatch_active: AtomicBool,
+    dispatch_gate: DispatchGate,
     retained_witnesses: RetainedStageWitnessStore,
-}
-
-pub(crate) struct DispatchLease<'a> {
-    active: &'a AtomicBool,
 }
 
 impl PlatformContext {
@@ -115,7 +111,7 @@ impl PlatformContext {
             artifact_root,
             release_index,
             crs_mode,
-            dispatch_active: AtomicBool::new(false),
+            dispatch_gate: DispatchGate::new(),
             retained_witnesses: RetainedStageWitnessStore::new(),
         }
     }
@@ -128,8 +124,11 @@ impl PlatformContext {
         &self.crs_mode
     }
 
-    pub(crate) fn acquire_dispatch(&self) -> Result<DispatchLease<'_>, ZkError> {
-        DispatchLease::try_acquire(&self.dispatch_active)
+    pub(crate) fn with_dispatch_lease<T>(
+        &self,
+        dispatch: impl FnOnce() -> Result<T, ZkError>,
+    ) -> Result<T, ZkError> {
+        self.dispatch_gate.run(dispatch)
     }
 
     pub(crate) fn resolver(
@@ -268,21 +267,6 @@ fn initialize_backend_crs(
         }
     }
     Ok(())
-}
-
-impl<'a> DispatchLease<'a> {
-    fn try_acquire(active: &'a AtomicBool) -> Result<Self, ZkError> {
-        match active.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed) {
-            Ok(_) => Ok(Self { active }),
-            Err(_) => Err(ZkError::new(ZkErrorReason::BackendUnavailable)),
-        }
-    }
-}
-
-impl Drop for DispatchLease<'_> {
-    fn drop(&mut self) {
-        self.active.store(false, Ordering::Release);
-    }
 }
 
 pub(crate) fn coordinates_for_circuit_ref(

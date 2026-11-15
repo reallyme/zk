@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use core::cell::Cell;
+
 use reallyme_zk_api::{
     artifacts::{ZkArtifactManifestDigest, ZkArtifactSetIdentity},
     circuits::ZkCredentialHashAlgorithm,
@@ -32,16 +34,34 @@ fn raw_bundle_requires_nine_distinct_slots_and_propagates_each_failure() {
     let change_at: usize = kani::any();
     let replacement: usize = kani::any();
     let length: usize = kani::any();
-    kani::assume(change_at <= SLOTS.len() && replacement < SLOTS.len() && length <= 10);
+    let malformed_at: usize = kani::any();
+    kani::assume(
+        change_at <= SLOTS.len()
+            && replacement < SLOTS.len()
+            && length <= 10
+            && malformed_at <= SLOTS.len(),
+    );
     let mut input = [Slot::Session; 10];
     input[..SLOTS.len()].copy_from_slice(&SLOTS);
     input[change_at] = SLOTS[replacement];
     let outcomes: [bool; 9] = kani::any();
+    let checks = Cell::new(0_usize);
     let mut calls = 0;
     let result = verify_required_slots(
         &input[..length],
         |slot| *slot,
         |slot, original| {
+            let index = checks.get();
+            assert_eq!(slot, SLOTS[index]);
+            assert!(core::ptr::eq(original, &input[index]));
+            checks.set(index + 1);
+            if index == malformed_at {
+                return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
+            }
+            Ok(())
+        },
+        |slot, original| {
+            assert_eq!(checks.get(), SLOTS.len());
             assert!(calls < SLOTS.len());
             assert_eq!(slot, SLOTS[calls]);
             assert!(core::ptr::eq(original, &input[calls]));
@@ -54,6 +74,7 @@ fn raw_bundle_requires_nine_distinct_slots_and_propagates_each_failure() {
             }
         },
     );
+    let mut expected_checks = 0;
     let mut expected_calls = 0;
     let mut expected = Ok(());
     if length != SLOTS.len() {
@@ -64,18 +85,33 @@ fn raw_bundle_requires_nine_distinct_slots_and_propagates_each_failure() {
                 expected = Err(ZkErrorReason::StageMismatch);
                 break;
             }
+            expected_checks += 1;
+            if index == malformed_at {
+                expected = Err(ZkErrorReason::InvalidProofEncoding);
+                break;
+            }
+        }
+    }
+    if expected.is_ok() {
+        for accepted in outcomes {
             expected_calls += 1;
-            if !outcomes[index] {
+            if !accepted {
                 expected = Err(ZkErrorReason::InvalidProof);
                 break;
             }
         }
     }
     assert_eq!(result.map_err(|error| error.reason()), expected);
+    assert_eq!(checks.get(), expected_checks);
     assert_eq!(calls, expected_calls);
     kani::cover!(result.is_ok() && calls == 9);
     kani::cover!(result == Err(ZkError::new(ZkErrorReason::InvalidProof)) && calls == 9);
     kani::cover!(result == Err(ZkError::new(ZkErrorReason::StageMismatch)));
+    kani::cover!(
+        result == Err(ZkError::new(ZkErrorReason::InvalidProofEncoding))
+            && checks.get() == 9
+            && calls == 0
+    );
 }
 
 #[kani::proof]

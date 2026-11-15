@@ -68,14 +68,25 @@ pub(super) fn admit_presentation(
 pub(super) fn admit_join_policy(
     policy: pb::ZkCommonCredentialRootJoinPolicy,
 ) -> Result<ZkCommonCredentialRootJoinPolicyOwner, ZkError> {
+    match admit_verification_request(
+        presentation(ZkCommonCredentialRootPersonaMode::PrivatePersona),
+        policy,
+    )? {
+        ZkProviderOperation::VerifyCommonCredentialRoot { join_policy, .. } => Ok(*join_policy),
+        _ => Err(ZkError::new(ZkErrorReason::BackendFailure)),
+    }
+}
+
+pub(super) fn admit_verification_request(
+    presentation: pb::ZkCommonCredentialRootPresentation,
+    policy: pb::ZkCommonCredentialRootJoinPolicy,
+) -> Result<ZkProviderOperation, ZkError> {
     use pb::__buffa::oneof::zk_provider_operation_request::Operation;
 
     let bytes = pb::ZkProviderOperationRequest {
         operation: Some(Operation::VerifyCommonCredentialRoot(Box::new(
             pb::ZkCommonCredentialRootVerifyOperation {
-                presentation: MessageField::some(presentation(
-                    ZkCommonCredentialRootPersonaMode::PrivatePersona,
-                )),
+                presentation: MessageField::some(presentation),
                 join_policy: MessageField::some(policy),
                 expected_proof_suite: EnumValue::from(
                     pb::ZkProofSuite::ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_KECCAK_ZK_NO_IPA,
@@ -86,8 +97,5 @@ pub(super) fn admit_join_policy(
         __buffa_unknown_fields: Default::default(),
     }
     .encode_to_vec();
-    match decode_operation_request(&bytes)? {
-        ZkProviderOperation::VerifyCommonCredentialRoot { join_policy, .. } => Ok(*join_policy),
-        _ => Err(ZkError::new(ZkErrorReason::BackendFailure)),
-    }
+    decode_operation_request(&bytes)
 }

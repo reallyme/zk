@@ -18,6 +18,8 @@
 mod context;
 #[cfg(feature = "native")]
 mod dispatch;
+#[cfg(any(feature = "native", kani))]
+mod dispatch_gate;
 #[allow(unsafe_code)]
 mod ffi;
 #[cfg(feature = "native")]

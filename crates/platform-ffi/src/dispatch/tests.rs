@@ -2,7 +2,12 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::{collections::BTreeMap, env, fs, io::Read, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
@@ -388,26 +393,7 @@ fn prepared_circuit_ref_to_proto(circuit_ref: ZkCircuitRef) -> Result<pb::ZkCirc
 fn mobile_package_verifies_both_hashes_and_persona_modes() -> Result<(), ZkError> {
     const RAW_FIELD_TAIL: usize = 31;
     let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = demo_asset_root(&repository);
-    let artifact_root = root.join("artifacts");
-    let release_index = read(&root.join("release-index.pb"))?;
-    let release_index_digest = Digest32::sha256(&release_index);
-    let g2 = read(&root.join("crs/bn254_g2"))?;
-    let mut g1_file = fs::File::open(root.join("crs/bn254_g1.prover"))
-        .map_err(|_| ZkError::new(ZkErrorReason::BackendUnavailable))?;
-    let mut g1_prefix = [0_u8; 64];
-    g1_file
-        .read_exact(&mut g1_prefix)
-        .map_err(|_| ZkError::new(ZkErrorReason::BackendUnavailable))?;
-    let path = artifact_root.to_string_lossy();
-    let context = PlatformContext::try_new(
-        path.as_bytes(),
-        &release_index,
-        release_index_digest.as_bytes(),
-        &g1_prefix,
-        &g2,
-        PlatformCrsMode::VerifierOnly,
-    )?;
+    let context = linked_common_root_verifier(&repository)?;
     for lane in ["sha256", "poseidon2"] {
         for mode in ["private", "public"] {
             let fixture = repository.join(format!(
@@ -712,5 +698,29 @@ fn demo_asset_root(repository: &std::path::Path) -> PathBuf {
     }
 }
 
+fn linked_common_root_verifier(repository: &Path) -> Result<PlatformContext, ZkError> {
+    let root = demo_asset_root(repository);
+    let artifact_root = root.join("artifacts");
+    let release_index = read(&root.join("release-index.pb"))?;
+    let release_index_digest = Digest32::sha256(&release_index);
+    let g2 = read(&root.join("crs/bn254_g2"))?;
+    let mut g1_file = fs::File::open(root.join("crs/bn254_g1.prover"))
+        .map_err(|_| ZkError::new(ZkErrorReason::BackendUnavailable))?;
+    let mut g1_prefix = [0_u8; 64];
+    g1_file
+        .read_exact(&mut g1_prefix)
+        .map_err(|_| ZkError::new(ZkErrorReason::BackendUnavailable))?;
+    PlatformContext::try_new(
+        artifact_root.to_string_lossy().as_bytes(),
+        &release_index,
+        release_index_digest.as_bytes(),
+        &g1_prefix,
+        &g2,
+        PlatformCrsMode::VerifierOnly,
+    )
+}
+
 #[path = "tests/common_root_joins.rs"]
 mod common_root_joins;
+#[path = "tests/common_root_load.rs"]
+mod common_root_load;

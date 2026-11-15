@@ -405,3 +405,6 @@ impl<'a> ZkVerifyRequest<'a> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+mod bounds_proofs;

@@ -14,7 +14,7 @@ use reallyme_zk_api::{
 use reallyme_zk_artifacts::{ArtifactKind, VerifiedArtifactBytes};
 use zeroize::Zeroizing;
 
-use super::{validate_expected_proof_len, BbapiCircuitVerifyCommand};
+use super::BbapiCircuitVerifyCommand;
 use crate::{
     bbapi_abi::{
         message::{BbapiLimits, BbapiMessage},
@@ -23,6 +23,7 @@ use crate::{
             pack_verify_settings,
         },
     },
+    proof_lengths::validate_expected_proof_len,
     BbExactCircuitArtifacts,
 };
 

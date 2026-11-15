@@ -63,11 +63,10 @@ pub(crate) fn dispatch_operation(
     context: &PlatformContext,
     request_bytes: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
-    let _lease = context.acquire_dispatch()?;
-    match decode_operation_request(request_bytes) {
+    context.with_dispatch_lease(|| match decode_operation_request(request_bytes) {
         Ok(operation) => dispatch_decoded_operation(context, request_bytes, operation),
         Err(error) => encode_operation_failure_response(request_bytes, error),
-    }
+    })
 }
 
 fn dispatch_decoded_operation(

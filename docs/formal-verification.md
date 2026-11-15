@@ -17,7 +17,7 @@ both guarantees and an authenticated verification key.
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
 | P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check equivalent independently built witnesses and rejection of foreign circuit identities, keys, and proof material. Account for the shared public-input layouts. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
-| P1 | Verification resource bounds | Check accepted and first rejected values for input, field-count, recursion, and allocation limits. Prove malformed requests stop before expensive verification, then measure worst-case accepted work and queueing under supported concurrency. Exercise deployment cancellation policy in addition to the checked caller deadline and retry behavior. |
+| P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
 ### Evidence by method
@@ -1498,6 +1498,74 @@ process resident set of 13.1 MiB. Each run includes all nine proof
 checks for each accepted request, rejection of mixed valid slots, and
 proof and public-input mutations. The timings cover the entire test
 process and exclude compilation.
+
+### Common-credential-root resource admission
+
+The operation codec admits exactly nine canonical slots. Each proof buffer
+may contain 1 through 262,144 bytes at transport admission. Kani checks both
+bounds for every `usize` input and distinguishes a missing slot, an excess
+slot, an empty proof, and an oversized proof. Native tests admit nine
+synthetic maximum-length buffers to the typed operation and reject the
+first excess byte. The count tests reject eight or ten slots before
+converting the deliberately invalid proof package to its domain type.
+
+The linked provider checks the exact circuit reference, suite, and pinned
+proof length of all nine slots before resolving any verification key.
+Length admission for every slot is checked in both hash lanes and persona
+modes. A slot outside its circuit's exact length returns
+`InvalidProofEncoding`, even if it occurs after other individually valid
+slots. Kani checks that the shared slot loop invokes no resolver or
+verifier callback after a layout failure, and an observing backend exercises
+every slot with an incorrect length. Valid layouts still send each exact
+input and proof owner to its own verifier in canonical order.
+
+The native context lease covers operation decoding through encoded
+response. Kani checks the admission transition with a modeled
+contender and checks release after both a success and a typed error.
+A native second thread exercises contention against the same gate. A busy
+context rejects access before the operation decoder runs.
+
+### Linked common-root verification under load
+
+The ignored native profiling test submits bursts of 32 successful
+verifications with one, two, or four contexts in one process. Every burst
+contains eight of each retained hash-lane and persona-mode fixture. Each
+context serves its assigned requests in sequence. Queue time runs from
+submission of the burst to entry into native dispatch. Dispatch time
+includes canonical decoding, artifact access, any wait for the
+process-global Barretenberg lock, all nine proof checks, and response
+encoding. Context setup and fixture warm-up occur before timing.
+
+With the staged assets and pinned linked library available, run the
+optimized profile with `REALLYME_ZK_DEMO_ASSET_ROOT` and
+`REALLYME_BARRETENBERG_LIB_DIR` set to those directories. Each output row
+records one request's length and its queue, dispatch, and end-to-end time
+in microseconds.
+
+```sh
+cargo test --locked --profile mobile-release -p reallyme-zk-platform-ffi \
+  --features native --lib -- \
+  dispatch::tests::common_root_load::profile_linked_common_root_dispatch_load \
+  --ignored --exact --nocapture
+```
+
+Three runs on arm64 macOS used Rust 1.99.0, the `mobile-release`
+profile, and the staged index with SHA-256
+`9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7`.
+All 288 requests succeeded. Sizes ranged from 162,550 to 169,078 bytes.
+Peak resident memory for the complete test process ranged from 15.05 to
+16.12 MiB. Percentiles below use 96 samples per context count.
+
+| Contexts | Median dispatch | p95 dispatch | p95 queue | p95 end to end | Verifications per second over each burst |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 23.7 ms | 26.5 ms | 718.3 ms | 741.9 ms | 41.4–42.1 |
+| 2 | 42.0 ms | 44.4 ms | 630.5 ms | 672.6 ms | 46.9–47.6 |
+| 4 | 84.0 ms | 90.8 ms | 592.5 ms | 678.0 ms | 46.8–47.4 |
+
+Four contexts doubled p95 dispatch time compared with two and sustained
+similar throughput. The measurements cover the warmed common-root workload
+in one process. A deployment deadline also depends on its worker pool,
+request mix, cold artifact access, and competing proof work.
 
 ## Kani execution limits
 

@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use reallyme_zk_api::{
-    circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm},
     errors::{ZkError, ZkErrorReason},
     proofs::{ZkProof, ZkProofSuite, ZkWitnessEncoding, MAX_WITNESS_BYTES},
 };
@@ -23,6 +22,7 @@ use crate::{
             pack_str_with_limits, pack_uint_with_limits, pack_verify_settings,
         },
     },
+    proof_lengths::validate_expected_proof_len,
     public_input_codec::BarretenbergPublicInputCodec,
     BbExactCircuitArtifacts, BbStageArtifacts, BbStageProveRequest,
 };
@@ -286,124 +286,6 @@ impl BbapiCircuitVerifyCommand {
             encoded: Zeroizing::new(encoded),
         }
     }
-}
-
-#[cfg(test)]
-mod proof_len_tests;
-
-fn validate_expected_proof_len(
-    circuit_ref: ZkCircuitRef,
-    actual_len: usize,
-) -> Result<(), ZkError> {
-    let expected_len = expected_production_proof_len(circuit_ref)?;
-    if actual_len != expected_len {
-        return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
-    }
-    Ok(())
-}
-
-fn expected_production_proof_len(circuit_ref: ZkCircuitRef) -> Result<usize, ZkError> {
-    if circuit_ref.revision != ZkCircuitRef::CURRENT_REVISION {
-        return Err(ZkError::new(ZkErrorReason::UnsupportedCircuit));
-    }
-    let len = match (
-        circuit_ref.credential_hash_algorithm,
-        circuit_ref.family,
-        circuit_ref.stage,
-    ) {
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::Session,
-        ) => 9_152,
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::CredentialEnvelope,
-        ) => 8_768,
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::CredentialRoot,
-        ) => 9_152,
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::Claim,
-        ) => 9_536,
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::CredentialSubjectClaimV1,
-            ZkCircuitStage::ClaimBundle4,
-        ) => 9_920,
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::ClaimBundle4,
-        ) => 10_304,
-        (
-            ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::Session
-            | ZkCircuitStage::CredentialEnvelope
-            | ZkCircuitStage::CredentialRoot,
-        ) => 8_768,
-        (
-            ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::CredentialSubjectClaimV1,
-            ZkCircuitStage::Claim,
-        ) => 9_152,
-        (
-            ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::Claim,
-        ) => 9_536,
-        (
-            ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1,
-            ZkCircuitStage::ClaimBundle4,
-        ) => 9_920,
-        (
-            ZkCredentialHashAlgorithm::Sha256,
-            ZkCircuitFamily::CommonCredentialRootV1,
-            ZkCircuitStage::PublicSession,
-        ) => 9_152,
-        (
-            ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::CommonCredentialRootV1,
-            ZkCircuitStage::PublicSession,
-        ) => 8_768,
-        (
-            ZkCredentialHashAlgorithm::Sha256 | ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::CommonCredentialRootV1,
-            ZkCircuitStage::RootAttestation,
-        ) => 9_152,
-        (
-            ZkCredentialHashAlgorithm::Sha256 | ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::CommonCredentialRootV1,
-            ZkCircuitStage::RootStatus
-            | ZkCircuitStage::Lineage
-            | ZkCircuitStage::IssuerCredentialStatus
-            | ZkCircuitStage::PrivatePersonaClaim
-            | ZkCircuitStage::PublicPersonaClaim,
-        ) => 9_536,
-        (
-            ZkCredentialHashAlgorithm::Sha256 | ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::PersonaCredentialEvidenceV1,
-            ZkCircuitStage::EvidenceIssuerEnvelope
-            | ZkCircuitStage::EvidenceClaimRoot
-            | ZkCircuitStage::EvidenceSignedValidity,
-        ) => 9_152,
-        (
-            ZkCredentialHashAlgorithm::Sha256 | ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCircuitFamily::PersonaCredentialEvidenceV1,
-            ZkCircuitStage::EvidencePublicClaim
-            | ZkCircuitStage::EvidencePrivateClaim
-            | ZkCircuitStage::EvidenceCurrentState,
-        ) => 9_536,
-        (_, _, _) => return Err(ZkError::new(ZkErrorReason::UnsupportedCircuit)),
-    };
-    Ok(len)
 }
 
 /// Wrapper-constructed BBAPI `SrsInitSrs` command for pinned CRS profiles.
