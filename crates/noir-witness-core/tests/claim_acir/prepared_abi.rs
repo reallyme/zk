@@ -19,7 +19,7 @@ use reallyme_zk_api::{
 
 use super::{
     claim_circuit, load_artifact,
-    merkle::{prepared_authorization, prepared_binding, HashLane},
+    merkle::{prepared_authorization, prepared_binding, prepared_status, HashLane},
     ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
 
@@ -104,6 +104,22 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                     "{lane:?} {stage:?} holder authorization"
                 );
                 prepared_authorization::check_mutations(&circuit.opcodes, signer)?;
+            }
+            if matches!(stage, Stage::SignedValidity | Stage::CurrentState) {
+                let (status, status_end) =
+                    signed_status_inputs(&artifact.abi, stage, hidden, private_end)?;
+                assert!(circuit
+                    .private_parameters
+                    .iter()
+                    .copied()
+                    .filter(|witness| (private_end..status_end).contains(&witness.0))
+                    .eq((private_end..status_end).map(Witness)));
+                assert_eq!(
+                    prepared_status::prove(&circuit.opcodes, status),
+                    Ok(()),
+                    "{lane:?} {stage:?} signed status binding"
+                );
+                prepared_status::check_mutations(&circuit.opcodes, status)?;
             }
             let source = stage.source_ref(lane);
             let parsed = PublicInputs::try_copy_from_slice(source, &raw)
@@ -249,6 +265,63 @@ fn private_token_signer(
     }
     let [x, y, _, signature] = starts;
     Ok((prepared_authorization::Signer { x, y, signature }, cursor))
+}
+
+fn signed_status_inputs(
+    abi: &noirc_abi::Abi,
+    stage: Stage,
+    [envelope, root, ..]: [u32; 4],
+    signature: u32,
+) -> Result<(prepared_status::SignedStatusInputs, u32), ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    let (list_id, url_hash, purpose) = match stage {
+        Stage::SignedValidity => (194, 226, Witness(258)),
+        Stage::CurrentState => (227, 259, Witness(291)),
+        _ => return Err(invalid),
+    };
+    let witness = abi
+        .parameters
+        .iter()
+        .find(|parameter| !parameter.is_public())
+        .ok_or(invalid)?;
+    let AbiType::Struct { fields, .. } = &witness.typ else {
+        return Err(invalid);
+    };
+    let [(signature_name, signature_type), interval @ ..] = fields.get(4..8).ok_or(invalid)? else {
+        return Err(invalid);
+    };
+    if signature_name != "issuer_validity_status_signature"
+        || !FieldValue::Bytes(64, 0).matches(signature_type)
+    {
+        return Err(invalid);
+    }
+    for ((name, typ), expected) in
+        interval
+            .iter()
+            .zip(["valid_from", "valid_until", "status_index"])
+    {
+        if name != expected || !FieldValue::U64(0).matches(typ) {
+            return Err(invalid);
+        }
+    }
+    let valid_from = signature.checked_add(64).ok_or(invalid)?;
+    let valid_until = valid_from.checked_add(1).ok_or(invalid)?;
+    let status_index = valid_until.checked_add(1).ok_or(invalid)?;
+    let end = status_index.checked_add(1).ok_or(invalid)?;
+    Ok((
+        prepared_status::SignedStatusInputs {
+            envelope,
+            root,
+            signature,
+            valid_from: Witness(valid_from),
+            valid_until: Witness(valid_until),
+            status_index: Witness(status_index),
+            list_id,
+            url_hash,
+            purpose,
+        },
+        end,
+    ))
 }
 
 #[derive(Clone, Copy)]

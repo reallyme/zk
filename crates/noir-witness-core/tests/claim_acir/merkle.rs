@@ -27,6 +27,8 @@ mod poseidon;
 pub(super) mod prepared_authorization;
 #[path = "merkle/prepared_binding.rs"]
 pub(super) mod prepared_binding;
+#[path = "merkle/prepared_status.rs"]
+pub(super) mod prepared_status;
 #[path = "merkle/sha.rs"]
 mod sha;
 

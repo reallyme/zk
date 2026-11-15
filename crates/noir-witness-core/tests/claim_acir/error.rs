@@ -49,4 +49,6 @@ pub(super) enum ClaimAcirErrorReason {
     InvalidPreparedBindingHash,
     InvalidPreparedHolderSignature,
     InvalidPreparedHolderAuthorization,
+    InvalidPreparedStatusSignature,
+    InvalidPreparedStatusBinding,
 }

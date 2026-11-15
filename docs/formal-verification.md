@@ -22,7 +22,7 @@ both guarantees and an authenticated verification key.
 
 | Area | Outstanding property |
 | --- | --- |
-| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify the signed status fields, status Merkle path, and interval arithmetic from the compiled constraints in both lanes. |
+| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify the status Merkle path and interval arithmetic from the compiled constraints in both lanes. |
 | Verifier composition | Verify the baseline claim bundle's decoded cross-stage joins. Verify that prepared presentation acceptance requires canonical signed packages, the authenticated request, the correct live holder key, and a successful replay-state update. |
 | Encodings and domain separation | Extend the exact layout checks to the remaining common-root raw statements. Check the domain-tagged request, credential, status, and artifact transcripts, including their unambiguous length and version encodings. |
 | Witness builders and platform adapters | Compare witness generation to independent statement fixtures. Check that the supported Swift, Kotlin, TypeScript, and WASM boundaries preserve original public inputs and typed verification results. |
@@ -328,6 +328,13 @@ determine the holder's y-coordinate parity. The checker verifies both
 parities, the exact holder x coordinate, the nonce, and both endpoints.
 Disabling signature verification or removing its success assertion fails
 the check.
+
+The signed-validity and current-state circuits in both lanes require an
+issuer P-256 signature over the SHA-256 digest of `BINDVLD1`. The checker
+traces the hidden envelope and claim root, both issuer-validity endpoints,
+status URL digest, list ID, hidden index, and purpose into the signed
+digest in that order. It rejects substituting the holder key for the issuer
+key or exchanging the list ID and URL digest.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared

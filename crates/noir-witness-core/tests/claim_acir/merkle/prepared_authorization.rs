@@ -80,7 +80,7 @@ pub(crate) fn prove(opcodes: &[Opcode<F>], signer: Signer) -> Result<(), ClaimAc
     Ok(())
 }
 
-fn required_signature(
+pub(super) fn required_signature(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
     signer: Signer,
