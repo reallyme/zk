@@ -190,48 +190,50 @@ fn decode_value(
         ZkPublicInputType::Bytes32 | ZkPublicInputType::Bytes64 => {
             let element_count = input_type.flattened_element_count();
             for _ in 0..element_count {
-                let field = take_serialized_field(serialized, serialized_offset)?;
-                let prefix = field
-                    .get(..BYTE_FIELD_VALUE_INDEX)
-                    .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
-                if prefix.iter().any(|byte| *byte != 0) {
-                    return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
-                }
-                compact.push(
-                    *field
-                        .get(BYTE_FIELD_VALUE_INDEX)
-                        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?,
-                );
+                compact.extend_from_slice(take_field_payload(serialized, serialized_offset, 1)?);
             }
             Ok(())
         }
-        ZkPublicInputType::U64 => decode_scalar(serialized, serialized_offset, U64_BYTES, compact),
-        ZkPublicInputType::U32 => decode_scalar(serialized, serialized_offset, U32_BYTES, compact),
+        ZkPublicInputType::U64 => {
+            compact.extend_from_slice(take_field_payload(
+                serialized,
+                serialized_offset,
+                U64_BYTES,
+            )?);
+            Ok(())
+        }
+        ZkPublicInputType::U32 => {
+            compact.extend_from_slice(take_field_payload(
+                serialized,
+                serialized_offset,
+                U32_BYTES,
+            )?);
+            Ok(())
+        }
         _ => Err(ZkError::new(ZkErrorReason::UnsupportedCircuit)),
     }
 }
 
-fn decode_scalar(
-    serialized: &[u8],
+fn take_field_payload<'a>(
+    serialized: &'a [u8],
     serialized_offset: &mut usize,
-    scalar_len: usize,
-    compact: &mut Vec<u8>,
-) -> Result<(), ZkError> {
+    payload_len: usize,
+) -> Result<&'a [u8], ZkError> {
     let field = take_serialized_field(serialized, serialized_offset)?;
     let value_offset = BARRETENBERG_FIELD_BYTES
-        .checked_sub(scalar_len)
+        .checked_sub(payload_len)
         .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
     let prefix = field
         .get(..value_offset)
         .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
+    // A compact value has one serialized field representation. Accepting a
+    // nonzero high byte would let two proof inputs decode to the same value.
     if prefix.iter().any(|byte| *byte != 0) {
         return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
     }
-    let value = field
+    field
         .get(value_offset..)
-        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
-    compact.extend_from_slice(value);
-    Ok(())
+        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))
 }
 
 fn take_compact_value<'a>(

@@ -9,7 +9,60 @@ use reallyme_zk_api::{
     proofs::{ZkPublicInputDescriptor, ZkPublicInputType},
 };
 
-use super::{encode_byte_elements, encode_value, take_compact_value, BARRETENBERG_FIELD_BYTES};
+use super::{
+    encode_byte_elements, encode_value, take_compact_value, take_field_payload,
+    take_serialized_field, BARRETENBERG_FIELD_BYTES,
+};
+
+#[kani::proof]
+fn serialized_field_cursor_requires_one_complete_field() {
+    const WIDTH: usize = BARRETENBERG_FIELD_BYTES;
+    let input = [0_u8; 2 * WIDTH];
+    let start: usize = kani::any();
+    let mut cursor = start;
+    let result = take_serialized_field(&input, &mut cursor).map_err(|error| error.reason());
+    if start > usize::MAX - WIDTH {
+        assert_eq!(result, Err(ZkErrorReason::LengthOverflow));
+        assert_eq!(cursor, start);
+    } else if start > input.len() - WIDTH {
+        assert_eq!(result, Err(ZkErrorReason::InvalidProofEncoding));
+        assert_eq!(cursor, start);
+    } else {
+        assert_eq!(cursor, start + WIDTH);
+        let field = result.expect("a complete field returns its original slice");
+        assert!(core::ptr::eq(field, &input[start..cursor]));
+    }
+    kani::cover!(start == input.len() - WIDTH && result.is_ok());
+    kani::cover!(result == Err(ZkErrorReason::LengthOverflow));
+}
+
+#[kani::proof]
+#[kani::unwind(34)]
+fn compact_decoder_accepts_exactly_the_zero_padded_field_payload() {
+    const WIDTH: usize = BARRETENBERG_FIELD_BYTES;
+    let field: [u8; WIDTH] = kani::any();
+    let length = if kani::any() {
+        1
+    } else if kani::any() {
+        4
+    } else {
+        8
+    };
+    let canonical = field[..WIDTH - length].iter().all(|byte| *byte == 0);
+    let mut cursor = 0;
+    let result = take_field_payload(&field, &mut cursor, length).map_err(|error| error.reason());
+    assert_eq!(cursor, WIDTH);
+    if canonical {
+        let decoded = result.expect("zero padding admits the original payload");
+        assert!(core::ptr::eq(decoded, &field[WIDTH - length..]));
+    } else {
+        assert_eq!(result, Err(ZkErrorReason::InvalidProofEncoding));
+    }
+    kani::cover!(length == 1 && canonical);
+    kani::cover!(length == 4 && canonical);
+    kani::cover!(length == 8 && canonical);
+    kani::cover!(!canonical && result.is_err());
+}
 
 #[kani::proof]
 fn compact_field_slice_advances_only_over_the_exact_requested_bytes() {

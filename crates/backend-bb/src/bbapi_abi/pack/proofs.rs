@@ -2,7 +2,36 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::{pack_field_vector, BARRETENBERG_FIELD_BYTES};
+use super::{field_is_canonical, pack_field_vector, BARRETENBERG_FIELD_BYTES};
+use reallyme_zk_api::errors::ZkErrorReason;
+
+#[kani::proof]
+#[kani::unwind(34)]
+fn raw_field_admits_exactly_values_below_the_bn254_scalar_modulus() {
+    const MODULUS: (u128, u128) = (
+        0x3064_4e72_e131_a029_b850_45b6_8181_585d,
+        0x2833_e848_79b9_7091_43e1_f593_f000_0001,
+    );
+    let field: [u8; BARRETENBERG_FIELD_BYTES] = kani::any();
+    let high = u128::from_be_bytes(field[..16].try_into().expect("one limb is 16 bytes"));
+    let low = u128::from_be_bytes(field[16..].try_into().expect("one limb is 16 bytes"));
+    let actual = field_is_canonical(&field);
+    assert_eq!(actual, Ok((high, low) < MODULUS));
+    kani::cover!((high, low) == MODULUS && actual == Ok(false));
+    kani::cover!((high, low) == (MODULUS.0, MODULUS.1 - 1) && actual == Ok(true));
+}
+
+#[kani::proof]
+#[kani::unwind(34)]
+fn raw_field_rejects_every_incorrect_width_within_the_boundary_fixture() {
+    let bytes = [0_u8; BARRETENBERG_FIELD_BYTES + 1];
+    let length: usize = kani::any();
+    kani::assume(length <= bytes.len() && length != BARRETENBERG_FIELD_BYTES);
+    assert_eq!(
+        field_is_canonical(&bytes[..length]).map_err(|error| error.reason()),
+        Err(ZkErrorReason::InvalidProofEncoding)
+    );
+}
 
 #[kani::proof]
 #[kani::unwind(6)]

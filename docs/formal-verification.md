@@ -133,6 +133,21 @@ scripts/check-claim-acir.sh /absolute/path/to/nargo
 | `compact_public_input_transport_length_is_bounded` | Every `usize` length at the transport gate, including zero and values above the maximum, with the exact typed result. |
 | `bundle_expiry_enforces_a_strict_bounded_lifetime` | Every pair of `u64` timestamps at the API's bundle lifetime helper, compared with a widened signed subtraction. A successful result requires expiry strictly after the verifier clock and within the configured maximum. |
 
+## Canonical field decoding
+
+Kani checks that the Barretenberg decoder takes exactly one complete 32-byte
+field at each cursor advance and rejects truncated or overflowing ranges.
+For byte, `u32`, and `u64` elements, the returned slice is the unchanged
+low-order payload and every high-order byte must be zero. Native tests
+exercise all 20 compact circuit references and inject a nonzero padding byte
+after valid preceding fields.
+
+The raw field check accepts precisely the unsigned big-endian values below
+the BN254 scalar modulus. The specification compares two independent
+128-bit limbs. Kani covers the modulus and its immediate predecessor and
+checks malformed widths from zero through 33 bytes around the exact field
+width. The raw framing harness preserves each canonical field's byte order.
+
 ## Rust claim bundle verifier
 
 The production Rust provider requires the session, credential-envelope,

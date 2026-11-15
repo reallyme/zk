@@ -6,7 +6,7 @@ use super::{BarretenbergPublicInputCodec, BARRETENBERG_FIELD_BYTES};
 use reallyme_zk_api::{
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCredentialHashAlgorithm},
     errors::{ZkError, ZkErrorReason},
-    proofs::{ZkPublicInputDescriptor, ZkPublicInputs},
+    proofs::{ZkPublicInputDescriptor, ZkPublicInputType, ZkPublicInputs},
 };
 
 fn compact_inputs(circuit_ref: ZkCircuitRef) -> Result<ZkPublicInputs, ZkError> {
@@ -18,15 +18,19 @@ fn compact_inputs(circuit_ref: ZkCircuitRef) -> Result<ZkPublicInputs, ZkError> 
     ZkPublicInputs::try_from_bytes(bytes)
 }
 
-#[test]
-fn every_compact_circuit_round_trips_field_serialization() -> Result<(), ZkError> {
-    let mut covered = 0_usize;
-    for circuit_ref in ZkCircuitRef::ALL.iter().copied().filter(|circuit_ref| {
+fn compact_circuits() -> impl Iterator<Item = ZkCircuitRef> {
+    ZkCircuitRef::ALL.iter().copied().filter(|circuit_ref| {
         matches!(
             circuit_ref.family,
             ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1
         )
-    }) {
+    })
+}
+
+#[test]
+fn every_compact_circuit_round_trips_field_serialization() -> Result<(), ZkError> {
+    let mut covered = 0_usize;
+    for circuit_ref in compact_circuits() {
         covered = covered
             .checked_add(1)
             .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
@@ -44,6 +48,43 @@ fn every_compact_circuit_round_trips_field_serialization() -> Result<(), ZkError
         );
     }
     assert_eq!(covered, 20);
+    Ok(())
+}
+
+#[test]
+fn all_compact_decoders_reject_nonzero_padding_after_valid_fields() -> Result<(), ZkError> {
+    for circuit_ref in compact_circuits() {
+        let compact = compact_inputs(circuit_ref)?;
+        let descriptor = ZkPublicInputDescriptor::for_circuit(circuit_ref)?;
+        let mut encoded = BarretenbergPublicInputCodec::encode(circuit_ref, &compact)?;
+        let mut serialized_offset = 0_usize;
+        for field in descriptor.fields() {
+            let payload = match field.input_type {
+                ZkPublicInputType::Bytes32 | ZkPublicInputType::Bytes64 => 1,
+                ZkPublicInputType::U32 => 4,
+                ZkPublicInputType::U64 => 8,
+                _ => return Err(ZkError::new(ZkErrorReason::UnsupportedCircuit)),
+            };
+            let invalid_byte = serialized_offset
+                .checked_add(BARRETENBERG_FIELD_BYTES - payload - 1)
+                .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+            encoded[invalid_byte] = 1;
+            let error = BarretenbergPublicInputCodec::decode(circuit_ref, &encoded)
+                .err()
+                .ok_or(ZkError::new(ZkErrorReason::BackendFailure))?;
+            assert_eq!(error.reason(), ZkErrorReason::InvalidProofEncoding);
+            encoded[invalid_byte] = 0;
+            let serialized_width = field
+                .input_type
+                .flattened_element_count()
+                .checked_mul(BARRETENBERG_FIELD_BYTES)
+                .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+            serialized_offset = serialized_offset
+                .checked_add(serialized_width)
+                .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+        }
+        assert_eq!(serialized_offset, encoded.len());
+    }
     Ok(())
 }
 
