@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Bound witness execution and linked prover execution beyond the checked [witness serialization](#witness-serialization-limit) and [native command limits](#native-proving-command-limits). Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Extend the [witness execution limits](#witness-execution-limits) to cover per-instruction work and memory and characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2395,8 +2395,8 @@ after the chunks. Only admitted chunks reach the copy callback. The model
 uses the `Read` and `Vec` contracts. Native gzip tests check the exact
 witness limit, a stream one byte over it, and trailer validation at the
 limit. These checks cover the Rust-owned buffers and command boundary.
-Witness execution, compression-library internals, and native prover
-runtime require separate bounds.
+The witness execution policy below covers opcode dispatch. Compression
+internals and native prover runtime require separate bounds.
 
 ### Witness serialization limit
 
@@ -2428,6 +2428,57 @@ The prepared-credential regression also matched the typed and pinned Noir
 witnesses and produced and verified 20 linked proofs across both hash
 lanes and both disclosure modes. The mobile protobuf FFI regression
 verified the prepared cases using the staged package.
+
+### Witness execution limits
+
+Each generated witness has a shared allowance of 131,072 ACIR dispatches
+and 1,048,576 Brillig instructions. Child ACIR calls use the same allowance
+as the caller. The executor charges the initial dispatch and the dispatch
+that resumes a child result. It steps through Brillig instruction by
+instruction. The pinned ACVM finalizer repeats the terminal `Stop` when
+installing the outputs. Finalization requires an explicit `Stop` at the
+same program counter and consumes another credit from each allowance.
+Exhaustion returns `ExecutionBudgetExceeded` and the platform maps it to
+`ResourceExhausted`. Foreign calls still produce their typed failure.
+
+The fixture parity test computes an ACIR upper bound from each reachable
+call graph. It counts both dispatches and the full child cost at each call
+site, including calls that a predicate can skip. The largest static bound
+across the 46 registered programs is 117,640, rounded up to 131,072 for the
+policy. Canonical pinned Noir witnesses matched the metered executor in all
+46 programs. The largest observed Brillig count was 127,684. The Brillig
+allowance is a power of two above eight times that observed maximum and
+leaves room for witness-dependent paths. These measurements use the
+SHA-256 private-persona four-claim circuit for both maxima.
+Alternate common-root status and lineage fixtures also matched pinned
+Noir output in both hash lanes. The alternate status case reached 6,614
+Brillig steps in each lane, with a static ACIR bound of 13,354.
+
+Kani checks that one dispatch requires a positive credit and decrements it
+before running the callback for every `usize` count. It also checks that a
+mixed sequence of dispatches consumes the selected counter and preserves
+the other. Running the callback before charging in an isolated copy caused
+the callback reachability assertion to fail. Native regressions exercise
+exhaustion across ACIR frames and Brillig calls, exact-credit success, a
+repeating Brillig jump, a foreign call, and typed rejection of implicit
+Brillig termination. Linked tests
+proved and verified 20 prepared cases and exercised all 36 common-root
+stage requests through the mobile FFI. The runtime limit bounds dispatch
+count even when a Brillig path repeats. The fixture
+measurements do not establish the Brillig allowance needed by every valid
+witness. Individual instructions, upstream allocations and erasure, and
+the duration of a linked prover call are separate obligations.
+
+Set `REALLYME_ZK_ALL_CIRCUITS_V1_ROOT` to a circuit tree containing pinned
+Nargo artifacts and witnesses from the canonical `Prover.toml` for each
+coordinate. The common-credential-root public session uses
+`../session_fixtures/public/Prover.toml` from its package directory.
+
+```sh
+cargo test --locked -p reallyme-zk-noir-witness-core --lib -- \
+  execution::tests::budget::opt_in_pinned_execution_budget_witness_parity \
+  --ignored --exact --nocapture
+```
 
 ### Common-credential-root resource admission
 
@@ -2527,7 +2578,7 @@ the runner cancels externally can still lose the artifact.
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
-| Noir witness serialization | 5 minutes | 10 minutes | 30 minutes | 3 passed, 33 s |
+| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 5 passed, 13 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
 | Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
 | Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |

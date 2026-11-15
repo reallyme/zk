@@ -3,10 +3,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use acir::{
+    brillig::Opcode as BrilligOpcode,
     circuit::{Circuit, Program},
     native_types::{WitnessMap, WitnessStack},
 };
-use acvm::pwg::{ACVMStatus, ACVM};
+use acvm::{
+    pwg::{ACVMStatus, BrilligSolverStatus, StepResult, ACVM},
+    FieldElement,
+};
 use bn254_blackbox_solver::Bn254BlackBoxSolver;
 use noirc_abi::{input_parser::Format, Abi, AbiParameter, InputMap};
 use noirc_artifacts::program::ProgramArtifact;
@@ -16,7 +20,12 @@ use crate::error::{WitnessError, WitnessErrorReason};
 use crate::input_cleanup::{wipe_abi_error, wipe_parser_error, InputMapOwner};
 use crate::witness_serialization::serialize_witness_stack;
 
+mod budget;
+
+use self::budget::ExecutionBudget;
+
 const MAX_ACIR_CALL_DEPTH: usize = 32;
+type WitnessVm<'a> = ACVM<'a, FieldElement, Bn254BlackBoxSolver>;
 
 pub(crate) fn generate_witness(
     artifact_json: CompiledProgramArtifactJson<'_>,
@@ -71,13 +80,15 @@ pub(crate) fn execute_pinned_program(
     initial_witness: WitnessMap<acvm::FieldElement>,
 ) -> Result<WitnessStack<acvm::FieldElement>, WitnessError> {
     let blackbox_solver = Bn254BlackBoxSolver;
-    let executor = ProgramExecutor::new(program, &blackbox_solver);
+    let mut budget = ExecutionBudget::for_pinned_program();
+    let executor = ProgramExecutor::new(program, &blackbox_solver, &mut budget);
     executor.execute(initial_witness)
 }
 
 struct ProgramExecutor<'a> {
     program: &'a Program<acvm::FieldElement>,
     blackbox_solver: &'a Bn254BlackBoxSolver,
+    budget: &'a mut ExecutionBudget,
     witness_stack: WitnessStack<acvm::FieldElement>,
 }
 
@@ -87,10 +98,12 @@ impl<'a> ProgramExecutor<'a> {
     fn new(
         program: &'a Program<acvm::FieldElement>,
         blackbox_solver: &'a Bn254BlackBoxSolver,
+        budget: &'a mut ExecutionBudget,
     ) -> Self {
         Self {
             program,
             blackbox_solver,
+            budget,
             witness_stack: WitnessStack::default(),
         }
     }
@@ -130,6 +143,17 @@ impl<'a> ProgramExecutor<'a> {
                 WitnessErrorReason::CircuitExecutionFailed,
             ))?;
         active_functions.push(function_index);
+        let result = self.execute_frame(circuit, initial_witness, active_functions);
+        active_functions.pop();
+        result
+    }
+
+    fn execute_frame(
+        &mut self,
+        circuit: &'a Circuit<FieldElement>,
+        initial_witness: WitnessMap<FieldElement>,
+        active_functions: &mut Vec<usize>,
+    ) -> Result<WitnessMap<FieldElement>, WitnessError> {
         let mut acvm = ACVM::new(
             self.blackbox_solver,
             &circuit.opcodes,
@@ -138,43 +162,23 @@ impl<'a> ProgramExecutor<'a> {
             &circuit.assert_messages,
         );
 
+        let mut status = acvm.get_status().clone();
         loop {
-            match acvm.solve() {
-                ACVMStatus::Solved => {
-                    active_functions.pop();
-                    return Ok(acvm.finalize());
-                }
-                ACVMStatus::InProgress | ACVMStatus::Failure(_) => {
-                    active_functions.pop();
+            status = match status {
+                ACVMStatus::InProgress => self.step_acir(&mut acvm)?,
+                ACVMStatus::Solved => return Ok(acvm.finalize()),
+                ACVMStatus::Failure(_) => {
                     return Err(WitnessError::new(
                         WitnessErrorReason::CircuitExecutionFailed,
                     ));
                 }
                 ACVMStatus::RequiresForeignCall(_) => {
-                    active_functions.pop();
                     return Err(WitnessError::new(
                         WitnessErrorReason::ForeignCallResolutionFailed,
                     ));
                 }
                 ACVMStatus::RequiresAcirCall(call_info) => {
                     let child_index = call_info.id.as_usize();
-                    if self.program.functions.get(child_index).is_none() {
-                        active_functions.pop();
-                        return Err(WitnessError::new(
-                            WitnessErrorReason::CircuitExecutionFailed,
-                        ));
-                    }
-                    let child_witness = match self.execute_circuit(
-                        child_index,
-                        call_info.initial_witness,
-                        active_functions,
-                    ) {
-                        Ok(witness) => witness,
-                        Err(error) => {
-                            active_functions.pop();
-                            return Err(error);
-                        }
-                    };
                     let child_circuit =
                         self.program
                             .functions
@@ -182,17 +186,75 @@ impl<'a> ProgramExecutor<'a> {
                             .ok_or(WitnessError::new(
                                 WitnessErrorReason::CircuitExecutionFailed,
                             ))?;
+                    let child_witness = self.execute_circuit(
+                        child_index,
+                        call_info.initial_witness,
+                        active_functions,
+                    )?;
                     let child_outputs =
-                        match return_values_for_child_call(child_circuit, &child_witness) {
-                            Ok(outputs) => outputs,
-                            Err(error) => {
-                                active_functions.pop();
-                                return Err(error);
-                            }
-                        };
+                        return_values_for_child_call(child_circuit, &child_witness)?;
                     acvm.resolve_pending_acir_call(child_outputs);
                     self.witness_stack
                         .push(call_info.id.as_u32(), child_witness);
+                    acvm.get_status().clone()
+                }
+            };
+        }
+    }
+
+    fn step_acir(
+        &mut self,
+        acvm: &mut WitnessVm<'a>,
+    ) -> Result<ACVMStatus<FieldElement>, WitnessError> {
+        use acir::circuit::Opcode;
+
+        let execution_failed = WitnessError::new(WitnessErrorReason::CircuitExecutionFailed);
+        let opcode = acvm
+            .opcodes()
+            .get(acvm.instruction_pointer())
+            .ok_or(execution_failed)?;
+        let bytecode = match opcode {
+            Opcode::BrilligCall { id, .. } => self
+                .program
+                .unconstrained_functions
+                .get(id.as_usize())
+                .map(|function| function.bytecode.as_slice()),
+            _ => None,
+        };
+        let mut solver = match self.budget.acir.run(|| acvm.step_into_brillig())? {
+            StepResult::Status(status) => return Ok(status),
+            StepResult::IntoBrillig(solver) => solver,
+        };
+        let bytecode = bytecode.ok_or(execution_failed)?;
+        loop {
+            let program_counter = solver.program_counter();
+            let opcode = bytecode.get(program_counter).ok_or(execution_failed)?;
+            match self
+                .budget
+                .brillig
+                .run(|| solver.step())?
+                .map_err(|_| execution_failed)?
+            {
+                BrilligSolverStatus::InProgress => {}
+                BrilligSolverStatus::ForeignCallWait(_) => {
+                    return Err(WitnessError::new(
+                        WitnessErrorReason::ForeignCallResolutionFailed,
+                    ));
+                }
+                BrilligSolverStatus::Finished => {
+                    // The pinned ACVM finalizer resumes the solver once. A
+                    // Stop leaves the counter at the same terminal opcode,
+                    // so that resume executes exactly one charged Brillig step.
+                    if !matches!(opcode, BrilligOpcode::Stop { .. })
+                        || solver.program_counter() != program_counter
+                    {
+                        return Err(execution_failed);
+                    }
+                    return self.budget.acir.run(|| {
+                        self.budget
+                            .brillig
+                            .run(|| acvm.finish_brillig_with_solver(solver))
+                    })?;
                 }
             }
         }

@@ -21,6 +21,7 @@ pub enum WitnessErrorReason {
     MerklePathLengthOutOfRange,
     AbiEncodingFailed,
     CircuitExecutionFailed,
+    ExecutionBudgetExceeded,
     ForeignCallResolutionFailed,
     RequiredFixtureRootMissing,
     WitnessTooLarge,
@@ -57,6 +58,7 @@ impl Display for WitnessErrorReason {
             }
             Self::AbiEncodingFailed => "typed inputs could not be encoded into the initial witness",
             Self::CircuitExecutionFailed => "circuit execution failed",
+            Self::ExecutionBudgetExceeded => "witness execution exceeds the supported step budget",
             Self::ForeignCallResolutionFailed => {
                 "circuit requires unsupported foreign call resolution"
             }

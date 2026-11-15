@@ -184,6 +184,9 @@ fn map_witness_error(error: WitnessError) -> ZkError {
         WitnessErrorReason::ArtifactEmpty => ZkError::new(ZkErrorReason::EmptyInput),
         WitnessErrorReason::ArtifactTooLarge => ZkError::new(ZkErrorReason::ArtifactTooLarge),
         WitnessErrorReason::WitnessTooLarge => ZkError::new(ZkErrorReason::WitnessTooLarge),
+        WitnessErrorReason::ExecutionBudgetExceeded => {
+            ZkError::new(ZkErrorReason::ResourceExhausted)
+        }
         WitnessErrorReason::ClaimValueLengthOutOfRange
         | WitnessErrorReason::MerklePathLengthOutOfRange
         | WitnessErrorReason::CommonCredentialRootStatusPathLengthOutOfRange
