@@ -12,6 +12,9 @@ use crate::{
 mod prove_request;
 pub use prove_request::{ZkClaimProofBundleProveRequest, ZkCompatibilitySuiteAcknowledgement};
 
+pub(crate) mod joins;
+use joins::CommitmentJoins;
+
 #[cfg(test)]
 mod join_tests;
 
@@ -270,11 +273,8 @@ impl ZkClaimProofBundle {
         }
 
         let mut seen = 0_u8;
-        let mut expiry_unix = None;
         let mut proof_suite = None;
-        let mut session_commitment = None;
-        let mut envelope_commitment = None;
-        let mut credential_commitment = None;
+        let mut joins = CommitmentJoins::default();
         let mut credential_hash_algorithm = None;
         for stage_proof in &stage_proofs {
             if stage_proof.bundle_kind() != bundle_kind {
@@ -305,10 +305,7 @@ impl ZkClaimProofBundle {
             }
             let decoded = session_binding
                 .decode_and_validate(circuit_ref, stage_proof.proof().public_inputs())?;
-            require_consistent(&mut expiry_unix, decoded.expiry_unix())?;
-            require_optional_consistent(&mut session_commitment, decoded.session_binding())?;
-            require_optional_consistent(&mut envelope_commitment, decoded.envelope_binding())?;
-            require_optional_consistent(&mut credential_commitment, decoded.credential_binding())?;
+            joins.observe(&decoded)?;
         }
 
         if seen != ZkClaimProofBundleStage::REQUIRED_MASK {
@@ -368,27 +365,6 @@ fn require_canonical_stage_order(
         if stage_proof.stage() != *expected_stage {
             return Err(ZkError::new(ZkErrorReason::StageMismatch));
         }
-    }
-    Ok(())
-}
-
-fn require_consistent<T: Copy + Eq>(slot: &mut Option<T>, value: T) -> Result<(), ZkError> {
-    if let Some(existing) = slot {
-        if *existing != value {
-            return Err(ZkError::new(ZkErrorReason::BindingMismatch));
-        }
-    } else {
-        *slot = Some(value);
-    }
-    Ok(())
-}
-
-fn require_optional_consistent<T: Copy + Eq>(
-    slot: &mut Option<T>,
-    value: Option<T>,
-) -> Result<(), ZkError> {
-    if let Some(value) = value {
-        require_consistent(slot, value)?;
     }
     Ok(())
 }

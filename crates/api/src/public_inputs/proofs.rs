@@ -12,6 +12,8 @@ use super::{
     ABSENT_TRANSACTION_DATA_HASH, HASH_BYTES, MAX_PUBLIC_INPUT_BYTES,
 };
 
+mod fixed_reads;
+
 // Pin the v1 contract independently of the descriptor and current-revision
 // constant so a layout or registry change requires reviewing the proof scope.
 const CLAIM_V1: ZkCircuitRef = ZkCircuitRef {

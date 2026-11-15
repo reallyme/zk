@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. The table below records the statement checks over the exact compiled artifacts. Add reference witnesses for boundary statements that should be satisfiable. |
-| P0 | Verifier composition | Check the baseline bundle's decoded cross-stage joins. Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
+| P0 | Verifier composition | Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
 | P0 | Public-input admission | Verify each native adapter forwards the admitted original field stream and verification result. The common-root raw public-input layouts are checked against the pinned compiled ABIs. |
 | P0 | Release evidence | Associate each statement result with its circuit identity, compiler and dependency inputs, and compiled bytecode digest. Check that the admitted release artifact was built from those inputs and that its verification key came from the reviewed proof configuration. Use the existing artifact provenance checks and an independent linked verification vector to cover the compiler-to-verifier boundary. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
@@ -481,15 +481,33 @@ production stage loop requires all four successful results and returns the
 first error. The model varies each stage label and outcome, with counts
 from zero through five to exercise both sides of the exact count check.
 
-The baseline join regression runs the real constructor and compact decoder
-for both baseline profiles and hash lanes. It changes one field at a time
-across every subset of stages and checks the joins for expiry, session,
-envelope, credential binding, and both issuer coordinates. A change is
-accepted at this boundary only if every stage that exposes the field still
-agrees. The composed Kani experiments reached their local time limits.
-Split the outstanding proof into field agreement and the constructor's
-stage-to-field mapping, using this regression to exercise the complete
-compact path.
+The constructor and statement decoder share one agreement rule. Kani proves
+that an absent field preserves the accumulator, the first present value is
+retained, and every conflicting value returns `BindingMismatch`. The single
+step holds for arbitrary previous and incoming values, including both key
+roles, all digest and claim bytes, lengths, and expiries. Applying the step
+successively requires agreement among every stage that supplies a field.
+
+Separate harnesses prove that the production commitment and statement
+accumulators observe the exact decoded fields. They reject a conflict in
+any of those fields and preserve the correct values on success. A further
+harness checks that constructing the claimed statement requires all
+mandatory fields, admits the optional persona key, and preserves the
+issuer, persona, commitments, expiry, and original claim prefix. This
+property includes the length and zero-padding rules. The harnesses model
+erasure only after the affected values' final use.
+
+The compact descriptor proof covers both baseline profiles and hash lanes,
+including exact absence for optional fields. A separate proof checks the
+fixed-width reader for arbitrary bytes, start and end indexes, and every
+baseline compact length. It checks the exact original bytes on success and
+rejects a range with an invalid length or offset. The baseline join regression
+uses the real decoder and constructor for 384 cases across those profiles
+and lanes. It changes each join field across every subset of stages. An
+isolated mutation that routed the credential binding into the envelope join
+failed the Kani mapping assertions. The full compact decoder's selection of
+named fields is exercised against independent offsets by native tests. Its
+combined symbolic runs reached their local time limits.
 
 Other Kani harnesses check the configured profile, hash lane, and proof suite
 gate, exact selected manifest coordinates and typed identity, and the
@@ -878,12 +896,15 @@ the source crates and fails if a crate with harnesses is missing.
 | Platform FFI | 25 minutes | 50 minutes |
 | Root-status authority | 12 minutes | 25 minutes |
 
-All 47 harnesses passed in a local macOS run of the four suites. The longest
-individual proofs in that run took about 11 minutes for API, 4 minutes for
-the Barretenberg adapter, 79 seconds for platform FFI, and 12 seconds for the
-root-status authority. The prepared status join took about 5 and 18 minutes
-in separate local runs. The five-stage prepared dispatch took about 3 and 14
-minutes in separate local runs.
+All 47 harnesses then present passed in a local macOS run of the four suites.
+The longest individual proofs in that run took about 11 minutes for API,
+4 minutes for the Barretenberg adapter, 79 seconds for platform FFI, and
+12 seconds for the root-status authority. The prepared status join took
+about 5 and 18 minutes in separate local runs. The five-stage prepared
+dispatch took about 3 and 14 minutes in separate local runs. All seven
+harnesses for baseline agreement, field mapping, statement construction,
+descriptor lookup, and fixed-width reads passed in a separate local run.
+The longest took about 69 seconds.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.

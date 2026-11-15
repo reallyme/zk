@@ -48,6 +48,24 @@ const BUNDLE: &[Field] = &[
 
 const EMPTY: &[Field] = &[];
 
+#[cfg(kani)]
+pub(super) const DECODED_FIELDS: [Name; 14] = [
+    Name::Challenge,
+    Name::AudienceHash,
+    Name::TransactionDataHash,
+    Name::ExpiryUnix,
+    Name::SessionBinding,
+    Name::EnvelopeBinding,
+    Name::CredentialBinding,
+    Name::IssuerPublicKeyX,
+    Name::IssuerPublicKeyY,
+    Name::PersonaPublicKeyX,
+    Name::PersonaPublicKeyY,
+    Name::ValueLength,
+    Name::Value,
+    Name::ClaimNameHash,
+];
+
 pub(super) fn v1_layout(
     stage: ZkCircuitStage,
 ) -> Option<(&'static [Field], &'static [Field], usize)> {
@@ -114,6 +132,28 @@ fn compact_descriptor_has_exact_v1_field_order_and_byte_ranges() {
         descriptor.fields()[position].input_type.encoded_len(),
         expected.len()
     );
+
+    // The decoder also depends on exact absence for optional fields that
+    // the ABI does not expose, including both persona coordinates.
+    let index: usize = kani::any();
+    kani::assume(index < DECODED_FIELDS.len());
+    let name = DECODED_FIELDS[index];
+    let expected = prefix
+        .iter()
+        .chain(suffix)
+        .find(|(field, _)| *field == name)
+        .map(|(_, range)| range.clone());
+    let actual = descriptor.field_range(name);
+    match expected {
+        Some(range) => {
+            assert_eq!(actual, Ok(range));
+        }
+        None => {
+            assert!(
+                matches!(actual, Err(error) if error.reason() == crate::errors::ZkErrorReason::InvalidPublicInputName)
+            );
+        }
+    }
     kani::cover!(case == 0 && position == 0);
     kani::cover!(case == 3 && position == 10);
     kani::cover!(case == 4 && position == 9);

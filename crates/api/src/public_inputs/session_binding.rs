@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use core::ops::Range;
+
 use crate::{
     capabilities::{circuit_ref_capabilities, ZkSemanticGuarantee},
     circuits::ZkCircuitRef,
@@ -134,7 +136,7 @@ fn transaction_data_supported(circuit_ref: ZkCircuitRef) -> Result<bool, ZkError
 
 pub(super) fn read_optional_public_key(
     descriptor: ZkPublicInputDescriptor,
-    public_inputs: &ZkPublicInputs,
+    public_inputs: &[u8],
     x_name: ZkPublicInputName,
     y_name: ZkPublicInputName,
 ) -> Result<Option<ZkPublicKeyCoordinates>, ZkError> {
@@ -142,9 +144,9 @@ pub(super) fn read_optional_public_key(
         descriptor.field_range(x_name),
         descriptor.field_range(y_name),
     ) {
-        (Ok(_), Ok(_)) => Ok(Some(ZkPublicKeyCoordinates {
-            x: read_hash(descriptor, public_inputs, x_name)?,
-            y: read_hash(descriptor, public_inputs, y_name)?,
+        (Ok(x), Ok(y)) => Ok(Some(ZkPublicKeyCoordinates {
+            x: read_fixed(public_inputs, x)?,
+            y: read_fixed(public_inputs, y)?,
         })),
         (Err(x), Err(y))
             if x.reason() == ZkErrorReason::InvalidPublicInputName
@@ -158,79 +160,64 @@ pub(super) fn read_optional_public_key(
 
 pub(super) fn read_optional_u32(
     descriptor: ZkPublicInputDescriptor,
-    public_inputs: &ZkPublicInputs,
+    public_inputs: &[u8],
     name: ZkPublicInputName,
 ) -> Result<Option<u32>, ZkError> {
-    let range = match descriptor.field_range(name) {
-        Ok(range) => range,
-        Err(error) if error.reason() == ZkErrorReason::InvalidPublicInputName => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    let bytes: [u8; U32_BYTES] = public_inputs
-        .as_bytes()
-        .get(range)
-        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?
-        .try_into()
-        .map_err(|_| ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
-    Ok(Some(u32::from_be_bytes(bytes)))
+    Ok(read_optional_fixed::<U32_BYTES>(descriptor, public_inputs, name)?.map(u32::from_be_bytes))
 }
 
 pub(super) fn read_optional_value(
     descriptor: ZkPublicInputDescriptor,
-    public_inputs: &ZkPublicInputs,
+    public_inputs: &[u8],
     name: ZkPublicInputName,
 ) -> Result<Option<[u8; VALUE_BYTES]>, ZkError> {
-    let range = match descriptor.field_range(name) {
-        Ok(range) => range,
-        Err(error) if error.reason() == ZkErrorReason::InvalidPublicInputName => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    public_inputs
-        .as_bytes()
-        .get(range)
-        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?
-        .try_into()
-        .map(Some)
-        .map_err(|_| ZkError::new(ZkErrorReason::InvalidProofEncoding))
+    read_optional_fixed(descriptor, public_inputs, name)
 }
 
 pub(super) fn read_hash(
     descriptor: ZkPublicInputDescriptor,
-    public_inputs: &ZkPublicInputs,
+    public_inputs: &[u8],
     name: ZkPublicInputName,
 ) -> Result<[u8; HASH_BYTES], ZkError> {
-    let range = descriptor.field_range(name)?;
-    public_inputs
-        .as_bytes()
-        .get(range)
-        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?
-        .try_into()
-        .map_err(|_| ZkError::new(ZkErrorReason::InvalidProofEncoding))
+    read_fixed(public_inputs, descriptor.field_range(name)?)
 }
 
 pub(super) fn read_optional_hash(
     descriptor: ZkPublicInputDescriptor,
-    public_inputs: &ZkPublicInputs,
+    public_inputs: &[u8],
     name: ZkPublicInputName,
 ) -> Result<Option<[u8; HASH_BYTES]>, ZkError> {
+    read_optional_fixed(descriptor, public_inputs, name)
+}
+
+pub(super) fn read_u64(
+    descriptor: ZkPublicInputDescriptor,
+    public_inputs: &[u8],
+    name: ZkPublicInputName,
+) -> Result<u64, ZkError> {
+    let bytes = read_fixed::<U64_BYTES>(public_inputs, descriptor.field_range(name)?)?;
+    Ok(u64::from_be_bytes(bytes))
+}
+
+fn read_optional_fixed<const WIDTH: usize>(
+    descriptor: ZkPublicInputDescriptor,
+    public_inputs: &[u8],
+    name: ZkPublicInputName,
+) -> Result<Option<[u8; WIDTH]>, ZkError> {
     match descriptor.field_range(name) {
-        Ok(_) => read_hash(descriptor, public_inputs, name).map(Some),
+        Ok(range) => read_fixed(public_inputs, range).map(Some),
         Err(error) if error.reason() == ZkErrorReason::InvalidPublicInputName => Ok(None),
         Err(error) => Err(error),
     }
 }
 
-pub(super) fn read_u64(
-    descriptor: ZkPublicInputDescriptor,
-    public_inputs: &ZkPublicInputs,
-    name: ZkPublicInputName,
-) -> Result<u64, ZkError> {
-    let range = descriptor.field_range(name)?;
-    let bytes: [u8; U64_BYTES] = public_inputs
-        .as_bytes()
+pub(super) fn read_fixed<const WIDTH: usize>(
+    public_inputs: &[u8],
+    range: Range<usize>,
+) -> Result<[u8; WIDTH], ZkError> {
+    public_inputs
         .get(range)
         .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?
         .try_into()
-        .map_err(|_| ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
-    Ok(u64::from_be_bytes(bytes))
+        .map_err(|_| ZkError::new(ZkErrorReason::InvalidProofEncoding))
 }

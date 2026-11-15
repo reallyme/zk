@@ -22,6 +22,7 @@ use zeroize::Zeroize;
 /// require_copy::<ZkDecodedPublicInputs>();
 /// ```
 #[derive(PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ZkDecodedPublicInputs {
     /// OpenID4VP challenge hash.
     challenge: [u8; HASH_BYTES],
@@ -155,7 +156,8 @@ impl ZkDecodedPublicInputs {
         public_inputs: &ZkPublicInputs,
     ) -> Result<Self, ZkError> {
         let descriptor = ZkPublicInputDescriptor::for_circuit(circuit_ref)?;
-        descriptor.validate_encoded_len(public_inputs.as_bytes().len())?;
+        let public_inputs = public_inputs.as_bytes();
+        descriptor.validate_encoded_len(public_inputs.len())?;
 
         Ok(Self {
             challenge: read_hash(descriptor, public_inputs, ZkPublicInputName::Challenge)?,

@@ -19,6 +19,7 @@ const U32_BYTES: usize = 4;
 const U64_BYTES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub(crate) struct ZkPublicKeyCoordinates {
     pub(crate) x: [u8; HASH_BYTES],
     pub(crate) y: [u8; HASH_BYTES],
