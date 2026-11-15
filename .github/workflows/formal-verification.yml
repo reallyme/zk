@@ -19,6 +19,8 @@ on:
       - "crates/proto/**"
       - "crates/proto-codec/**"
       - "crates/root-status-authority/**"
+      - "scripts/check-acir-radix-lemma.py"
+      - "scripts/test-acir-field-lemmas.py"
       - ".github/workflows/formal-verification.yml"
   push:
     branches:
@@ -35,6 +37,8 @@ on:
       - "crates/proto/**"
       - "crates/proto-codec/**"
       - "crates/root-status-authority/**"
+      - "scripts/check-acir-radix-lemma.py"
+      - "scripts/test-acir-field-lemmas.py"
       - ".github/workflows/formal-verification.yml"
 
 permissions:
@@ -45,6 +49,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
+  acir-arithmetic:
+    name: ACIR field arithmetic lemmas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the distribution Z3 solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes z3
+          z3 --version
+      - name: Check the field arithmetic premises and conclusions
+        run: python3 scripts/check-acir-radix-lemma.py
+      - name: Check that invalid and inconclusive evidence fails
+        run: python3 scripts/test-acir-field-lemmas.py
+
   kani-crate:
     name: Kani (${{ matrix.package }})
     runs-on: ubuntu-24.04
@@ -97,6 +120,7 @@ jobs:
       - name: Fetch workspace dependencies
         run: cargo fetch --locked --target x86_64-unknown-linux-gnu
       - name: Run all library proof harnesses
+        id: proofs
         shell: bash
         env:
           CARGO_NET_OFFLINE: "true"
@@ -106,6 +130,7 @@ jobs:
           KANI_JOBS: ${{ matrix.jobs }}
           KANI_HARNESS_TIMEOUT: ${{ matrix.harness_timeout }}
         run: |
+          set -euo pipefail
           options=(
             -Z unstable-options --package "$KANI_PACKAGE" --lib
             --jobs "$KANI_JOBS" --harness-timeout "$KANI_HARNESS_TIMEOUT"
@@ -117,7 +142,16 @@ jobs:
           if [[ "$KANI_STUBBING" == "true" ]]; then
             options+=(-Z stubbing)
           fi
-          cargo kani "${options[@]}"
+          TIMEFORMAT='Kani suite elapsed: %3R seconds'
+          { time cargo kani "${options[@]}"; } 2>&1 | tee "$RUNNER_TEMP/kani-$KANI_PACKAGE.log"
+      - name: Retain proof outcomes and timings
+        if: ${{ always() && steps.proofs.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: kani-${{ matrix.package }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kani-${{ matrix.package }}.log
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify the workspace lockfile
         run: git diff --exit-code -- Cargo.lock
 

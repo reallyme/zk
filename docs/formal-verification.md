@@ -12,7 +12,7 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. Use finite-field SMT for the underlying relations and check that the compiled instructions provide every lemma premise. Supply satisfiable reference witnesses at the accepted boundaries. |
+| P0 | Compiled circuit statements | The independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and memory address separation. Complete the audit of abstract checker rules for guarded writes and alias tracking, and supply satisfiable end-to-end reference witnesses at the accepted boundaries. |
 | P0 | Release evidence | Run the constraint evidence gate against a complete reviewed sealed candidate and connect it to release attestation. Require verification-key regeneration and independent linked vectors against that same index. The constraint evidence runner records the compiler, source closure, normalized program and checked scope. |
 | P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
@@ -69,14 +69,18 @@ For example, NAVe formalizes a subset of ACIR in SMT-LIB. Qualify its
 translation on the exact compiler output before relying on a result for any
 constraint absent from the existing checker. [NAVe paper](https://arxiv.org/abs/2601.09372)
 
-The bounded radix division lemma already has an independent SMT check. Run
-`python3 scripts/check-acir-radix-lemma.py` with Z3 on `PATH`. The integer
-model expresses BN254 field equality as congruence. For every radix from
-2 through 2^63 that is a power of two, it requires satisfiable bounds and
-rules out wraparound or an incorrect quotient or remainder. The compiled
-checker separately matches the arithmetic equation and verifies its range
-premises in the actual opcodes. The SMT script currently runs separately
-from CI.
+Run `python3 scripts/check-acir-radix-lemma.py` with Z3 on `PATH` to check
+the arithmetic independently. The integer model expresses BN254 field
+equality as congruence. It covers power-of-two
+radices through 2^64, byte packing across all 32 widths, comparison with
+the field modulus, bounded 32- and 64-bit comparisons, status-bit selection,
+and separation of absolute from cursor-relative memory addresses. The
+checks require satisfiable premises and an unsatisfiable counterexample
+query for each lemma, with additional reachable boundaries for byte
+encoding, comparisons, and status lookup. The compiled checker separately
+matches the equations, bounds, and memory operations in the actual
+opcodes. The Formal Verification workflow runs the SMT checks in their
+own job. [Z3 arithmetic guide](https://microsoft.github.io/z3guide/docs/theories/Arithmetic/)
 
 A proof assistant becomes useful if a shared arithmetic lemma or a
 checker inference rule needs a reusable, independently checkable proof.
@@ -107,6 +111,15 @@ about the store, a retrying caller, and the availability of the verifier.
 The current circuit registry contains no nullifier or recursive proof stage.
 The verifier composes independently verified proofs in Rust. The obligations
 for those features apply if such a circuit enters the production registry.
+
+Future changes to acceptance paths should include an assurance argument that
+connects the checked statement to the exact circuit, pinned key, serialized
+public inputs, and relying application's decision. At the SDK boundary,
+exercise the ownership and rejection contracts with the native library
+and the same conformance vectors on each exposed platform. At the release
+boundary, require evidence against the reviewed index for the precise
+program bytes, verification key, and linked-library proof results. Release
+provenance establishes which artifacts the review covered.
 
 Cryptographic soundness of the linked proof system, signature
 unforgeability, hash collision resistance, and faithful backend enforcement
@@ -1041,7 +1054,12 @@ The individual limit gives the log a specific harness and result before
 the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
 
 The workflow policy test checks the matrix against proof annotations in
-the source crates and fails if a crate with harnesses is missing.
+the source crates and fails if a crate with harnesses is missing. Each
+proof job streams Kani's harness outcomes and timings to its log and
+retains the suite log as a run artifact after the proof step, including
+when Kani reports a failure. The suite elapsed time includes the proof
+build and execution. The hosted job timing also includes installation
+and dependency fetch. An outer job cancellation can prevent the upload.
 
 | Crate | Harness limit | Job limit |
 | --- | ---: | ---: |
@@ -1055,8 +1073,9 @@ All 47 harnesses then present passed in a local macOS run of the four suites.
 The longest individual proofs in that run took about 11 minutes for API,
 4 minutes for the Barretenberg adapter, 79 seconds for platform FFI, and
 12 seconds for the root-status authority. The prepared status join took
-about 5 and 18 minutes in separate local runs. The five-stage prepared
-dispatch took about 3 and 14 minutes in separate local runs. All seven
+about 5 and 18 minutes in earlier local runs and 109 seconds in a later
+isolated single-worker run. The five-stage prepared dispatch took about
+3 and 14 minutes in separate local runs. All seven
 harnesses for baseline agreement, field mapping, statement construction,
 descriptor lookup, and fixed-width reads passed in a separate local run.
 The longest took about 69 seconds.
@@ -1097,8 +1116,12 @@ On a timeout, rerun the individual harness using the pinned Kani release.
 Identify the costly solver work and use a typed boundary with its own proof
 when splitting the obligation. Preserve the input coverage and rerun the
 success and rejection reachability checks. A larger job budget can address
-measured setup or queueing time. Service deadlines and execution budgets
-need separate evidence from the actual runtime and deployment configuration.
+measured setup time or several expensive harnesses sharing the same job.
+Service deadlines and execution budgets need separate evidence from the
+actual runtime and deployment configuration. Measure the largest accepted
+requests under the supported concurrency and memory limits. At the
+transaction boundary, exercise cancellation and restart before and after
+durable commit, including receipt lookup after the client misses a reply.
 
 Run the same suites as CI with Kani 0.68.0 and locked dependencies.
 

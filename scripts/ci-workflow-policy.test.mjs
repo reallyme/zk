@@ -121,12 +121,30 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   assert.match(matrix, /fail-fast: false/u);
   assert.match(matrix, /--harness-timeout "\$KANI_HARNESS_TIMEOUT"/u);
   assert.doesNotMatch(matrix, /--harness\s|continue-on-error|--fail-fast/u);
+  assert.match(matrix, /set -euo pipefail/u);
+  assert.match(matrix, /time cargo kani [^\n]+\| tee "\$RUNNER_TEMP\/kani-\$KANI_PACKAGE\.log"/u);
+  assert.match(matrix, /always\(\) && steps[.]proofs[.]outcome != 'skipped'/u);
+  assert.match(matrix, /if-no-files-found: error/u);
   const gate = jobSource(workflow, "kani");
   assert.match(gate, /name: Kani API, verifier, and release admission proofs/u);
   assert.match(gate, /needs: kani-crate/u);
   assert.match(gate, /if: always\(\)/u);
   assert.match(gate, /KANI_RESULT: \$\{\{ needs[.]kani-crate[.]result \}\}/u);
   assert.match(gate, /test "\$KANI_RESULT" = "success"/u);
+});
+
+test("formal verification runs the independent ACIR arithmetic checks", () => {
+  const workflow = readWorkflow("formal-verification.yml");
+  const lemma = "scripts/check-acir-radix-lemma.py";
+  const lemmaTests = "scripts/test-acir-field-lemmas.py";
+  assert.equal(count(workflow, `      - "${lemma}"\n`), 2);
+  assert.equal(count(workflow, `      - "${lemmaTests}"\n`), 2);
+  const arithmetic = jobSource(workflow, "acir-arithmetic");
+  assert.match(arithmetic, /timeout-minutes: 10/u);
+  assert.match(arithmetic, /apt-get install --yes z3/u);
+  assert.ok(arithmetic.includes(`run: python3 ${lemma}`));
+  assert.ok(arithmetic.includes(`run: python3 ${lemmaTests}`));
+  assert.doesNotMatch(arithmetic, /continue-on-error/u);
 });
 
 test("package preflight owns package checks without waiting for unrelated workflows", () => {
