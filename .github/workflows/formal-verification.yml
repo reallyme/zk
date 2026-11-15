@@ -21,6 +21,7 @@ on:
       - "crates/root-status-authority/**"
       - "scripts/check-acir-radix-lemma.py"
       - "scripts/test-acir-field-lemmas.py"
+      - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
   push:
     branches:
@@ -39,6 +40,7 @@ on:
       - "crates/root-status-authority/**"
       - "scripts/check-acir-radix-lemma.py"
       - "scripts/test-acir-field-lemmas.py"
+      - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
 
 permissions:
@@ -141,33 +143,7 @@ jobs:
           KANI_JOBS: ${{ matrix.jobs }}
           KANI_HARNESS_TIMEOUT: ${{ matrix.harness_timeout }}
           KANI_SUITE_MINUTES: ${{ matrix.suite_minutes }}
-        run: |
-          set -euo pipefail
-          options=(
-            -Z unstable-options --package "$KANI_PACKAGE" --lib
-            --jobs "$KANI_JOBS" --harness-timeout "$KANI_HARNESS_TIMEOUT"
-            --output-format terse
-          )
-          if [[ -n "$KANI_FEATURES" ]]; then
-            options+=(--features "$KANI_FEATURES")
-          fi
-          if [[ "$KANI_STUBBING" == "true" ]]; then
-            options+=(-Z stubbing)
-          fi
-          TIMEFORMAT='Kani suite elapsed: %3R seconds'
-          {
-            # End the suite as a failed step while the job can still retain its log.
-            if time timeout --kill-after=15s "${KANI_SUITE_MINUTES}m" cargo kani "${options[@]}"; then
-              exit 0
-            else
-              status=$?
-              if [[ "$status" == 124 || "$status" == 137 ]]; then
-                printf '::error::Kani suite interrupted (exit %s, suite limit %s minutes). Any missing proof result is unverified.\n' \
-                  "$status" "$KANI_SUITE_MINUTES"
-              fi
-              exit "$status"
-            fi
-          } 2>&1 | tee "$RUNNER_TEMP/kani-$KANI_PACKAGE.log"
+        run: bash scripts/run-kani-suite.sh
       - name: Retain proof outcomes and timings
         if: ${{ always() && steps.proofs.outcome != 'skipped' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -4,8 +4,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { publicManifestVersions } from "./check-public-crate-baselines.mjs";
 
@@ -122,13 +124,11 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   }
   assert.match(matrix, /timeout-minutes: \$\{\{ matrix[.]job_minutes \}\}/u);
   assert.match(matrix, /fail-fast: false/u);
-  assert.match(matrix, /--harness-timeout "\$KANI_HARNESS_TIMEOUT"/u);
   assert.doesNotMatch(matrix, /--harness\s|continue-on-error|--fail-fast/u);
-  assert.match(matrix, /set -euo pipefail/u);
   assert.match(matrix, /KANI_SUITE_MINUTES: \$\{\{ matrix[.]suite_minutes \}\}/u);
-  assert.match(matrix, /time timeout --kill-after=15s "\$\{KANI_SUITE_MINUTES\}m" cargo kani "\$\{options\[@\]\}"/u);
-  assert.match(matrix, /exit "\$status"/u);
-  assert.match(matrix, /\| tee "\$RUNNER_TEMP\/kani-\$KANI_PACKAGE\.log"/u);
+  assert.equal(count(workflow, '      - "scripts/run-kani-suite.sh"\n'), 2);
+  assert.match(matrix, /run: bash scripts\/run-kani-suite[.]sh/u);
+  assert.doesNotMatch(readFileSync("scripts/run-kani-suite.sh", "utf8"), /--harness\s|--fail-fast/u);
   assert.match(matrix, /always\(\) && steps[.]proofs[.]outcome != 'skipped'/u);
   assert.match(matrix, /if-no-files-found: error/u);
   const gate = jobSource(workflow, "kani");
@@ -137,6 +137,63 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   assert.match(gate, /if: always\(\)/u);
   assert.match(gate, /KANI_RESULT: \$\{\{ needs[.]kani-crate[.]result \}\}/u);
   assert.match(gate, /test "\$KANI_RESULT" = "success"/u);
+});
+
+test("Kani suite runner retains proof output and propagates verification and timeout failures", () => {
+  const directory = mkdtempSync(join(tmpdir(), "kani-suite-policy-"));
+  try {
+    writeFileSync(join(directory, "cargo"), `#!/usr/bin/env bash
+printf '%s\\n' "checking required harness" "$@"
+printf '%s\\n' "solver output" >&2
+case "$TEST_OUTCOME" in
+  success) exit 0 ;;
+  failed) exit 1 ;;
+  killed) exit 137 ;;
+  sleeping) exec sleep 30 ;;
+esac
+`, { mode: 0o755 });
+    for (const [outcome, status] of [
+      ["success", 0], ["failed", 1], ["killed", 137], ["sleeping", 124],
+    ]) {
+      const result = spawnSync("bash", ["scripts/run-kani-suite.sh"], {
+        encoding: "utf8",
+        timeout: 5000,
+        env: {
+          ...process.env,
+          PATH: [directory, process.env.PATH].join(delimiter),
+          RUNNER_TEMP: directory,
+          TEST_OUTCOME: outcome,
+          KANI_PACKAGE: "verification-fixture",
+          KANI_FEATURES: "native",
+          KANI_STUBBING: "true",
+          KANI_JOBS: "2",
+          KANI_HARNESS_TIMEOUT: "12m",
+          KANI_SUITE_MINUTES: outcome === "sleeping" ? "0.02" : "1",
+        },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, status, outcome);
+      const log = readFileSync(join(directory, "kani-verification-fixture.log"), "utf8");
+      assert.equal(log, result.stdout);
+      const expectedOutput = [
+        "checking required harness",
+        "kani", "-Z", "unstable-options", "--package", "verification-fixture", "--lib",
+        "--jobs", "2", "--harness-timeout", "12m", "--output-format", "terse",
+        "--features", "native", "-Z", "stubbing",
+        "solver output",
+      ];
+      assert.deepEqual(log.split("\n").slice(0, expectedOutput.length), expectedOutput);
+      assert.match(log, /Kani suite elapsed: \d+\.\d+ seconds/u);
+      if (status === 124 || status === 137) {
+        assert.ok(log.includes(`Kani suite interrupted (exit ${status}, suite limit `));
+        assert.ok(log.includes("Any missing proof result is unverified."));
+      } else {
+        assert.doesNotMatch(log, /Kani suite interrupted/u);
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("formal verification runs the independent ACIR arithmetic checks", () => {

@@ -13,7 +13,7 @@ use crate::persona_credential_evidence_auth::{
 use zeroize::Zeroizing;
 
 use super::{
-    VerifiedPackages, ZkPersonaCredentialEvidenceHolderPublicKey,
+    AdmittedHolderAuthentication, VerifiedPackages, ZkPersonaCredentialEvidenceHolderPublicKey,
     ZkPersonaCredentialEvidenceMode as Mode, ZkPersonaCredentialEvidencePresentationAuth as Auth,
     ZkPersonaCredentialEvidencePresentationReason as Reason,
     ZkPersonaCredentialEvidenceReplayChallenge as Challenge,
@@ -41,7 +41,10 @@ static TRACE: AtomicU8 = AtomicU8::new(INITIAL);
 #[kani::unwind(66)]
 #[kani::stub(Request::encode, model_canonical_request)]
 #[kani::stub(Auth::from_verified_transcript, model_package_digests)]
-#[kani::stub(Auth::verify_holder_signature, model_live_signature)]
+#[kani::stub(
+    AdmittedHolderAuthentication::verify_holder_signature,
+    model_live_signature
+)]
 fn holder_auth_precedes_replay() {
     TRACE.store(INITIAL, Ordering::Relaxed);
     let mode = if kani::any() {
@@ -59,7 +62,8 @@ fn holder_auth_precedes_replay() {
     kani::assume(changes <= ALL_CHANGED);
     let position = usize::from(kani::any::<u8>());
     kani::assume(position < HASH_BYTES);
-    let auth = signed_auth(mode, &request, changes, position);
+    let auth =
+        AdmittedHolderAuthentication::modeled(signed_auth(mode, &request, changes, position));
     let packages = VerifiedPackages {
         mode,
         evidence: &evidence,
@@ -248,13 +252,13 @@ fn model_canonical_request(request: &Request) -> Result<Zeroizing<Vec<u8>>, Auth
 
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
 fn model_live_signature(
-    auth: &Auth,
+    auth: &AdmittedHolderAuthentication,
     holder_x: &[u8; HASH_BYTES],
     holder_y: &[u8; HASH_BYTES],
     raw: &[u8; HOLDER_SIGNATURE_BYTES],
 ) -> Result<(), AuthError> {
     assert_eq!(TRACE.swap(SIGNATURE, Ordering::Relaxed), PACKAGES);
-    let expected = holder_key(auth.mode);
+    let expected = holder_key(auth.decoded().mode);
     assert_eq!(holder_x, &expected.x);
     assert_eq!(holder_y, &expected.y);
     assert_eq!(raw[1..], [SIGNATURE_TAIL_BYTE; HOLDER_SIGNATURE_BYTES - 1]);

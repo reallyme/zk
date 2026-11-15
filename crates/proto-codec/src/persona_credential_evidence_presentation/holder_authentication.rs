@@ -9,7 +9,8 @@ use reallyme_zk_api::persona_evidence::{
 };
 
 use crate::persona_credential_evidence_auth::{
-    CanonicalPreparedRequest, ZkPersonaCredentialEvidencePresentationAuth,
+    AdmittedHolderAuthentication, CanonicalPreparedRequest,
+    ZkPersonaCredentialEvidencePresentationAuth,
 };
 
 use super::{
@@ -35,7 +36,7 @@ pub(super) struct VerifiedPackages<'a> {
 impl VerifiedPackages<'_> {
     pub(super) fn authenticate_and_consume(
         self,
-        auth: &ZkPersonaCredentialEvidencePresentationAuth,
+        auth: &AdmittedHolderAuthentication,
         signature: &[u8],
         nonce_consumer: &dyn ZkPersonaCredentialEvidenceReplayStore,
         now_unix: u64,
@@ -47,7 +48,8 @@ impl VerifiedPackages<'_> {
             self.request,
         )
         .map_err(authentication_rejected)?;
-        auth.require_same_transcript(&expected)
+        auth.decoded()
+            .require_same_transcript(&expected)
             .map_err(authentication_rejected)?;
         let signature = <&[u8; HOLDER_SIGNATURE_BYTES]>::try_from(signature).map_err(|_| {
             rejected(ZkPersonaCredentialEvidencePresentationReason::HolderAuthenticationFailed)

@@ -54,7 +54,7 @@ use crate::persona_credential_evidence_auth::ZkPersonaCredentialEvidenceVerifier
 #[cfg(any(feature = "native", feature = "wasm"))]
 use crate::{
     persona_credential_evidence_auth::{
-        decode_persona_credential_evidence_presentation_auth, ZkPersonaCredentialEvidenceAuthError,
+        AdmittedHolderAuthentication, ZkPersonaCredentialEvidenceAuthError,
     },
     persona_credential_evidence_proof_set::canonical_credential_evidence_bytes,
     persona_credential_evidence_stage_proof::persona_credential_evidence_stage_proof_from_proto,
@@ -226,7 +226,7 @@ pub fn verify_persona_credential_evidence_presentation_with(
             let auth_canonical = Zeroizing::new(auth_wire.try_encode_to_vec().map_err(|_| {
                 rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)
             })?);
-            let auth = decode_persona_credential_evidence_presentation_auth(&auth_canonical)
+            let auth = AdmittedHolderAuthentication::decode(auth_canonical)
                 .map_err(authentication_rejected)?;
             holder_authentication::VerifiedPackages {
                 mode: header.mode,

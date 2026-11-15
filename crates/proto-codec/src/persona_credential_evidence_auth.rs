@@ -360,17 +360,67 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
         holder_y: &[u8; DIGEST_BYTES],
         signature_raw: &[u8; 64],
     ) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
-        let mut public_key = [0_u8; 65];
-        public_key[0] = 0x04;
-        public_key[1..33].copy_from_slice(holder_x);
-        public_key[33..65].copy_from_slice(holder_y);
-        let der = holder_signature_der(signature_raw)?;
-        let digest = self.signing_digest()?;
-        // The crypto boundary requires an explicit prehashed value, preventing
-        // this digest from being mistaken for message bytes and hashed twice.
-        let p256_digest = crypto_p256::P256Sha256Digest::new(*digest.as_bytes());
-        verify_holder_prehash(&der, &p256_digest, &public_key)
+        verify_holder_digest(holder_x, holder_y, signature_raw, || self.signing_digest())
     }
+}
+
+// Retain the canonical bytes alongside the owner parsed from them. The
+// verifier compares the typed bindings and hashes the admitted byte stream.
+#[cfg(any(feature = "native", feature = "wasm"))]
+pub(crate) struct AdmittedHolderAuthentication {
+    decoded: ZkPersonaCredentialEvidencePresentationAuth,
+    encoded: Zeroizing<Vec<u8>>,
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+impl AdmittedHolderAuthentication {
+    pub(crate) fn decode(
+        encoded: Zeroizing<Vec<u8>>,
+    ) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
+        let decoded = decode_persona_credential_evidence_presentation_auth(&encoded)?;
+        Ok(Self { decoded, encoded })
+    }
+
+    pub(crate) fn decoded(&self) -> &ZkPersonaCredentialEvidencePresentationAuth {
+        &self.decoded
+    }
+
+    pub(crate) fn verify_holder_signature(
+        &self,
+        holder_x: &[u8; DIGEST_BYTES],
+        holder_y: &[u8; DIGEST_BYTES],
+        signature_raw: &[u8; crypto_p256::P256_ECDSA_JOSE_SIGNATURE_LEN],
+    ) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
+        verify_holder_digest(holder_x, holder_y, signature_raw, || {
+            signing_digest(AUTH_DOMAIN, &self.encoded)
+        })
+    }
+
+    #[cfg(kani)]
+    pub(crate) fn modeled(decoded: ZkPersonaCredentialEvidencePresentationAuth) -> Self {
+        Self {
+            decoded,
+            encoded: Zeroizing::new(Vec::new()),
+        }
+    }
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+fn verify_holder_digest(
+    holder_x: &[u8; DIGEST_BYTES],
+    holder_y: &[u8; DIGEST_BYTES],
+    signature_raw: &[u8; crypto_p256::P256_ECDSA_JOSE_SIGNATURE_LEN],
+    digest: impl FnOnce() -> Result<Digest32, ZkPersonaCredentialEvidenceAuthError>,
+) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
+    let mut public_key = [0_u8; 65];
+    public_key[0] = 0x04;
+    public_key[1..33].copy_from_slice(holder_x);
+    public_key[33..65].copy_from_slice(holder_y);
+    let der = holder_signature_der(signature_raw)?;
+    // The crypto boundary requires an explicit prehashed value, preventing
+    // this digest from being mistaken for message bytes and hashed twice.
+    let p256_digest = crypto_p256::P256Sha256Digest::new(*digest()?.as_bytes());
+    verify_holder_prehash(&der, &p256_digest, &public_key)
 }
 
 #[cfg(any(feature = "native", feature = "wasm"))]

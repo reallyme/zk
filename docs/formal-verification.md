@@ -12,11 +12,12 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
+| P0 | Statement coverage | Record the independent statement, compiled constraint check, modeled primitives, and verifier acceptance proof for each production decision. Check any implication that is still supported only by examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
-| P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, release indexes, and prepared request and holder-authentication messages. The prepared verifier uses the matched canonical request bytes for the signed binding. Extend the generated-field and merge-loop proofs to cover complete nested owners and check cross-version separation, including intentionally shared transcripts. |
-| P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
-| P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
-| P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
+| P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, release indexes, and prepared request and holder-authentication messages. The prepared verifier retains the canonical bytes used in the signed bindings. Extend the generated-field and merge-loop proofs to cover complete nested owners and check cross-version separation, including intentionally shared transcripts. |
+| P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports, typed error outcomes, and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
+| P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining operation families. Measure worst-case accepted work and queueing with cold assets and deployment concurrency. Exercise service cancellation during queueing, proof verification, and durable commit, and check capacity recovery and receipt lookup. |
+| P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library and the Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public-input and rejection vectors. |
 
 ### Evidence by method
 
@@ -1277,7 +1278,11 @@ the same authenticated request supplies the nonce, audience, and expiry
 to the replay store. The four credential packages and the status package are
 serialized for holder authentication from the same messages converted for
 proof verification. The verified claim supplies the only holder key used
-by the live signature check.
+by the live signature check. The admitted authentication owner retains the
+encoded nested message it validated. The verifier compares the decoded
+bindings and hashes the retained bytes under `RMPAUTH1`. The outer
+canonicality check and nested writer determine how those bytes correspond
+to the received presentation.
 
 The transport harnesses check the byte limit for arbitrary lengths and
 the mode, lane, and suite for arbitrary protobuf enum values. With modeled
@@ -1327,6 +1332,15 @@ uncompressed SEC1 key formed from the original X and Y coordinates. All
 modeled transcoding, digest, and low-S verification failures propagate. The
 harnesses model digest computation and the cryptographic adapters. A
 separate store proof covers durable one-time consumption.
+
+A separate holder signing harness models the nested decoder and the
+domain hash with a four-byte symbolic transcript. It follows an arbitrary
+byte through the admitted buffer into the hash, and requires the returned
+prehash at the signature adapter. It also checks that a decoder rejection
+skips signing and that a signature failure rejects the presentation. The
+framer and P-256 adapter proofs cover the full bounded inputs independently.
+An isolated mutation routed hashing through a modeled typed re-encoding.
+The harness rejected the resulting transcript at its input-length assertion.
 
 Native regressions use real protobuf and holder signatures in both persona
 modes and both hash lanes. They reject a duplicate encoding of a canonical
@@ -1378,6 +1392,10 @@ symbolic byte position and the total length against independent field
 tags, digest contents, scalar ordinals and timestamp varints. It verifies
 the omitted zero issue time and the 210- and 230-byte request endpoints.
 The holder-authentication encoding has exactly 104 bytes in both modes.
+With the holder authentication as the only field set on the generated
+presentation, its writer emits the correct field tag and length and the
+same 104 payload bytes. The nested writer proof ranges over both modes,
+arbitrary contents of all three digests, and every byte position.
 
 The decoder harnesses check a single field on the generated handlers.
 They verify canonical tag selection, all nine digest fields, the three
@@ -1706,7 +1724,10 @@ proof job streams Kani's harness outcomes and timings to its log and
 retains the suite log as a run artifact after the proof step, including
 when Kani reports a failure. A separate suite deadline covers the proof
 build and all harnesses and exits the proof step with a failure and a
-timing record. Toolchain setup and dependency fetch have a 15-minute
+timing record. A local workflow-policy regression runs the same shell
+command with a controlled verifier. It checks that success, proof failure,
+and timeout preserve output, and that failures propagate across the log
+pipeline. Toolchain setup and dependency fetch have a 15-minute
 step limit. The outer job limit reserves another five minutes for
 checkout, termination, log retention, and runner overhead. A job that
 the runner cancels externally can still lose the artifact.
@@ -1779,6 +1800,14 @@ targeted request transcript run. The shared canonical gate's typed oversize
 and presentation owner checks took three and six seconds respectively. The
 request owner and signing handoff checks passed in 16 and nine seconds
 after separating admission from the signing path.
+
+The targeted holder authentication update passed the exact prehash handoff
+in 24 seconds, the nested generated writer in 95 seconds, and the replay
+handoff in 189 seconds. A combined generated holder decoder and
+canonicality harness hit the six-minute local cap, even when varying one
+digest byte. The generated field checks, merge-loop model, outer writer,
+and signing handoff have separate results. A proof of their full decoder
+composition remains open.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 
