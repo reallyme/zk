@@ -70,7 +70,10 @@ pub(crate) fn prove(
         ));
     }
     let (stage, canonical_end) = match lane {
-        HashLane::Sha256 => (find_sha_digest(opcodes, &equations, &public_binding)?, None),
+        HashLane::Sha256 => (
+            find_sha_digest(opcodes, &equations, &public_binding, SHA_BLOCKS)?,
+            None,
+        ),
         HashLane::Poseidon2 => find_poseidon_digest(opcodes, &equations, &public_binding)?,
     };
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidPreparedBindingHash);
@@ -127,10 +130,11 @@ fn signature_key_bytes(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> BTre
         .collect()
 }
 
-fn find_sha_digest(
+pub(super) fn find_sha_digest(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
     public: &Digest,
+    block_count: usize,
 ) -> Result<Stage, ClaimAcirError> {
     let missing = ClaimAcirError(ClaimAcirErrorReason::MissingPreparedBindingDigest);
     let hashes: Vec<_> = sha::compression_positions(opcodes).collect();
@@ -145,7 +149,7 @@ fn find_sha_digest(
         };
         if equal_digests(equations, &digest, public) {
             let offset = index.checked_add(1).ok_or(missing)?;
-            let start = offset.checked_sub(SHA_BLOCKS).ok_or(missing)?;
+            let start = offset.checked_sub(block_count).ok_or(missing)?;
             return Ok(Stage {
                 end: last.checked_add(1).ok_or(missing)?,
                 digest,

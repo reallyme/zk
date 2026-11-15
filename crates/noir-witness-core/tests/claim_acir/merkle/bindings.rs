@@ -321,7 +321,7 @@ fn verify_signature(
     Ok(())
 }
 
-fn matches_bytes(
+pub(super) fn matches_bytes(
     opcode: &[FunctionInput<F>],
     expected: impl ExactSizeIterator<Item = Witness>,
     equations: &Equations<'_>,

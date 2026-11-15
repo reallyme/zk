@@ -47,4 +47,6 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPreparedBindingDigest,
     MissingPreparedBindingInputRange { witness: u32 },
     InvalidPreparedBindingHash,
+    InvalidPreparedHolderSignature,
+    InvalidPreparedHolderAuthorization,
 }

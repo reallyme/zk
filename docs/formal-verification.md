@@ -22,7 +22,7 @@ both guarantees and an authenticated verification key.
 
 | Area | Outstanding property |
 | --- | --- |
-| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify the prepared holder authorization, signed status fields, status Merkle path, and interval arithmetic from the compiled constraints in both lanes. |
+| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify the signed status fields, status Merkle path, and interval arithmetic from the compiled constraints in both lanes. |
 | Verifier composition | Verify the baseline claim bundle's decoded cross-stage joins. Verify that prepared presentation acceptance requires canonical signed packages, the authenticated request, the correct live holder key, and a successful replay-state update. |
 | Encodings and domain separation | Extend the exact layout checks to the remaining common-root raw statements. Check the domain-tagged request, credential, status, and artifact transcripts, including their unambiguous length and version encodings. |
 | Witness builders and platform adapters | Compare witness generation to independent statement fixtures. Check that the supported Swift, Kotlin, TypeScript, and WASM boundaries preserve original public inputs and typed verification results. |
@@ -320,6 +320,14 @@ Public byte bounds come from Rust admission. Private operands are bounded by
 the emitted range constraints or by the byte-operand semantics of an enabled
 P-256 check whose success is constrained. The proof uses bounded quotient
 and remainder equations to obtain the two unsigned big-endian timestamps.
+
+For both compiled private claim circuits, the checker also traces the
+`PKAUTH1` SHA-256 digest through both compression blocks to the enabled
+P-256 signature check under the hidden persona key. Bounded equations
+determine the holder's y-coordinate parity. The checker verifies both
+parities, the exact holder x coordinate, the nonce, and both endpoints.
+Disabling signature verification or removing its success assertion fails
+the check.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared

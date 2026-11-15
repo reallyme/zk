@@ -19,7 +19,7 @@ use reallyme_zk_api::{
 
 use super::{
     claim_circuit, load_artifact,
-    merkle::{prepared_binding, HashLane},
+    merkle::{prepared_authorization, prepared_binding, HashLane},
     ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
 
@@ -90,6 +90,21 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 "{lane:?} {stage:?}"
             );
             prepared_binding::check_equality_mutation(hash_lane, &circuit.opcodes, hidden)?;
+            if stage == Stage::PrivateClaim {
+                let (signer, signature_end) = private_token_signer(&artifact.abi, private_end)?;
+                assert!(circuit
+                    .private_parameters
+                    .iter()
+                    .copied()
+                    .filter(|witness| (private_end..signature_end).contains(&witness.0))
+                    .eq((private_end..signature_end).map(Witness)));
+                assert_eq!(
+                    prepared_authorization::prove(&circuit.opcodes, signer),
+                    Ok(()),
+                    "{lane:?} {stage:?} holder authorization"
+                );
+                prepared_authorization::check_mutations(&circuit.opcodes, signer)?;
+            }
             let source = stage.source_ref(lane);
             let parsed = PublicInputs::try_copy_from_slice(source, &raw)
                 .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::PublicInputDecoding))?;
@@ -202,6 +217,38 @@ fn private_binding_starts(
             .ok_or(invalid)?;
     }
     Ok((starts.try_into().map_err(|_| invalid)?, cursor))
+}
+
+fn private_token_signer(
+    abi: &noirc_abi::Abi,
+    private_end: u32,
+) -> Result<(prepared_authorization::Signer, u32), ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    let mut tail = abi
+        .parameters
+        .iter()
+        .filter(|parameter| !parameter.is_public())
+        .skip(5);
+    let spec = [
+        ("pk_persona_x", 32),
+        ("pk_persona_y", 32),
+        ("subject_link_sig", 64),
+        ("persona_token_auth_sig", 64),
+    ];
+    let mut starts = [0; 4];
+    let mut cursor = private_end;
+    for ((name, size), start) in spec.into_iter().zip(&mut starts) {
+        let argument = tail.next().ok_or(invalid)?;
+        if argument.name != name || !FieldValue::Bytes(size, 0).matches(&argument.typ) {
+            return Err(invalid);
+        }
+        *start = cursor;
+        cursor = cursor
+            .checked_add(u32::try_from(size).map_err(|_| invalid)?)
+            .ok_or(invalid)?;
+    }
+    let [x, y, _, signature] = starts;
+    Ok((prepared_authorization::Signer { x, y, signature }, cursor))
 }
 
 #[derive(Clone, Copy)]

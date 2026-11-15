@@ -23,6 +23,8 @@ pub(super) mod inner;
 mod mutations;
 #[path = "merkle/poseidon.rs"]
 mod poseidon;
+#[path = "merkle/prepared_authorization.rs"]
+pub(super) mod prepared_authorization;
 #[path = "merkle/prepared_binding.rs"]
 pub(super) mod prepared_binding;
 #[path = "merkle/sha.rs"]
