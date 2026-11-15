@@ -30,6 +30,11 @@ use inference::{Inference, Program};
 
 const CLAIM_TAG: &[u8; 4] = b"CLM1";
 
+#[path = "inner/bundle_hash.rs"]
+pub(crate) mod bundle_hash;
+#[path = "inner/bundle_memory.rs"]
+pub(crate) mod bundle_memory;
+
 pub(crate) fn prove(
     lane: HashLane,
     opcodes: &[Opcode<F>],

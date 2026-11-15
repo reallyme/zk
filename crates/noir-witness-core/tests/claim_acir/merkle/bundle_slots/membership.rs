@@ -28,10 +28,10 @@ use super::{
 // variable-length claim and 22 for each leaf and node after constant
 // prefix folding. The checker verifies each selected input and the
 // final equality to the slot's credential root.
-const SHA_BLOCKS_PER_SLOT: usize = 16;
-const POSEIDON_PERMUTATIONS_PER_SLOT: usize = 242;
-const SHA_BUNDLE_BLOCKS: usize = 9;
-const POSEIDON_BUNDLE_PERMUTATIONS: usize = 515;
+pub(super) const SHA_BLOCKS_PER_SLOT: usize = 16;
+pub(super) const POSEIDON_PERMUTATIONS_PER_SLOT: usize = 242;
+pub(super) const SHA_BUNDLE_BLOCKS: usize = 9;
+pub(super) const POSEIDON_BUNDLE_PERMUTATIONS: usize = 515;
 
 pub(super) fn check(
     lane: HashLane,

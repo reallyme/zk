@@ -12,7 +12,7 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Prove statement implications over the exact compiled artifacts for the gaps in the circuit family table below. For values interpreted as integers, prove the bounds, Boolean decompositions, and comparator implications that exclude field wraparound. Use a second derivation where complex branch, packed-byte, or lookup constraints rely on subtle compiler lowering. |
+| P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for complex branch, packed-byte, and lookup constraints where the compiled proofs rely on subtle compiler lowering. The table below records the statement checks over the exact compiled artifacts. |
 | P0 | Verifier composition | Check the baseline bundle's decoded cross-stage joins. Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
 | P0 | Public-input admission | Verify each native adapter forwards the admitted original field stream and verification result. The common-root raw public-input layouts are checked against the pinned compiled ABIs. |
 | P0 | Release evidence | Associate each statement result with its circuit identity, compiler and dependency inputs, and compiled bytecode digest. Check that the admitted release artifact was built from those inputs and that its verification key came from the reviewed proof configuration. Use the existing artifact provenance checks and an independent linked verification vector to cover the compiler-to-verifier boundary. |
@@ -29,8 +29,8 @@ linked regressions provide evidence at different boundaries.
 
 | Circuit family | Source circuits | Verified constraints and remaining scope |
 | --- | ---: | --- |
-| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, and each active claim's digest and membership. Its bundle digest remains open. |
-| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, and each active claim's digest and membership. Its bundle digest remains open. |
+| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
+| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
@@ -245,11 +245,29 @@ derived from bounded radix equations and the active branch. Changing an
 active claim's commitment tag or removing its guarded root equality makes
 the checker reject the trace.
 
-The remaining circuit check is the exact `BUNDLE1` transcript over the
-request, count, and ordered active value prefixes.
+### Four-claim transcript and public digest
+
+The checker derives the initial buffer from the emitted memory initializer.
+For every permitted count and first-claim length, it establishes the exact
+`BUNDLE1 || challenge || audience_hash || transaction_data_hash ||
+u64_be(expiry_unix) || u32_be(count)` header followed by the first claim.
+Each subsequent active slot appends `name_hash || u32_be(length) ||
+value[0..length]` and advances the cursor by exactly that entry's size.
+Each inactive slot preserves the buffer and the cursor. The checker proves
+these transitions for all lengths using a symbolic cursor with bounds
+from the preceding slots. It checks effective writes and proves that
+scratch initializers copy the preceding buffer.
+
+The hash trace starts at that same memory and length. For every total
+length from 152 through 515, symbolic bytes determine the SHA-256
+padding, compression chaining, and serialized output, or the Poseidon2
+length input, absorption, and canonical output. All 32 digest bytes must
+equal the public bundle digest. The checker rejects a swapped request
+byte, an altered active name write, and a removed public digest equality.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo bundle
+scripts/check-claim-acir.sh /absolute/path/to/nargo bundle-hash
 ```
 
 ## Implemented Rust checks
@@ -841,11 +859,12 @@ minutes in separate local runs.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
-The four-claim checks took about 88 seconds together with one test per
-hash lane. These times exclude Nargo compilation. The constraint checks run
-in the 180-minute production-circuits job with toolchain setup and linked
-proving and verification. A Rust test runner message after 60 seconds
-reports a test that is still running.
+The four-claim membership and transcript checks took about 79 and 190
+seconds respectively, with a test per hash lane in each scope. These times
+exclude Nargo compilation. The constraint checks run in the 180-minute
+production-circuits job with toolchain setup and linked proving and
+verification. A Rust test runner message after 60 seconds reports a test
+that is still running.
 
 Kani job limits include toolchain installation, dependency fetch, and build
 time. Check hosted per-harness durations and job totals before adjusting

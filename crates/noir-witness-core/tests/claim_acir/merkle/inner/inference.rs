@@ -62,6 +62,12 @@ impl<'a> Inference<'a> {
         }
     }
 
+    pub(super) fn with_memory(mut self, block: BlockId, contents: &[Affine]) -> Self {
+        self.memory
+            .insert(block, contents.iter().cloned().map(Some).collect());
+        self
+    }
+
     pub(super) fn visit(&mut self, opcode: &Opcode<F>) -> bool {
         match opcode {
             Opcode::AssertZero(expr) => self.assert_zero(expr),

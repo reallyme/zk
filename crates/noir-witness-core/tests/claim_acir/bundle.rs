@@ -20,7 +20,7 @@ use super::{
     },
     load_artifact,
     merkle::{
-        bundle_slots::{self, SLOT_COUNT},
+        bundle_slots::{self, digest, SLOT_COUNT},
         common_credential_binding,
         common_root_claim_rules::check_subject_separation,
         prepared_authorization::Signer,
@@ -94,7 +94,47 @@ fn four_claim_bundle_acir_poseidon2() -> Result<(), ClaimAcirError> {
     check_bundle(Lane::Poseidon2, HashLane::Poseidon2)
 }
 
-fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
+#[test]
+#[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with bundle-hash"]
+fn four_claim_bundle_hash_sha256() -> Result<(), ClaimAcirError> {
+    check_bundle_hash(Lane::Sha256, HashLane::Sha256)
+}
+
+#[test]
+#[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with bundle-hash"]
+fn four_claim_bundle_hash_poseidon2() -> Result<(), ClaimAcirError> {
+    check_bundle_hash(Lane::Poseidon2, HashLane::Poseidon2)
+}
+
+fn check_bundle_hash(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
+    for_each_bundle(lane, |source, abi, circuit| {
+        let (common, _, starts) = offsets(abi, circuit, source.family)?;
+        let [_, _, challenge, audience, transaction, expiry, _, _, count, published, _, root, ..] =
+            common;
+        let slots = read_slots(root, starts)?;
+        assert_eq!(
+            digest::check(
+                hash,
+                &circuit.opcodes,
+                digest::BundleInputs {
+                    request: [challenge, audience, transaction],
+                    expiry: Witness(expiry),
+                    count: Witness(count),
+                    published,
+                    slots: &slots,
+                }
+            ),
+            Ok(()),
+            "{source:?} bundle transcript"
+        );
+        Ok(())
+    })
+}
+
+fn for_each_bundle(
+    lane: Lane,
+    check: impl Fn(ZkCircuitRef, &Abi, &Circuit<F>) -> Result<(), ClaimAcirError>,
+) -> Result<(), ClaimAcirError> {
     let root = env::var_os(CIRCUITS_ROOT_ENV)
         .map(PathBuf::from)
         .ok_or(ClaimAcirError(Reason::ArtifactUnavailable))?;
@@ -114,7 +154,14 @@ fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
                 .join(package),
         )?;
         let circuit = claim_circuit(&artifact)?;
-        let (common, link, slots) = offsets(&artifact.abi, circuit, family)?;
+        check(source, &artifact.abi, circuit)?;
+    }
+    Ok(())
+}
+
+fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
+    for_each_bundle(lane, |source, abi, circuit| {
+        let (common, link, slots) = offsets(abi, circuit, source.family)?;
         let [issuer_x, issuer_y, challenge, audience, transaction, expiry, session, credential, count, _bundle_hash, envelope, root, issuer_signature, subject_x, subject_y] =
             common;
         let issuer = [issuer_x, issuer_y];
@@ -122,11 +169,7 @@ fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
         let subject = [subject_x, subject_y];
         let expiry = Witness(expiry);
         let opcodes = &circuit.opcodes;
-        let slots: [ClaimMembershipInputs; SLOT_COUNT] = (0..BUNDLE_SLOTS)
-            .map(|slot| slot_inputs(root, slots, slot))
-            .collect::<Result<Vec<_>, _>>()?
-            .try_into()
-            .map_err(|_| invalid_layout())?;
+        let slots = read_slots(root, slots)?;
         assert_eq!(
             bundle_slots::check(hash, opcodes, Witness(count), &slots),
             Ok(()),
@@ -185,8 +228,8 @@ fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
                 public_binding: credential,
             },
         )?;
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 type Offsets = (
@@ -236,6 +279,17 @@ fn read<const N: usize>(
         .try_into()
         .map_err(|_| invalid_layout())?;
     read_offsets(abi, circuit, &spec)
+}
+
+fn read_slots(
+    root: u32,
+    starts: [u32; SLOTS_ABI.len()],
+) -> Result<[ClaimMembershipInputs; SLOT_COUNT], ClaimAcirError> {
+    (0..BUNDLE_SLOTS)
+        .map(|slot| slot_inputs(root, starts, slot))
+        .collect::<Result<Vec<_>, _>>()?
+        .try_into()
+        .map_err(|_| invalid_layout())
 }
 
 fn slot_inputs(

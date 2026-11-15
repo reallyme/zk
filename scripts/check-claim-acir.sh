@@ -38,12 +38,16 @@ case "$scope" in
     test_filter=private_persona_acir_enforces_single_claim_authorization
     expected_tests=1
     ;;
-  bundle)
+  bundle|bundle-hash)
     circuits=(
       credential_subject_claim_v1/claim_bundle_4
       private_persona_claim_v1/claim_bundle_4
     )
-    test_filter=four_claim_bundle_acir_
+    if [[ "$scope" == bundle ]]; then
+      test_filter=four_claim_bundle_acir_
+    else
+      test_filter=four_claim_bundle_hash_
+    fi
     expected_tests=2
     ;;
   prepared)
@@ -72,7 +76,7 @@ case "$scope" in
     test_filter=common_root_acir_matches_raw_public_input_layouts
     expected_tests=1
     ;;
-  *) fail 'scope must be claim, split-authorization, private-claim, bundle, prepared, or common-root' ;;
+  *) fail 'scope must be claim, split-authorization, private-claim, bundle, bundle-hash, prepared, or common-root' ;;
 esac
 
 case "$(uname -s):$(uname -m)" in

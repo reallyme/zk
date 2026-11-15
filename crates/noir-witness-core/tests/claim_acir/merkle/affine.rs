@@ -22,9 +22,32 @@ pub(super) struct Affine {
 enum Symbol {
     Witness(Witness),
     WordByte { word: Witness, position: u32 },
+    BundleByte(usize),
+    RelativeBundleByte(usize),
 }
 
 impl Affine {
+    pub(super) fn bundle_byte(offset: usize) -> Self {
+        Self {
+            constant: F::zero(),
+            terms: BTreeMap::from([(Symbol::BundleByte(offset), F::one())]),
+        }
+    }
+
+    pub(super) fn relative_bundle_byte(offset: usize) -> Self {
+        Self {
+            constant: F::zero(),
+            terms: BTreeMap::from([(Symbol::RelativeBundleByte(offset), F::one())]),
+        }
+    }
+
+    pub(super) fn offset_from(&self, base: Witness) -> Option<usize> {
+        if self.terms.len() != 1 || self.terms.get(&Symbol::Witness(base)) != Some(&F::one()) {
+            return None;
+        }
+        usize::try_from(self.constant.try_to_u32()?).ok()
+    }
+
     pub(super) fn constant(value: F) -> Self {
         Self {
             constant: value,

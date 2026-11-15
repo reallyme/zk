@@ -19,12 +19,16 @@ use super::{digest_range, ClaimAcirError, ClaimAcirErrorReason as Reason, HashLa
 
 #[path = "bundle_slots/aliases.rs"]
 mod aliases;
+#[path = "bundle_slots/digest.rs"]
+pub(crate) mod digest;
 #[path = "bundle_slots/facts.rs"]
 mod facts;
 #[path = "bundle_slots/membership.rs"]
 mod membership;
 #[path = "bundle_slots/ordering.rs"]
 mod ordering;
+#[path = "bundle_slots/transcript.rs"]
+mod transcript;
 
 use facts::{Constants, Premises};
 use ordering::Ordering;

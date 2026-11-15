@@ -1118,6 +1118,10 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" bundle
 
+      - name: Verify the compiled four-claim transcript and public digest
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" bundle-hash
+
       - name: Verify prepared credential evidence from compiled Noir constraints
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" prepared

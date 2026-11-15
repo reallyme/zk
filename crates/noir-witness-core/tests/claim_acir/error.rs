@@ -121,6 +121,17 @@ pub(super) enum ClaimAcirErrorReason {
     MissingNonzeroEnvelope,
     MissingNonzeroCredentialRoot,
     InvalidBundleCount,
+    InvalidBundleHashTrace,
+    InvalidBundleHashLength,
+    InvalidBundleMemoryTrace,
+    InvalidBundleMemory {
+        count: u32,
+        slot: u32,
+        length: u32,
+    },
+    InvalidBundleHash {
+        length: u32,
+    },
     MissingBundleNameComparison {
         slot: u32,
         position: u32,
