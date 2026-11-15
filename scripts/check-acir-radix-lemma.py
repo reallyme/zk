@@ -5,9 +5,9 @@
 
 """Check the arithmetic and memory lemmas used to interpret compiled ACIR."""
 
-import subprocess
 import sys
-from dataclasses import dataclass
+
+from formal_smt import Lemma, check_lemmas as solve_lemmas
 
 BN254_SCALAR_MODULUS = (
     21888242871839275222246405745257275088548364400416034343698204186575808495617
@@ -22,7 +22,6 @@ STATUS_CHUNK_BYTES = 32
 STATUS_CHUNK_BITS = STATUS_BITS_PER_BYTE * STATUS_CHUNK_BYTES
 MAX_STATUS_LENGTH = 1_000_000
 MAX_STATUS_PATH_DEPTH = 12
-SOLVER_TIMEOUT_SECONDS = 30
 RELATIVE_EDIT_HAS_NO_ABSOLUTE_SHADOW = (
     "(=> relative_write (= (select absolute_present position) 0))"
 )
@@ -33,32 +32,6 @@ ABSOLUTE_EDIT_HAS_NO_RELATIVE_SHADOW = (
 ELIDED_EDIT_EQUALS_ORIGINAL = (
     "(=> (and enabled (not retain_edit)) (= (select original position) updated))"
 )
-
-
-@dataclass(frozen=True)
-class Lemma:
-    name: str
-    variables: tuple[str, ...]
-    premises: tuple[str, ...]
-    counterexample: str
-    reachable: tuple[str, ...] = ()
-    typed_variables: tuple[tuple[str, str], ...] = ()
-    definitions: tuple[str, ...] = ()
-
-    def queries(self) -> list[str]:
-        queries = ["(push)"]
-        queries.extend(f"(declare-const {variable} Int)" for variable in self.variables)
-        queries.extend(f"(declare-const {name} {sort})" for name, sort in self.typed_variables)
-        queries.extend(self.definitions)
-        queries.extend(f"(assert {premise})" for premise in self.premises)
-        queries.append("(check-sat)")
-        for condition in self.reachable:
-            queries.extend(["(push)", f"(assert {condition})", "(check-sat)", "(pop)"])
-        queries.extend([f"(assert {self.counterexample})", "(check-sat)", "(pop)"])
-        return queries
-
-    def expected(self) -> list[str]:
-        return ["sat"] * (1 + len(self.reachable)) + ["unsat"]
 
 
 def bounded(name: str, upper_exclusive: int) -> str:
@@ -399,53 +372,9 @@ def status_path_extent_lemmas() -> list[Lemma]:
 
 
 def check_lemmas(lemmas: list[Lemma]) -> int:
-    queries = ["(set-logic QF_AUFLIA)"]
-    for lemma in lemmas:
-        queries.extend(lemma.queries())
-    try:
-        result = subprocess.run(
-            ["z3", "-in", "-smt2"],
-            input="\n".join(queries) + "\n",
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=SOLVER_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except FileNotFoundError:
-        print("ACIR arithmetic checks require a z3 executable on PATH.", file=sys.stderr)
-        return 1
-    except subprocess.TimeoutExpired:
-        print("ACIR arithmetic checks exceeded the solver timeout.", file=sys.stderr)
-        return 1
-    except OSError as error:
-        print(f"Could not run z3: {error}", file=sys.stderr)
-        return 1
-
-    answers = result.stdout.splitlines()
-    if result.returncode != 0 or result.stderr:
-        print("Z3 failed to evaluate the ACIR arithmetic lemmas.", file=sys.stderr)
-        sys.stderr.write(result.stdout)
-        sys.stderr.write(result.stderr)
-        return 1
-    offset = 0
-    for lemma in lemmas:
-        expected = lemma.expected()
-        end = offset + len(expected)
-        actual = answers[offset:end]
-        if actual != expected:
-            print(
-                f"{lemma.name}: expected {expected}, got {actual}.",
-                file=sys.stderr,
-            )
-            return 1
-        offset = end
-    if len(answers) != offset:
-        print("Unexpected trailing results from Z3.", file=sys.stderr)
-        return 1
-
-    print(f"Verified {len(lemmas)} ACIR arithmetic and memory lemmas.")
-    return 0
+    return solve_lemmas(
+        lemmas, label="ACIR arithmetic", description="ACIR arithmetic and memory lemmas"
+    )
 
 
 def main() -> int:

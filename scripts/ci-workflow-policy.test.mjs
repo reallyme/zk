@@ -210,6 +210,19 @@ test("formal verification runs the independent ACIR arithmetic checks", () => {
   assert.doesNotMatch(arithmetic, /continue-on-error/u);
 });
 
+test("formal verification requires the prepared transcript composition checks", () => {
+  const workflow = readWorkflow("formal-verification.yml");
+  const composition = "scripts/check-prepared-transcript-composition.py";
+  const mutants = "scripts/test-prepared-transcript-composition.py";
+  for (const source of [composition, mutants, "scripts/formal_smt.py"]) {
+    assert.equal(count(workflow, `      - "${source}"\n`), 2);
+  }
+  const solver = jobSource(workflow, "acir-arithmetic");
+  assert.ok(solver.includes(`run: python3 ${composition}`));
+  assert.ok(solver.includes(`run: python3 ${mutants}`));
+  assert.doesNotMatch(solver, /continue-on-error/u);
+});
+
 test("package preflight owns package checks without waiting for unrelated workflows", () => {
   const preflight = readWorkflow("crates-package-preflight.yml");
   assert.doesNotMatch(preflight, /verify_required_ci|REQUIRED_CI|steps[.]required-ci|FUZZ_RUN_ID|RUST_CI_RUN_ID|PROTOBUF_CI_RUN_ID/u);

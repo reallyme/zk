@@ -14,7 +14,7 @@ use super::{
     ZkPersonaCredentialEvidenceRequestProtocol, ZkPersonaCredentialEvidenceResponseMode,
     ZkPersonaCredentialEvidenceVerifierRequest,
 };
-use buffa::{EnumValue, Message};
+use buffa::{encoding::Tag, DecodeContext, EnumValue, Message};
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 #[cfg(any(feature = "native", feature = "wasm"))]
@@ -101,6 +101,62 @@ fn request_roundtrips_every_ordered_pair_of_timestamp_widths() {
             assert_eq!(decoded.issued_at_unix, candidate.issued_at_unix);
             assert_eq!(decoded.expires_at_unix, candidate.expires_at_unix);
             assert_eq!(decoded.encode().unwrap().as_slice(), wire.as_slice());
+        }
+    }
+}
+
+#[test]
+fn generated_outer_parser_keeps_complete_nested_owners_and_the_original_suffix() {
+    use core::cell::Cell;
+
+    for (issued, expires) in [(0, 1), (u64::MAX - 1, u64::MAX)] {
+        let mut request = request();
+        request.issued_at_unix = issued;
+        request.expires_at_unix = expires;
+        let request_bytes = request.encode().unwrap();
+        let request_length = u8::try_from(request_bytes.len()).unwrap();
+        let request_field = [&[0x4a, request_length, 1][..], request_bytes.as_slice()].concat();
+
+        for mode in [
+            ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
+            ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1,
+        ] {
+            let auth = ZkPersonaCredentialEvidencePresentationAuth {
+                mode,
+                evidence_proof_set_sha256: [7; 32],
+                current_state_sha256: [8; 32],
+                verifier_request_sha256: [9; 32],
+            };
+            let auth_bytes = auth.encode().unwrap();
+            assert_eq!(auth_bytes.len(), 104);
+            let auth_field = [&[0x52, 104][..], auth_bytes.as_slice()].concat();
+            let suffix: [u8; 4] = [0x5a, 2, 0xab, 0xcd];
+            let encoded = [request_field.as_slice(), auth_field.as_slice(), &suffix].concat();
+            let auth_end = encoded.len().checked_sub(suffix.len()).unwrap();
+            let unknown = Cell::new(0);
+            let memory = Cell::new(encoded.len());
+            let context = DecodeContext::new(4, &unknown).with_element_memory(&memory);
+            let mut wire = pb::ZkPersonaCredentialEvidencePresentation::default();
+            let mut remaining = encoded.as_slice();
+
+            let request_tag = Tag::decode(&mut remaining).unwrap();
+            assert_eq!(request_tag.field_number(), 9);
+            wire.merge_field(request_tag, &mut remaining, context)
+                .unwrap();
+            assert!(core::ptr::eq(remaining, &encoded[request_field.len()..]));
+            assert!(wire.verifier_request.as_option() == Some(&request.to_wire()));
+            assert!(!wire.auth.is_set());
+
+            let auth_tag = Tag::decode(&mut remaining).unwrap();
+            assert_eq!(auth_tag.field_number(), 10);
+            wire.merge_field(auth_tag, &mut remaining, context).unwrap();
+            assert!(core::ptr::eq(remaining, &encoded[auth_end..]));
+            assert!(wire.auth.as_option() == Some(&auth.to_wire()));
+            assert!(wire.verifier_request.as_option() == Some(&request.to_wire()));
+
+            wire.merge(&mut remaining, context).unwrap();
+            assert!(remaining.is_empty());
+            assert_eq!(wire.try_encode_to_vec().unwrap(), encoded);
         }
     }
 }

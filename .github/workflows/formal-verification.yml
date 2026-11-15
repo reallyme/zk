@@ -21,6 +21,9 @@ on:
       - "crates/root-status-authority/**"
       - "scripts/check-acir-radix-lemma.py"
       - "scripts/test-acir-field-lemmas.py"
+      - "scripts/check-prepared-transcript-composition.py"
+      - "scripts/test-prepared-transcript-composition.py"
+      - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
   push:
@@ -40,6 +43,9 @@ on:
       - "crates/root-status-authority/**"
       - "scripts/check-acir-radix-lemma.py"
       - "scripts/test-acir-field-lemmas.py"
+      - "scripts/check-prepared-transcript-composition.py"
+      - "scripts/test-prepared-transcript-composition.py"
+      - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
 
@@ -69,6 +75,10 @@ jobs:
         run: python3 scripts/check-acir-radix-lemma.py
       - name: Check that invalid and inconclusive evidence fails
         run: python3 scripts/test-acir-field-lemmas.py
+      - name: Compose the prepared protobuf transcript contracts
+        run: python3 scripts/check-prepared-transcript-composition.py
+      - name: Check that broken transcript contracts yield counterexamples
+        run: python3 scripts/test-prepared-transcript-composition.py
 
   kani-crate:
     name: Kani (${{ matrix.package }})

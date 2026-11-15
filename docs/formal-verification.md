@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Compose the generated-field and merge-loop proofs for complete nested request and holder-authentication owners. Require equality of the admitted bytes, the complete decoded owner, and the fields used in the authenticated statement. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the prepared transcript composition to the enclosing presentation, including exact canonical admission of the proof envelopes and their association with the fields used for authentication. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -1559,11 +1559,43 @@ admitted bytes under their respective domains. The argument applies to any
 input that reaches successful typed admission, including when the parser
 normalizes an input before the canonical comparison.
 
+Z3 composes the generated field contracts from the default owner to the
+end of either canonical nested payload. The field offsets specify the
+incoming layout. The transition updates the owner slot selected by the
+decoded tag and preserves every other slot. The proof checks that the
+loop stops with the exact enclosing suffix, and that every expected
+field is populated with its original value. An omitted issue time stays
+at its default. The modeled writer computes its offsets from the decoded
+values. For every byte, its field tag, original value, and offset within
+the field match the input layout. The earlier generated-writer proofs
+check the byte encoding at that interface. The composition covers both
+holder modes, all supported request modes, arbitrary digest bytes, and
+valid request intervals at every feasible timestamp width. Changing either
+of two digest routes or extending the nested boundary yields a
+counterexample.
+
+Kani runs Buffa's actual length-delimited entry point with the holder
+field model and a symbolic enclosing suffix length. It checks the field
+visits and preserved suffix. For requests, a separate harness checks the
+exact argument passed to the child loop at every canonical request
+length. Both harnesses forbid reads or advances into the suffix. A native
+regression constructs the enclosing request and authentication tags,
+compares the complete generated owners, and checks that the decoder
+retains the original suffix through both nested fields. The composition
+relies on the field, writer, and typed conversion contracts checked by
+the corresponding Rust harnesses.
+
+```sh
+python3 scripts/check-prepared-transcript-composition.py
+python3 scripts/test-prepared-transcript-composition.py
+```
+
 Native tests check all 65 ordered pairs of timestamp widths and reject
 alternate wire encodings, unknown fields, and zero digests in each slot.
-The parse steps, streaming comparison, and typed round trips have separate
-proof results. End-to-end execution of the complete generated parser and
-typed admission in a single solver run remains open.
+The composition covers canonical nested payloads. The streaming gate and
+native rejection cases provide separate evidence for malformed inputs.
+The complete enclosing presentation parser still has separate transport
+and native checks.
 
 Replacing the verifier-request prefix with the holder-authentication prefix
 in an isolated build failed the framer's exact-byte assertion. Substituting
@@ -1982,6 +2014,13 @@ streaming comparison proofs took about 7 and 61 seconds. The attempt to
 execute both generated encoders inside the byte-admission proof hit the
 five-minute local cap. The parser, projection, and writer checks retain
 their separate bounds.
+
+The nested transcript composition checks completed in under a second
+locally. The request length handoff and holder nested-loop harnesses took
+about 2 and 34 seconds. The direct nested request loop attempt reached
+its three-minute local cap. The request frame proof checks the actual
+length handoff, and the field-loop and SMT proofs establish the result
+inside that bound.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

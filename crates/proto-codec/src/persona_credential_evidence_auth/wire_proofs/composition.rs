@@ -8,6 +8,8 @@ use buffa::bytes::Buf;
 use buffa::encoding::{Tag, WireType};
 use buffa::{DecodeContext, DecodeError, DefaultInstance, EncodeSink, Message, SizeCache};
 
+use crate::operation::MAX_ZK_PROTO_OPERATION_BYTES;
+
 use super::super::{AUTH_WIRE_LIMIT, RECURSION_LIMIT, REQUEST_WIRE_LIMIT};
 
 #[kani::proof]
@@ -113,6 +115,181 @@ fn canonical_request_loop_completes_from_every_field_boundary() {
     kani::cover!(completed == 0);
     kani::cover!(completed == 8 && issued_width == 0);
     kani::cover!(completed == 9 && issued_width == 10);
+}
+
+#[kani::proof]
+#[kani::unwind(5)]
+fn nested_request_frame_passes_the_exact_limit_to_the_child_loop() {
+    let length: u8 = kani::any();
+    kani::assume((210..=230).contains(&length));
+    let payload = [0; 230];
+    let payload_length = usize::from(length);
+    // Every canonical request length is in 210..=230. Its high-bit byte
+    // already carries the continuation bit and the next group is one.
+    let header = [length, 1];
+    let trailing = symbolic_outer_suffix();
+    let mut child = LengthCut {
+        payload_length,
+        trailing,
+        visited: false,
+    };
+    merge_nested(
+        &mut NestedInput {
+            header: &header,
+            payload: &payload[..payload_length],
+            trailing,
+        },
+        trailing,
+        &mut child,
+    );
+    assert!(child.visited);
+    kani::cover!(length == 210 && trailing > 0);
+    kani::cover!(length == 230 && trailing == MAX_ZK_PROTO_OPERATION_BYTES);
+}
+
+#[kani::proof]
+#[kani::unwind(13)]
+#[kani::stub(Tag::decode, decode_one_byte_tag)]
+fn nested_holder_loop_stops_before_the_enclosing_suffix() {
+    let private: bool = kani::any();
+    let mode = if private { 2 } else { 1 };
+    let digests: [[u8; 32]; 3] = kani::any();
+    let mut bytes = [0_u8; 104];
+    bytes[..2].copy_from_slice(&[0x08, mode]);
+    write_digest_fields(&mut bytes[2..], [0x12, 0x1a, 0x22], &digests);
+    let trailing = symbolic_outer_suffix();
+    let mut output = FieldVisits::<false>::default();
+    merge_nested(
+        &mut NestedInput {
+            header: &[104],
+            payload: bytes.as_slice(),
+            trailing,
+        },
+        trailing,
+        &mut output,
+    );
+    assert_eq!(output.last_field, 4);
+    assert_eq!(output.mode, mode);
+    kani::cover!(private && trailing > 0);
+    kani::cover!(!private && trailing == 0);
+}
+
+fn symbolic_outer_suffix() -> usize {
+    let bytes = usize::try_from(kani::any::<u32>()).expect("supported pointer width");
+    kani::assume(bytes <= MAX_ZK_PROTO_OPERATION_BYTES);
+    bytes
+}
+
+fn merge_nested(input: &mut NestedInput<'_, impl Buf>, trailing: usize, child: &mut impl Message) {
+    let unknown = Cell::new(0);
+    let budget = Cell::new(MAX_ZK_PROTO_OPERATION_BYTES);
+    let context = DecodeContext::new(RECURSION_LIMIT, &unknown).with_element_memory(&budget);
+    child
+        .merge_length_delimited(input, context)
+        .expect("canonical length-delimited transcript");
+    assert!(!input.payload.has_remaining());
+    assert_eq!(input.remaining(), trailing);
+    assert_eq!(unknown.get(), 0);
+    assert_eq!(budget.get(), MAX_ZK_PROTO_OPERATION_BYTES);
+}
+
+// Compose the real length-delimited entry point with the child loop's
+// verified consumption contract. Repeating the request field enumeration
+// inside the length-prefix proof would reintroduce the full parser search.
+#[derive(Clone, Default, PartialEq, Eq)]
+struct LengthCut {
+    payload_length: usize,
+    trailing: usize,
+    visited: bool,
+}
+
+impl DefaultInstance for LengthCut {
+    fn default_instance() -> &'static Self {
+        &Self {
+            payload_length: 0,
+            trailing: 0,
+            visited: false,
+        }
+    }
+}
+
+impl Message for LengthCut {
+    fn merge_to_limit(
+        &mut self,
+        source: &mut impl Buf,
+        _context: DecodeContext<'_>,
+        limit: usize,
+    ) -> Result<(), DecodeError> {
+        assert!(!self.visited);
+        assert_eq!(limit, self.trailing);
+        assert_eq!(source.remaining(), self.payload_length + self.trailing);
+        source.advance(self.payload_length);
+        self.visited = true;
+        Ok(())
+    }
+
+    fn compute_size(&self, _cache: &mut SizeCache) -> u32 {
+        panic!("a length-delimited consumption model is never encoded")
+    }
+
+    fn write_to(&self, _cache: &mut SizeCache, _sink: &mut impl EncodeSink) {
+        panic!("a length-delimited consumption model is never encoded")
+    }
+
+    fn merge_field(
+        &mut self,
+        _tag: Tag,
+        _source: &mut impl Buf,
+        _context: DecodeContext<'_>,
+    ) -> Result<(), DecodeError> {
+        panic!("the modeled child loop consumes the complete declared payload")
+    }
+
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
+// The real length-delimited decoder sees a prefix chunk followed by the
+// nested message. Its remaining byte count includes the enclosing suffix.
+// Access to any suffix byte fails the proof.
+struct NestedInput<'a, B> {
+    header: &'a [u8],
+    payload: B,
+    trailing: usize,
+}
+
+impl<B: Buf> Buf for NestedInput<'_, B> {
+    fn remaining(&self) -> usize {
+        self.header.len() + self.payload.remaining() + self.trailing
+    }
+
+    fn chunk(&self) -> &[u8] {
+        if self.header.is_empty() {
+            assert!(self.payload.has_remaining() || self.trailing == 0);
+            self.payload.chunk()
+        } else {
+            self.header
+        }
+    }
+
+    fn advance(&mut self, bytes: usize) {
+        let prefix = bytes.min(self.header.len());
+        self.header = &self.header[prefix..];
+        let payload = bytes - prefix;
+        assert!(payload <= self.payload.remaining());
+        self.payload.advance(payload);
+    }
+
+    fn get_u8(&mut self) -> u8 {
+        if let Some((byte, suffix)) = self.header.split_first() {
+            self.header = suffix;
+            *byte
+        } else {
+            assert!(self.payload.has_remaining());
+            self.payload.get_u8()
+        }
+    }
 }
 
 fn write_digest_fields<const N: usize>(target: &mut [u8], tags: [u8; N], digests: &[[u8; 32]; N]) {
