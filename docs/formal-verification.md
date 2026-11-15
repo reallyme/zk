@@ -22,7 +22,7 @@ both guarantees and an authenticated verification key.
 
 | Area | Outstanding property |
 | --- | --- |
-| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify status path depth, the selected status bit, and Merkle reconstruction from the compiled constraints in both lanes. |
+| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify status path depth and Merkle reconstruction from the compiled constraints in both lanes. |
 | Verifier composition | Verify the baseline claim bundle's decoded cross-stage joins. Verify that prepared presentation acceptance requires canonical signed packages, the authenticated request, the correct live holder key, and a successful replay-state update. |
 | Encodings and domain separation | Extend the exact layout checks to the remaining common-root raw statements. Check the domain-tagged request, credential, status, and artifact transcripts, including their unambiguous length and version encodings. |
 | Witness builders and platform adapters | Compare witness generation to independent statement fixtures. Check that the supported Swift, Kotlin, TypeScript, and WASM boundaries preserve original public inputs and typed verification results. |
@@ -345,6 +345,15 @@ The signed-validity stage bounds the hidden index below one million.
 The current-state stage bounds the public list length to one through one
 million and requires the hidden index to be below that length. Both lanes
 reject removal of the corresponding index bound.
+
+The current-state checker follows the authenticated index to the selected
+bit. The remainder modulo 256 identifies the position within the status
+chunk. Bounded division by eight determines the read address in the fixed
+32-byte ACIR memory table and the bit shift. For each of the eight shifts,
+the checker derives the constrained quotient after shifting the selected
+byte and proves it must be even. Both lanes reject removal of that parity
+equation. The check relies on the backend enforcing the ACIR memory address
+and read semantics.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared

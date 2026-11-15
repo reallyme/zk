@@ -18,6 +18,8 @@ mod hashes;
 mod inference;
 #[path = "inner/mutations.rs"]
 pub(crate) mod mutations;
+#[path = "inner/status_bit.rs"]
+pub(crate) mod status_bit;
 use inference::{Inference, Program};
 
 const CLAIM_TAG: &[u8; 4] = b"CLM1";

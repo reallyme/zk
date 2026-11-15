@@ -57,4 +57,9 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPreparedEndContainment,
     MissingPreparedStatusIndexBound,
     MissingPreparedStatusListBounds,
+    InvalidPreparedStatusChunkRead,
+    MissingPreparedStatusChunkRange,
+    MissingPreparedStatusChunkMemory,
+    MissingPreparedStatusChunkIndex,
+    MissingPreparedStatusBitCheck { shift: u32 },
 }
