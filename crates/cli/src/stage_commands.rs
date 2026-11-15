@@ -37,7 +37,7 @@ use reallyme_zk_backend_bb::{
     NativeBarretenbergBackend,
 };
 use reallyme_zk_noir_witness_core::{
-    generate_witness_from_artifact_json_and_toml, CompiledProgramArtifactJson,
+    generate_witness_from_artifact_json_and_toml, CompiledProgramArtifactJson, WitnessErrorReason,
     MAX_COMPILED_PROGRAM_ARTIFACT_JSON_BYTES,
 };
 use reallyme_zk_proto_codec::artifact::{decode_artifact_manifest, MAX_ZK_ARTIFACT_MANIFEST_BYTES};
@@ -70,7 +70,12 @@ where
         .map_err(|_| CliError::new(CliErrorReason::WitnessFailed))?;
     let prover_toml = read_bounded_secret_utf8(&args.prover_toml, MAX_PROVER_TOML_BYTES)?;
     let witness = generate_witness_from_artifact_json_and_toml(artifact, prover_toml.as_str())
-        .map_err(|_| CliError::new(CliErrorReason::WitnessFailed))?;
+        .map_err(|error| {
+            CliError::new(match error.reason {
+                WitnessErrorReason::WitnessTooLarge => CliErrorReason::InputTooLarge,
+                _ => CliErrorReason::WitnessFailed,
+            })
+        })?;
     let encoded = witness.into_zeroizing_bytes();
     let checked = ZkWitness::try_from_noir_witness_stack_v1_zeroizing(args.circuit_ref, encoded)
         .map_err(map_artifact_error)?;

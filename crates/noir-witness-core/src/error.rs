@@ -23,6 +23,7 @@ pub enum WitnessErrorReason {
     CircuitExecutionFailed,
     ForeignCallResolutionFailed,
     RequiredFixtureRootMissing,
+    WitnessTooLarge,
     WitnessSerializationFailed,
 }
 
@@ -60,6 +61,7 @@ impl Display for WitnessErrorReason {
                 "circuit requires unsupported foreign call resolution"
             }
             Self::RequiredFixtureRootMissing => "required all-circuits fixture root is missing",
+            Self::WitnessTooLarge => "witness stack exceeds the supported size",
             Self::WitnessSerializationFailed => "witness stack serialization failed",
         };
 

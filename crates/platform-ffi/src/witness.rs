@@ -183,6 +183,7 @@ fn map_witness_error(error: WitnessError) -> ZkError {
     match error.reason {
         WitnessErrorReason::ArtifactEmpty => ZkError::new(ZkErrorReason::EmptyInput),
         WitnessErrorReason::ArtifactTooLarge => ZkError::new(ZkErrorReason::ArtifactTooLarge),
+        WitnessErrorReason::WitnessTooLarge => ZkError::new(ZkErrorReason::WitnessTooLarge),
         WitnessErrorReason::ClaimValueLengthOutOfRange
         | WitnessErrorReason::MerklePathLengthOutOfRange
         | WitnessErrorReason::CommonCredentialRootStatusPathLengthOutOfRange

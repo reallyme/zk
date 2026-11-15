@@ -168,6 +168,11 @@ common-credential-root stages separately.
 Any circuit exceeding the limit requires a reviewed platform-limit and
 memory budget update before it can be advertised as mobile supported.
 
+The Noir witness generator and the native prover also enforce the 4 MiB
+limit on the expanded witness stack, including its format marker. The
+generator rejects an oversized stack before allocating its plaintext
+serialization buffer and applies the same limit to gzip output.
+
 Sensitive witness inputs remain binary-only at executable boundaries. Every
 stage witness must be produced by this repository's typed witness owner and
 must carry the canonical `NoirWitnessStackV1` encoding discriminator; missing,

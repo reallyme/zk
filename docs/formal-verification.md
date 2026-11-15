@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Bound witness generation and the execution of the linked prover beyond the checked [native command limits](#native-proving-command-limits). Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Bound witness execution and linked prover execution beyond the checked [witness serialization](#witness-serialization-limit) and [native command limits](#native-proving-command-limits). Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2398,6 +2398,37 @@ limit. These checks cover the Rust-owned buffers and command boundary.
 Witness execution, compression-library internals, and native prover
 runtime require separate bounds.
 
+### Witness serialization limit
+
+The typed and fixture-based witness generators share the 4 MiB native
+prover limit. The first serialization pass counts all expanded bytes,
+including the format marker. It returns `WitnessTooLarge` before
+allocating the plaintext buffer if a write would cross the limit. The
+plaintext writer checks the counted size and the reserved capacity before
+each append. Gzip output is checked against the same limit before copying
+each chunk into its reserved buffer. The native platform maps the size
+failure to `WitnessTooLarge`. The CLI reports `InputTooLarge`.
+
+Kani checks the length arithmetic for all `usize` sizes, the real counting
+writer at every initial count through the limit with slices up to four
+bytes, and the real plaintext writer with a small reserved buffer and
+arbitrary declared limits. The plaintext proof checks the allocation
+pointer, the exact appended bytes, and preservation on rejection. The
+proof uses the standard `Vec` contract. Removing the bound in an isolated
+copy caused the arithmetic harness to fail its equality assertion.
+Native tests cover exact-limit counting, rejection of the next byte,
+overflow, and an oversized stack through the real MessagePack serializer.
+The 20 request-bound fixtures
+round-trip to the pinned Noir witnesses. The largest expanded fixture
+is the Poseidon2 private-persona four-claim stack at 3,394,466 bytes.
+The CLI-generated stacks match the expanded pinned Noir bytes for all 14
+common-credential-root source circuits. The largest of those fixtures is
+the Poseidon2 public-persona claim stack at 549,555 bytes.
+The prepared-credential regression also matched the typed and pinned Noir
+witnesses and produced and verified 20 linked proofs across both hash
+lanes and both disclosure modes. The mobile protobuf FFI regression
+verified the prepared cases using the staged package.
+
 ### Common-credential-root resource admission
 
 The operation codec admits exactly nine canonical slots. Each proof buffer
@@ -2496,6 +2527,7 @@ the runner cancels externally can still lose the artifact.
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
+| Noir witness serialization | 5 minutes | 10 minutes | 30 minutes | 3 passed, 33 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
 | Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
 | Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |
@@ -2520,6 +2552,12 @@ previous single job took 22 minutes 18 seconds. The other codec job took
 Its full request comparison took 508 seconds. This left 2 minutes
 38 seconds before the suite deadline. Cold hosted runs are needed to
 measure the margin on Linux.
+Splitting the full request comparison into arbitrary equal prefixes and
+arbitrary differing-byte positions passed in 533 and 566 seconds with
+concurrent native tests. Kissat and Bitwuzla reached five-minute trial
+limits on the original harness, and ordinary Rust slice equality as the
+oracle reached a four-minute trial limit. CI runs the original check with
+the pinned Kani default solver.
 The generated issuance and expiry parser-loop harnesses now write the
 timestamp into fixed symbolic storage. This removes the test's temporary
 allocation and suffix copy while retaining arbitrary `u64` timestamps,

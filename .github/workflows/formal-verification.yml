@@ -135,6 +135,13 @@ jobs:
             harness_timeout: 25m
             suite_minutes: 35
             job_minutes: 55
+          - package: reallyme-zk-noir-witness-core
+            features: ""
+            stubbing: false
+            jobs: 2
+            harness_timeout: 5m
+            suite_minutes: 10
+            job_minutes: 30
           - package: reallyme-zk-platform-ffi
             features: ""
             stubbing: true

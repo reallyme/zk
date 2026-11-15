@@ -14,6 +14,7 @@ use std::io::{self, Read, Write};
 use acir::{native_types::WitnessStack, SerializationFormat};
 use acvm::FieldElement;
 use flate2::{bufread::GzEncoder, Compression};
+use reallyme_zk_api::proofs::MAX_WITNESS_BYTES;
 use serde::Serialize;
 use zeroize::Zeroizing;
 
@@ -30,16 +31,19 @@ const COMPRESSION_READ_CHUNK_BYTES: usize = 8192;
 pub(crate) fn serialize_witness_stack(
     witness_stack: &WitnessStack<FieldElement>,
 ) -> Result<SerializedWitnessStack, WitnessError> {
-    // Count first so the plaintext owner never reallocates and frees an
-    // unwiped former backing allocation while serializing private fields.
-    let mut counter = CountingWriter::default();
-    serialize_msgpack(witness_stack, &mut counter)?;
-    let plaintext_len = counter
-        .len
-        .checked_add(FORMAT_MARKER_BYTES)
-        .ok_or(WitnessError::new(
-            WitnessErrorReason::WitnessSerializationFailed,
-        ))?;
+    // Include the format marker in the prover's expanded-witness budget.
+    // Counting first lets us reject an oversized stack before allocating a
+    // plaintext buffer and keeps that buffer from growing during serialization.
+    let mut counter = CountingWriter {
+        len: FORMAT_MARKER_BYTES,
+        exceeded_limit: false,
+    };
+    let counted = serialize_msgpack(witness_stack, &mut counter);
+    if counter.exceeded_limit {
+        return Err(WitnessError::new(WitnessErrorReason::WitnessTooLarge));
+    }
+    counted?;
+    let plaintext_len = counter.len;
     let mut plaintext = Zeroizing::new(Vec::new());
     plaintext
         .try_reserve_exact(plaintext_len)
@@ -63,7 +67,8 @@ pub(crate) fn serialize_witness_stack(
         .and_then(|len| len.checked_add(COMPRESSION_FIXED_HEADROOM_BYTES))
         .ok_or(WitnessError::new(
             WitnessErrorReason::WitnessSerializationFailed,
-        ))?;
+        ))?
+        .min(MAX_WITNESS_BYTES);
     let mut compressed = Zeroizing::new(Vec::new());
     compressed
         .try_reserve_exact(compressed_capacity)
@@ -76,18 +81,17 @@ pub(crate) fn serialize_witness_stack(
         if count == 0 {
             break;
         }
-        let next_len = compressed
-            .len()
-            .checked_add(count)
-            .ok_or(WitnessError::new(
-                WitnessErrorReason::WitnessSerializationFailed,
-            ))?;
+        let next_len = bounded_witness_len(compressed.len(), count)
+            .ok_or(WitnessError::new(WitnessErrorReason::WitnessTooLarge))?;
         if next_len > compressed_capacity {
             return Err(WitnessError::new(
                 WitnessErrorReason::WitnessSerializationFailed,
             ));
         }
-        compressed.extend_from_slice(&chunk[..count]);
+        let chunk = chunk.get(..count).ok_or(WitnessError::new(
+            WitnessErrorReason::WitnessSerializationFailed,
+        ))?;
+        compressed.extend_from_slice(chunk);
     }
     Ok(SerializedWitnessStack::from_zeroizing_bytes(compressed))
 }
@@ -103,23 +107,30 @@ fn serialize_msgpack<W: Write>(
         .map_err(|_| WitnessError::new(WitnessErrorReason::WitnessSerializationFailed))
 }
 
-#[derive(Default)]
 struct CountingWriter {
     len: usize,
+    exceeded_limit: bool,
 }
 
 impl Write for CountingWriter {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.len = self
-            .len
-            .checked_add(bytes.len())
-            .ok_or(io::ErrorKind::InvalidData)?;
+        let Some(next_len) = bounded_witness_len(self.len, bytes.len()) else {
+            self.exceeded_limit = true;
+            return Err(io::ErrorKind::FileTooLarge.into());
+        };
+        self.len = next_len;
         Ok(bytes.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+fn bounded_witness_len(current: usize, additional: usize) -> Option<usize> {
+    current
+        .checked_add(additional)
+        .filter(|length| *length <= MAX_WITNESS_BYTES)
 }
 
 struct CapacityWriter<'a> {
@@ -134,7 +145,7 @@ impl Write for CapacityWriter<'_> {
             .len()
             .checked_add(bytes.len())
             .ok_or(io::ErrorKind::InvalidData)?;
-        if next_len > self.limit {
+        if next_len > self.limit || next_len > self.bytes.capacity() {
             return Err(io::ErrorKind::WriteZero.into());
         }
         self.bytes.extend_from_slice(bytes);
@@ -148,3 +159,6 @@ impl Write for CapacityWriter<'_> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+mod proofs;
