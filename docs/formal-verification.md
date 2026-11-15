@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Compiled circuit statements | Prove statement implications over the exact compiled artifacts for the gaps in the circuit family table below. Expand the existing ACIR checker first and use finite-field SMT where a second derivation would help review complex branch, byte, or lookup constraints. |
 | P0 | Verifier composition | Check the baseline bundle's decoded cross-stage joins. Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
-| P0 | Public-input admission | Check exact slot layouts for the 14 common-root sources against pinned compiled ABIs. Verify each native adapter forwards the admitted original field stream and verification result. |
+| P0 | Public-input admission | Verify each native adapter forwards the admitted original field stream and verification result. The common-root raw public-input layouts are checked against the pinned compiled ABIs. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, and release artifact transcripts. Check that each version and domain has a disjoint encoding and that a verifier cannot reinterpret a supported encoding under another statement. |
 | P1 | Privacy boundaries | Check that hidden subject, persona, and status-index witnesses appear in public inputs only through the intended derived values. Verify the one-time token and shared-status policy assumptions at the application boundary. Zero knowledge and unlinkability depend on the proof system, credential and holder behavior, and disclosed metadata. |
 | P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
@@ -31,7 +31,7 @@ linked regressions provide evidence at different boundaries.
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
-| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. Compare the raw ABIs to the compiled layouts. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. |
 
 ### Applicability
 
@@ -198,6 +198,25 @@ and four-claim bundle descriptors. Kani quantifies over both compact
 families, both hash lanes, and every field position. Native regression tests
 decode each of those 20 circuit references against the same specification,
 including optional commitments, issuer coordinates, and scalar byte order.
+
+### Common credential root raw ABI
+
+The pinned Noir gate checks every named public parameter and struct member
+in all 14 common credential root sources and the two private-persona session
+sources used by the same verifier. It compares types, array lengths, member
+order, and consecutive ACIR public witness indexes. Independently encoded
+fields must survive Rust admission unchanged. Every field rejects nonzero
+padding, and every stream rejects a missing or excess field. The claim
+length is checked at 0, 1, 64, and 65.
+
+The same test checks that the public Rust readers find the challenge,
+audience, and transaction in every ABI. It also checks claim name and
+value, the root-status Merkle root, lineage expiry and credential binding,
+and the issuer-status key, list pointer, binding, and validation time.
+
+```sh
+scripts/check-claim-acir.sh /absolute/path/to/nargo common-root
+```
 
 ## Rust claim bundle verifier
 

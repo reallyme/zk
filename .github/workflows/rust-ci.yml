@@ -1106,9 +1106,13 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO"
 
-      - name: Verify prepared public-input layouts and credential bindings
+      - name: Verify prepared credential evidence from compiled Noir constraints
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" prepared
+
+      - name: Verify common credential root raw public-input layouts
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" common-root
 
       - name: Check frozen mobile demo inputs against circuit fixtures
         working-directory: zk

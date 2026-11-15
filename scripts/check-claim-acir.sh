@@ -20,6 +20,7 @@ case "$scope" in
   claim)
     circuits=(credential_subject_claim_v1/claim)
     test_filter=credential_subject_claim_v1_acir_enforces_
+    expected_tests=2
     ;;
   prepared)
     circuits=(
@@ -31,8 +32,23 @@ case "$scope" in
       persona_credential_evidence_v1/current_state
     )
     test_filter=prepared_evidence_acir_matches_public_inputs_and_credential_binding
+    expected_tests=1
     ;;
-  *) fail 'scope must be claim or prepared' ;;
+  common-root)
+    circuits=(
+      common_credential_root_v1/root_attestation
+      common_credential_root_v1/root_status
+      common_credential_root_v1/lineage
+      common_credential_root_v1/issuer_credential_status
+      common_credential_root_v1/public_persona_claim
+      common_credential_root_v1/private_persona_claim
+      common_credential_root_v1/public_session
+      private_persona_claim_v1/session
+    )
+    test_filter=common_root_acir_matches_raw_public_input_layouts
+    expected_tests=1
+    ;;
+  *) fail 'scope must be claim, prepared, or common-root' ;;
 esac
 
 case "$(uname -s):$(uname -m)" in
@@ -77,4 +93,8 @@ done
 cd "$root"
 REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT="$scratch/circuits" \
   cargo test --locked --offline -p reallyme-zk-noir-witness-core --test claim_acir \
-  -- --ignored "$test_filter"
+  -- --ignored "$test_filter" | tee "$scratch/test.log"
+
+# libtest can succeed with zero matches when a selected test is renamed.
+grep -Fq "test result: ok. ${expected_tests} passed; 0 failed;" "$scratch/test.log" ||
+  fail "expected ${expected_tests} compiled constraint tests for ${scope}"
