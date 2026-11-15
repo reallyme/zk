@@ -18,11 +18,17 @@ use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
 const DIGEST_BYTES: usize = 32;
-const REQUEST_DOMAIN: &[u8; 8] = b"RMPREQ1\0";
-const AUTH_DOMAIN: &[u8; 8] = b"RMPAUTH1";
+const SIGNING_DOMAIN_BYTES: usize = 8;
+const REQUEST_DOMAIN: &[u8; SIGNING_DOMAIN_BYTES] = b"RMPREQ1\0";
+const AUTH_DOMAIN: &[u8; SIGNING_DOMAIN_BYTES] = b"RMPAUTH1";
 pub(crate) const REQUEST_WIRE_LIMIT: usize = 256;
 pub(crate) const AUTH_WIRE_LIMIT: usize = 128;
 pub(crate) const RECURSION_LIMIT: u32 = 4;
+const SIGNING_PREIMAGE_CAPACITY: usize = SIGNING_DOMAIN_BYTES + REQUEST_WIRE_LIMIT;
+
+#[cfg(kani)]
+#[path = "persona_credential_evidence_auth/framing_proofs.rs"]
+mod framing_proofs;
 
 #[cfg(all(kani, any(feature = "native", feature = "wasm")))]
 #[path = "persona_credential_evidence_auth/signature_proofs.rs"]
@@ -168,17 +174,7 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
     /// presentation-authentication signature transcript.
     pub fn digest(&self) -> Result<Digest32, ZkPersonaCredentialEvidenceAuthError> {
         let encoded = self.encode()?;
-        let mut transcript = Zeroizing::new(Vec::new());
-        let capacity = REQUEST_DOMAIN
-            .len()
-            .checked_add(encoded.len())
-            .ok_or_else(|| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
-        transcript
-            .try_reserve_exact(capacity)
-            .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
-        transcript.extend_from_slice(REQUEST_DOMAIN);
-        transcript.extend_from_slice(&encoded);
-        Ok(Digest32::sha256(&transcript))
+        signing_digest(REQUEST_DOMAIN, &encoded)
     }
 
     /// Check the exclusive request expiry against the verifier's trusted time.
@@ -317,17 +313,7 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
     /// Digest to be signed and verified by the selected holder key.
     pub fn signing_digest(&self) -> Result<Digest32, ZkPersonaCredentialEvidenceAuthError> {
         let encoded = self.encode()?;
-        let mut transcript = Zeroizing::new(Vec::new());
-        let capacity = AUTH_DOMAIN
-            .len()
-            .checked_add(encoded.len())
-            .ok_or_else(|| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
-        transcript
-            .try_reserve_exact(capacity)
-            .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
-        transcript.extend_from_slice(AUTH_DOMAIN);
-        transcript.extend_from_slice(&encoded);
-        Ok(Digest32::sha256(&transcript))
+        signing_digest(AUTH_DOMAIN, &encoded)
     }
 
     /// Verify the live low-S P-256 signature under the key exposed by the
@@ -395,6 +381,38 @@ pub fn decode_persona_credential_evidence_presentation_auth(
     };
     auth.encode()?;
     Ok(auth)
+}
+
+fn signing_digest(
+    domain: &[u8; SIGNING_DOMAIN_BYTES],
+    encoded: &[u8],
+) -> Result<Digest32, ZkPersonaCredentialEvidenceAuthError> {
+    // The codecs bound both payloads before hashing. A stack buffer keeps the
+    // domain and payload together without a second heap copy of the request.
+    let mut buffer = Zeroizing::new([0; SIGNING_PREIMAGE_CAPACITY]);
+    Ok(Digest32::sha256(signing_preimage(
+        domain,
+        encoded,
+        &mut buffer,
+    )?))
+}
+
+fn signing_preimage<'a>(
+    domain: &[u8; SIGNING_DOMAIN_BYTES],
+    encoded: &[u8],
+    buffer: &'a mut [u8; SIGNING_PREIMAGE_CAPACITY],
+) -> Result<&'a [u8], ZkPersonaCredentialEvidenceAuthError> {
+    let length = domain
+        .len()
+        .checked_add(encoded.len())
+        .ok_or_else(|| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
+    let transcript = buffer
+        .get_mut(..length)
+        .ok_or_else(|| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
+    let (prefix, payload) = transcript.split_at_mut(SIGNING_DOMAIN_BYTES);
+    prefix.copy_from_slice(domain);
+    payload.copy_from_slice(encoded);
+    Ok(transcript)
 }
 
 fn validate_request(

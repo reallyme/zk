@@ -188,13 +188,13 @@ impl ZkRootStatusSnapshot {
         expires_unix: u64,
         sequence: u64,
     ) -> [u8; FIELD_BYTES] {
-        let mut transcript = [0_u8; TRANSCRIPT_BYTES];
-        transcript[..ROOT_START].copy_from_slice(STATUS_SNAPSHOT_DOMAIN);
-        transcript[ROOT_START..ISSUED_START].copy_from_slice(&status_root);
-        transcript[ISSUED_START..EXPIRES_START].copy_from_slice(&issued_unix.to_be_bytes());
-        transcript[EXPIRES_START..SEQUENCE_START].copy_from_slice(&expires_unix.to_be_bytes());
-        transcript[SEQUENCE_START..].copy_from_slice(&sequence.to_be_bytes());
-        sha256(&transcript).into_bytes()
+        sha256(&signing_preimage(
+            status_root,
+            issued_unix,
+            expires_unix,
+            sequence,
+        ))
+        .into_bytes()
     }
 
     /// The active-set root committed by the authority signature.
@@ -233,6 +233,24 @@ impl ZkRootStatusSnapshot {
         &self.signature
     }
 }
+
+fn signing_preimage(
+    status_root: [u8; FIELD_BYTES],
+    issued_unix: u64,
+    expires_unix: u64,
+    sequence: u64,
+) -> [u8; TRANSCRIPT_BYTES] {
+    let mut transcript = [0_u8; TRANSCRIPT_BYTES];
+    transcript[..ROOT_START].copy_from_slice(STATUS_SNAPSHOT_DOMAIN);
+    transcript[ROOT_START..ISSUED_START].copy_from_slice(&status_root);
+    transcript[ISSUED_START..EXPIRES_START].copy_from_slice(&issued_unix.to_be_bytes());
+    transcript[EXPIRES_START..SEQUENCE_START].copy_from_slice(&expires_unix.to_be_bytes());
+    transcript[SEQUENCE_START..].copy_from_slice(&sequence.to_be_bytes());
+    transcript
+}
+
+#[cfg(kani)]
+mod framing_proofs;
 
 #[cfg(test)]
 #[path = "common_credential_root_status_snapshot/tests.rs"]

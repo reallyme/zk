@@ -13,10 +13,11 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
-| P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
+| P1 | Encodings and domain separation | Extend the checked signing domains to the proof and release artifact transcripts. Prove the full canonical request and authentication codec round trips, including the exact generated field framing and accepted input limits. Check cross-version separation and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
+| P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check that equivalent independently built witnesses agree on the statement and that each verifier rejects the other lane's circuit identity, key, and encoding. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
-| P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
+| P1 | Verification resource bounds | Check accepted and first rejected values for input, field-count, recursion, and allocation limits. Prove invalid requests stop before expensive verification, then measure worst-case accepted work. Verify cancellation and retry at the service deadline and that interrupted release tooling cannot contribute partial evidence. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
 ### Evidence by method
@@ -99,6 +100,9 @@ A proof assistant becomes useful if a shared arithmetic lemma or a
 checker inference rule needs a reusable, independently checkable proof.
 Use it for those obligations when direct reasoning or an independent SMT
 derivation would leave too much of the result in the trusted checker.
+Prioritize the compiled checker's high-impact inference rules, such as
+propagating bounds and aliasing memory updates. Keep the coverage claim
+tied to the actual opcodes and hash primitives of the pinned toolchain.
 
 Use a two-execution comparison for disclosure properties. Hold the permitted
 public values and commitments fixed, vary hidden witnesses, and compare the
@@ -114,12 +118,14 @@ store writers, replication, or recovery obligations across services.
 Specify replay safety, when a committed result becomes recoverable, and
 the failure and scheduling assumptions needed for eventual progress.
 
-For an interface with a caller deadline, check the outcomes at each durable
-transition. An interruption before commit must leave no published result.
-An interruption after commit must preserve the committed receipt and its
-authenticated recovery path. Check that a retry during outstanding work
-cannot acquire a second valid lease. Bound any progress claim by assumptions
-about the store, a retrying caller, and the availability of the verifier.
+Check caller and verifier deadlines separately. A caller's deadline can pass
+while the verifier still owns the reservation and can commit. A verifier
+that stops before commit must leave no published result. If the verifier
+commits, authenticated recovery must preserve the original response code
+through restart, including when the caller's deadline passed first. A retry
+during outstanding work must never acquire a second valid lease. Any
+eventual-recovery claim depends on delivery, store availability, a retrying
+caller, and receipt expiry.
 
 The current circuit registry contains no nullifier or recursive proof stage.
 The verifier composes independently verified proofs in Rust. The obligations
@@ -142,6 +148,16 @@ deployment also supplies trusted release-index and issuer roots, a verifier
 clock, and the durability guarantees of the supported store. The local
 proofs can establish that configured inputs are honored and that failures
 are propagated.
+
+### Proof obligations for changes to supported boundaries
+
+| Change | Additional evidence |
+| --- | --- |
+| Circuit opcode or compiler upgrade | Requalify the constraint checker's translation and arithmetic premises on the pinned compiler output. Review any newly used opcode and check for satisfiable examples and rejected violations of the independent statement. |
+| Hash suite or transcript version | Define the same policy statement in each supported lane and specify every field's encoding, order, domain and version. Check verifier dispatch and the intentional compatibility rules for old artifacts. |
+| Store backend or deployment topology | Establish a concrete durability and concurrency model for the supported writers and failures. Use a temporal model when coordination spans processes or services, with explicit assumptions for eventual recovery. |
+| New native or managed runtime | Exercise length and ownership contracts against the linked code and measure supported verification limits. Use dynamic instrumentation for memory or timing observations when they are part of the runtime's security contract. |
+| New nullifier or recursive proof stage | Check which identity, scope, and context the nullifier binds. For recursion, require the outer statement to bind the inner circuit identity, key, and complete public statement. |
 
 ### Baseline single-claim reference witnesses
 
@@ -1142,6 +1158,38 @@ prepared stage proofs and matched the frozen mobile requests to fresh Noir
 witnesses. The same run exercised the prepared proof and tamper cases
 through the mobile protobuf FFI.
 
+### Signing transcript framing
+
+The active-root snapshot signing preimage is exactly 64 bytes. Kani
+checks the versioned prefix `RMRSTAT1`, the 32 root bytes, and recovery
+of the three unsigned 64-bit big-endian words for issuance, expiry and
+sequence. It checks every fixed-width input, including the timestamp and
+sequence extremes. This proof applies before hashing. Admission and
+freshness are checked by the separate snapshot proofs.
+
+Kani checks that the five prefixes for verifier requests, holder
+authentication, active-root status, prepared credential bindings, and
+private token authorization are pairwise prefix-disjoint. It also checks
+that the production signing framer preserves every domain and payload
+byte, returns only the populated range for hashing, and rejects the
+first payload above the 256-byte framing capacity. This check covers
+any input of the bounded length. The request and authentication codecs
+apply their own limits before framing.
+
+The Buffa varint proof checks recovery, minimal length, and consumption
+of the exact encoded bytes for every `u64` timestamp, reaching both the
+one- and ten-byte endpoints. Native tests check the production request
+and authentication byte order and digests, request round trips at all
+varint width transitions, and rejection of alternate protobuf encodings.
+Full symbolic inversion through the generated protobuf decoder remains
+open. Digest separation after hashing relies on SHA-256 collision
+resistance.
+
+Replacing the verifier-request prefix with the holder-authentication prefix
+in an isolated build failed the framer's exact-byte assertion. The existing
+persona-evidence fuzz target exercises round-trip equality for both accepted
+wire types.
+
 ## Signed root-status admission and rollback protection
 
 The snapshot API harnesses call `verify_root_status_snapshot` with a modeled
@@ -1338,6 +1386,16 @@ the stage handoff took 28–35 seconds. Splitting the variable-length request
 comparison into equal and unequal lengths took about 289 seconds and under
 one second respectively. The native compact and common-root admission and
 transport handoff harnesses took about 161, 29, and 82 seconds.
+
+The full request and authentication transcript round-trip attempts hit a
+three-minute local harness cap. Running only the generated encoders and
+the heap-backed framing still hit a two-and-a-half-minute cap. Separating
+the timestamp encoding and moving the bounded framing buffer to the stack
+gave independently checked properties. The framing, timestamp, and
+active-root transcript checks took about 16, 23, and 3 seconds locally.
+All 13 codec harnesses passed in a 6-minute 10-second macOS suite run
+with two workers. The equal-length request comparison took about 324
+seconds and was the longest harness in that run.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.

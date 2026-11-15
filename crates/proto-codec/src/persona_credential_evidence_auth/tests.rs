@@ -15,6 +15,7 @@ use super::{
     ZkPersonaCredentialEvidenceVerifierRequest,
 };
 use buffa::{EnumValue, Message};
+use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 #[cfg(any(feature = "native", feature = "wasm"))]
 use zeroize::Zeroizing;
@@ -50,6 +51,118 @@ fn canonical_request_roundtrip_and_exclusive_expiry() {
         decoded.validate_at(99).unwrap_err().reason(),
         ZkPersonaCredentialEvidenceAuthReason::NotCurrent
     );
+}
+
+#[test]
+fn request_timestamps_roundtrip_across_each_varint_width() {
+    // These are the first values at each width transition, including the
+    // tenth byte which holds only the most significant bit of a u64.
+    for shift in (7..=63).step_by(7) {
+        let first = 1_u64 << shift;
+        let mut candidate = request();
+        candidate.issued_at_unix = first - 1;
+        candidate.expires_at_unix = first;
+        let wire = candidate.encode().unwrap();
+        let decoded = decode_persona_credential_evidence_verifier_request(&wire).unwrap();
+        assert_eq!(decoded.issued_at_unix, first - 1);
+        assert_eq!(decoded.expires_at_unix, first);
+        assert_eq!(decoded.encode().unwrap().as_slice(), wire.as_slice());
+    }
+    for (issued, expires, expected_size) in [(0, 1, 210), (u64::MAX - 1, u64::MAX, 230)] {
+        let mut candidate = request();
+        candidate.issued_at_unix = issued;
+        candidate.expires_at_unix = expires;
+        let wire = candidate.encode().unwrap();
+        assert_eq!(wire.len(), expected_size);
+        let decoded = decode_persona_credential_evidence_verifier_request(&wire).unwrap();
+        assert_eq!(decoded.issued_at_unix, issued);
+        assert_eq!(decoded.expires_at_unix, expires);
+        assert_eq!(decoded.encode().unwrap().as_slice(), wire.as_slice());
+    }
+}
+
+#[test]
+fn signing_digests_use_the_exact_domains_and_wire_field_order() {
+    let mut candidate = request();
+    candidate.issued_at_unix = 0;
+    candidate.expires_at_unix = 128;
+    let mut wire = vec![0x08, 0x02, 0x10, 0x03];
+    for (tag, value) in [0x1a, 0x22, 0x2a, 0x32, 0x3a, 0x42].into_iter().zip(1..=6) {
+        wire.extend_from_slice(&[tag, 32]);
+        wire.extend_from_slice(&[value; 32]);
+    }
+    wire.extend_from_slice(&[0x50, 0x80, 0x01]);
+    assert_eq!(candidate.encode().unwrap().as_slice(), wire);
+    let request_preimage = [b"RMPREQ1\0".as_slice(), &wire].concat();
+    assert_eq!(
+        candidate.digest().unwrap().as_bytes(),
+        Digest32::sha256(&request_preimage).as_bytes()
+    );
+
+    let auth = ZkPersonaCredentialEvidencePresentationAuth {
+        mode: ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1,
+        evidence_proof_set_sha256: [7; 32],
+        current_state_sha256: [8; 32],
+        verifier_request_sha256: [9; 32],
+    };
+    let mut wire = vec![0x08, 0x02];
+    for (tag, value) in [0x12, 0x1a, 0x22].into_iter().zip(7..=9) {
+        wire.extend_from_slice(&[tag, 32]);
+        wire.extend_from_slice(&[value; 32]);
+    }
+    assert_eq!(auth.encode().unwrap().as_slice(), wire);
+    let auth_preimage = [b"RMPAUTH1".as_slice(), &wire].concat();
+    assert_eq!(
+        auth.signing_digest().unwrap().as_bytes(),
+        Digest32::sha256(&auth_preimage).as_bytes()
+    );
+}
+
+#[test]
+fn request_and_authentication_reject_equivalent_noncanonical_wire_bytes() {
+    let mut candidate = request();
+    candidate.issued_at_unix = 0;
+    candidate.expires_at_unix = 1;
+    let request_wire = candidate.encode().unwrap();
+    let (request_prefix, expiry) = request_wire.split_at(208);
+    assert_eq!(expiry, &[0x50, 0x01]);
+    for tail in [
+        &[0x48, 0x00, 0x50, 0x01][..], // Explicit default for the omitted start.
+        &[0x50, 0x81, 0x00],           // Expiry encoded with an extra varint group.
+        &[0x50, 0x01, 0x50, 0x01],     // Duplicate expiry.
+    ] {
+        let wire = [request_prefix, tail].concat();
+        let failure = decode_persona_credential_evidence_verifier_request(&wire)
+            .err()
+            .unwrap();
+        assert_eq!(
+            failure.reason(),
+            ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding
+        );
+    }
+
+    let auth = ZkPersonaCredentialEvidencePresentationAuth {
+        mode: ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
+        evidence_proof_set_sha256: [1; 32],
+        current_state_sha256: [2; 32],
+        verifier_request_sha256: [3; 32],
+    };
+    let auth_wire = auth.encode().unwrap();
+    let (mode, digests) = auth_wire.split_at(2);
+    assert_eq!(mode, &[0x08, 0x01]);
+    for wire in [
+        [digests, mode].concat(), // Reordered mode.
+        [mode, mode, digests].concat(),
+        [&[0x08, 0x81, 0x00][..], digests].concat(),
+    ] {
+        let failure = decode_persona_credential_evidence_presentation_auth(&wire)
+            .err()
+            .unwrap();
+        assert_eq!(
+            failure.reason(),
+            ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding
+        );
+    }
 }
 
 #[test]
