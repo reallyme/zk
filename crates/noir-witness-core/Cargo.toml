@@ -18,6 +18,7 @@ flate2.workspace = true
 noirc_abi.workspace = true
 noirc_artifacts.workspace = true
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
+rmp = "0.8.15"
 rmp-serde.workspace = true
 serde.workspace = true
 serde_json.workspace = true

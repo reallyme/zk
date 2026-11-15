@@ -2,9 +2,17 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::io::{self, Read, Write};
+use std::{
+    collections::BTreeSet,
+    io::{self, Read, Write},
+};
 
-use acir::circuit::Program;
+use acir::{
+    circuit::{Circuit, Opcode, Program},
+    native_types::{Expression, Witness},
+    SerializationFormat,
+};
+use acvm::FieldElement;
 use base64::Engine as _;
 use flate2::{
     write::{DeflateEncoder, GzEncoder},
@@ -12,6 +20,7 @@ use flate2::{
 };
 use noirc_abi::Abi;
 use noirc_artifacts::{debug::ProgramDebugInfo, ARTIFACT_VERSION};
+use rmp::Marker;
 use serde_json::{json, Value};
 
 use super::{
@@ -23,9 +32,9 @@ use super::{
 #[test]
 fn both_compressed_fields_are_admitted_at_the_limit_and_rejected_at_the_next_byte(
 ) -> Result<(), WitnessError> {
-    let bytecode_data = b"public ACIR bytes";
-    let debug_data = b"public debug bytes";
-    let bytecode = gzip(bytecode_data)?;
+    let bytecode_data = scalar_bytecode();
+    let debug_data = b"{}";
+    let bytecode = gzip(&bytecode_data)?;
     let debug = deflate(debug_data)?;
     let json = compressed_fields(&bytecode, &debug);
     let bytecode_limit = u64::try_from(bytecode_data.len()).map_err(|_| INVALID_ARTIFACT)?;
@@ -62,8 +71,8 @@ fn production_parser_rejects_either_excess_before_parsing_typed_artifact_fields(
     // Both JSON objects intentionally omit the other typed artifact fields.
     // The size error establishes that expansion admission happened first.
     let oversized = [
-        compressed_fields(&bytecode, &deflate(b"x")?),
-        compressed_fields(&gzip(b"y")?, &debug),
+        compressed_fields(&bytecode, &deflate(b"0")?),
+        compressed_fields(&gzip(&scalar_bytecode())?, &debug),
     ];
     for json in oversized {
         let artifact = CompiledProgramArtifactJson::try_from_bytes(json.as_bytes())?;
@@ -80,24 +89,27 @@ fn oversized_expansion_reads_only_through_the_first_excess_byte() {
     const LIMIT: u64 = 16;
     let bytes = [1_u8; 64];
     let mut source = io::Cursor::new(bytes);
-    assert_eq!(check_expansion(&mut source, LIMIT), Err(OVERSIZED_ARTIFACT));
+    assert_eq!(
+        check_expansion(&mut source, LIMIT, |_| Ok(())),
+        Err(OVERSIZED_ARTIFACT)
+    );
     assert_eq!(source.position(), 17);
 }
 
 #[test]
 fn exact_gzip_limit_still_validates_the_trailer() -> Result<(), WitnessError> {
-    let mut bytecode = gzip(b"x")?;
-    let debug = deflate(b"y")?;
+    let mut bytecode = gzip(&scalar_bytecode())?;
+    let debug = deflate(b"0")?;
     bytecode.pop().ok_or(INVALID_ARTIFACT)?;
     let json = compressed_fields(&bytecode, &debug);
-    assert_eq!(preflight_expansion(&json, 1, 1), Err(INVALID_ARTIFACT));
+    assert_eq!(preflight_expansion(&json, 2, 1), Err(INVALID_ARTIFACT));
     Ok(())
 }
 
 #[test]
 fn malformed_and_empty_compressed_fields_return_the_artifact_error() -> Result<(), WitnessError> {
-    let good_gzip = gzip(b"x")?;
-    let good_deflate = deflate(b"y")?;
+    let good_gzip = gzip(&scalar_bytecode())?;
+    let good_deflate = deflate(b"0")?;
     let empty_gzip = gzip(b"")?;
     let empty_deflate = deflate(b"")?;
     let invalid = [
@@ -107,15 +119,15 @@ fn malformed_and_empty_compressed_fields_return_the_artifact_error() -> Result<(
         json!({ "bytecode": STANDARD.encode(good_gzip), "debug_symbols": "!" }).to_string(),
     ];
     for json in invalid {
-        assert_eq!(preflight_expansion(&json, 1, 1), Err(INVALID_ARTIFACT));
+        assert_eq!(preflight_expansion(&json, 2, 1), Err(INVALID_ARTIFACT));
     }
     Ok(())
 }
 
 #[test]
 fn duplicate_compressed_fields_fail_admission() -> Result<(), WitnessError> {
-    let bytecode = STANDARD.encode(gzip(b"x")?);
-    let debug = STANDARD.encode(deflate(b"y")?);
+    let bytecode = STANDARD.encode(gzip(&scalar_bytecode())?);
+    let debug = STANDARD.encode(deflate(b"0")?);
     let values = [
         format!(r#"{{"bytecode":"{bytecode}","bytecode":"{bytecode}","debug_symbols":"{debug}"}}"#),
         format!(
@@ -123,7 +135,7 @@ fn duplicate_compressed_fields_fail_admission() -> Result<(), WitnessError> {
         ),
     ];
     for json in values {
-        assert_eq!(preflight_expansion(&json, 1, 1), Err(INVALID_ARTIFACT));
+        assert_eq!(preflight_expansion(&json, 2, 1), Err(INVALID_ARTIFACT));
     }
     Ok(())
 }
@@ -164,6 +176,67 @@ fn bounded_payloads_still_require_a_supported_noir_schema() -> Result<(), Witnes
         Some(INVALID_ARTIFACT)
     );
     Ok(())
+}
+
+#[test]
+fn structural_preflight_accepts_all_pinned_program_encodings() -> Result<(), WitnessError> {
+    let program = Program::<FieldElement> {
+        functions: vec![Circuit {
+            function_name: "scope_check".to_owned(),
+            opcodes: vec![Opcode::AssertZero(Expression::default())],
+            private_parameters: BTreeSet::from([Witness::new(0)]),
+            ..Circuit::default()
+        }],
+        ..Program::default()
+    };
+    for format in [
+        SerializationFormat::Msgpack,
+        SerializationFormat::MsgpackCompact,
+        SerializationFormat::MsgpackTagged,
+    ] {
+        let mut value = sample_artifact()?;
+        value["bytecode"] = STANDARD
+            .encode(Program::serialize_program_with_format(&program, format))
+            .into();
+        let source = serde_json::to_vec(&value).map_err(|_| INVALID_ARTIFACT)?;
+        let artifact = CompiledProgramArtifactJson::try_from_bytes(&source)?;
+        assert_eq!(parse_program_artifact(artifact)?.bytecode, program);
+    }
+    Ok(())
+}
+
+#[test]
+fn production_parser_applies_shape_limits_to_all_three_sources() -> Result<(), WitnessError> {
+    let overflowing_depth = super::shape::MAX_COLLECTION_DEPTH
+        .checked_add(1)
+        .ok_or(INVALID_ARTIFACT)?;
+    let depth = usize::try_from(overflowing_depth).map_err(|_| INVALID_ARTIFACT)?;
+    let nested_json = "[".repeat(depth) + &"]".repeat(depth);
+
+    let mut bytecode = vec![u8::from(SerializationFormat::MsgpackTagged)];
+    let chunk_count = u32::from(u16::MAX);
+    bytecode.push(Marker::Map32.to_u8());
+    bytecode.extend_from_slice(&chunk_count.to_be_bytes());
+    let oversized_bytecode = compressed_fields(&gzip(&bytecode)?, &deflate(b"0")?);
+    let oversized_debug = compressed_fields(
+        &gzip(&scalar_bytecode())?,
+        &deflate(nested_json.as_bytes())?,
+    );
+    for source in [nested_json, oversized_bytecode, oversized_debug] {
+        let artifact = CompiledProgramArtifactJson::try_from_bytes(source.as_bytes())?;
+        assert_eq!(
+            parse_program_artifact(artifact).err(),
+            Some(OVERSIZED_ARTIFACT)
+        );
+    }
+    Ok(())
+}
+
+fn scalar_bytecode() -> [u8; 2] {
+    [
+        u8::from(SerializationFormat::MsgpackCompact),
+        Marker::Null.to_u8(),
+    ]
 }
 
 fn sample_artifact() -> Result<Value, WitnessError> {

@@ -1632,6 +1632,7 @@ dependencies = [
  "p256",
  "reallyme-zk-api",
  "reallyme-zk-backend-bb",
+ "rmp",
  "rmp-serde",
  "secrecy",
  "serde",

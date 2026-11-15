@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Extend the [compiled artifact limits](#compiled-artifact-expansion-limits) to cover typed decoder allocations and aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Extend the [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2551,13 +2551,36 @@ therefore decompressed twice. The 46 pinned artifacts use at most 13,911,233
 expanded ACIR bytes and 1,250,401 expanded debug bytes. The witness fixture
 gate exercises the bounded parser for both hash lanes.
 
+The preflight limits all three sources to 32 nested collections. The JSON
+visitor validates syntax and consumes children without building a value
+tree. The ACIR scanner follows one MessagePack value in the named, compact,
+or tagged wire format. It charges the complete declared collection before
+walking any of its children, then requires the declared children to exist.
+It counts each map key and value as separate children. JSON keys count
+toward the object entry limit, and JSON values count separately toward the
+total. The decompressed byte limit covers any remaining MessagePack bytes.
+
+| Source | Maximum array entries | Maximum map or object entries | Maximum total values |
+| --- | ---: | ---: | ---: |
+| Outer artifact JSON | 1,024 | 1,024 | 16,384 |
+| Expanded ACIR | 262,144 | 4,096 | 4,194,304 |
+| Expanded debug symbols | 262,144 | 262,144 | 524,288 |
+
+The pinned ACIR fixtures use at most 11 levels, 104,181 entries in one
+array, and 1,575,068 values. The outer JSON uses at most 10 levels and 978
+values. The debug symbols use at most eight levels, 102,440 entries in
+one object, and 105,223 values. The scanner checks exact-size and malformed
+collections before the typed decoder runs.
+
 Kani checks the byte-probe arithmetic and the exact admitted length range
-over every `u64` value. Native tests exercise the production caps, exact
-limits, gzip trailers, malformed and empty compressed fields, duplicate
-fields, escaped strings, and the legacy schema version. The budget governs
-the expanded stream lengths and relies on `Read::take` honoring its output
-limit. Both passes use the pinned compression library. Allocations made by
-typed MessagePack and debug JSON deserializers require separate analysis.
+over every `u64` value, and the structural credits, depth, collection arity,
+and extension length arithmetic over every `u32` value. Kani rejected a
+mutation that charged one value per MessagePack map entry. Native tests
+exercise the production caps, exact limits, gzip trailers, malformed and
+empty compressed fields, duplicate fields, escaped strings, and the legacy
+schema version. The budget relies on `Read::take` honoring its output limit,
+and both passes use the pinned compression library. An aggregate heap bound
+requires accounting for the pinned typed decoders and allocator behavior.
 
 ### Common-credential-root resource admission
 
@@ -2657,7 +2680,7 @@ the runner cancels externally can still lose the artifact.
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
-| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 15 passed, 49 s |
+| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 19 passed, 1 min 36 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
 | Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
 | Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |

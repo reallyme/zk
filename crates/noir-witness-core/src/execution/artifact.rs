@@ -4,7 +4,7 @@
 
 use std::{
     borrow::Cow,
-    io::{self, Read},
+    io::{self, BufReader, Read, Take},
 };
 
 use base64::{engine::general_purpose::STANDARD, read::DecoderReader};
@@ -13,6 +13,10 @@ use noirc_artifacts::program::ProgramArtifact;
 use serde::Deserialize;
 
 use crate::{CompiledProgramArtifactJson, WitnessError, WitnessErrorReason};
+
+mod json;
+mod message_pack;
+mod shape;
 
 // The pinned corpus expands to at most 13,911,233 ACIR bytes and 1,250,401
 // debug bytes. The ceilings leave room for reviewed circuit growth.
@@ -34,6 +38,10 @@ pub(super) fn parse_program_artifact(
 ) -> Result<ProgramArtifact, WitnessError> {
     let source = std::str::from_utf8(artifact_json.as_bytes())
         .map_err(|_| WitnessError::new(WitnessErrorReason::ArtifactUtf8Invalid))?;
+    json::check(
+        serde_json::Deserializer::from_str(source),
+        json::ARTIFACT_LIMITS,
+    )?;
     preflight_expansion(
         source,
         MAX_EXPANDED_BYTECODE_BYTES,
@@ -53,18 +61,39 @@ fn preflight_expansion(
     let payloads: CompressedPayloads<'_> =
         serde_json::from_str(source).map_err(|_| INVALID_ARTIFACT)?;
     let bytecode = DecoderReader::new(payloads.bytecode.as_bytes(), &STANDARD);
-    check_expansion(GzDecoder::new(bytecode), bytecode_limit)?;
+    check_expansion(GzDecoder::new(bytecode), bytecode_limit, |reader| {
+        message_pack::check(reader)
+    })?;
     let debug = DecoderReader::new(payloads.debug_symbols.as_bytes(), &STANDARD);
-    check_expansion(DeflateDecoder::new(debug), debug_limit)
+    check_expansion(DeflateDecoder::new(debug), debug_limit, |reader| {
+        json::check(
+            serde_json::Deserializer::from_reader(reader),
+            json::DEBUG_LIMITS,
+        )
+    })
 }
 
-fn check_expansion(reader: impl Read, limit: u64) -> Result<(), WitnessError> {
+fn check_expansion<R: Read>(
+    reader: R,
+    limit: u64,
+    inspect: impl FnOnce(&mut BufReader<Take<R>>) -> Result<(), WitnessError>,
+) -> Result<(), WitnessError> {
     // Reading one extra byte distinguishes an oversized stream from one
     // that ends at the limit and still needs its final read or checksum.
-    // Discard decoded bytes so the preflight never buffers a payload.
-    let mut bounded = reader.take(expansion_probe_limit(limit)?);
-    let expanded = io::copy(&mut bounded, &mut io::sink()).map_err(|_| INVALID_ARTIFACT)?;
-    admit_expanded_length(expanded, limit)
+    let probe = expansion_probe_limit(limit)?;
+    let mut bounded = BufReader::new(reader.take(probe));
+    let structure = inspect(&mut bounded);
+    if structure == Err(OVERSIZED_ARTIFACT) {
+        return structure;
+    }
+    // Keep the byte limit authoritative even if the structure ended early
+    // or failed syntax validation before reaching the end of the stream.
+    io::copy(&mut bounded, &mut io::sink()).map_err(|_| INVALID_ARTIFACT)?;
+    let expanded = probe
+        .checked_sub(bounded.get_ref().limit())
+        .ok_or(INVALID_ARTIFACT)?;
+    admit_expanded_length(expanded, limit)?;
+    structure
 }
 
 fn expansion_probe_limit(limit: u64) -> Result<u64, WitnessError> {
