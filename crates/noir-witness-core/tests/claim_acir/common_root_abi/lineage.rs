@@ -7,11 +7,13 @@ use noirc_abi::{Abi, AbiType};
 use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm as Lane;
 
 use crate::{
-    layout::{DIGEST_BYTES, SIGNATURE_BYTES},
+    layout::{CLAIM_TREE_DEPTH, DIGEST_BYTES, SALT_BYTES, SIGNATURE_BYTES},
     merkle::{
         common_credential_binding,
         common_root_joins::{self, RootJoinInputs},
+        common_root_lineage,
         common_root_subject_join::{self, SubjectJoinInputs},
+        prepared_authorization::Signer,
     },
     ClaimAcirError,
 };
@@ -58,17 +60,43 @@ pub(super) fn check_bindings(
     };
     let envelope = take_bytes(0, "envelope_hash", DIGEST_BYTES)?;
     let root = take_bytes(1, "merkle_root", DIGEST_BYTES)?;
-    take_bytes(2, "issuer_root_bind_sig", SIGNATURE_BYTES)?;
+    let signature = take_bytes(2, "issuer_root_bind_sig", SIGNATURE_BYTES)?;
     let subject = [
         take_bytes(3, "subject_x", DIGEST_BYTES)?,
         take_bytes(4, "subject_y", DIGEST_BYTES)?,
     ];
+    let did_hash = take_bytes(5, "relationship_did_hash", DIGEST_BYTES)?;
+    let relationship_nonce = take_bytes(6, "relationship_nonce", DIGEST_BYTES)?;
+    let claim_salt = take_bytes(7, "claim_salt", SALT_BYTES)?;
+    let [(index_name, index), (length_name, length), (path_name, path)] =
+        fields.get(8..).ok_or(invalid_abi())?
+    else {
+        return Err(invalid_abi());
+    };
+    let integer = |name| Field {
+        name,
+        width: Width::U32,
+    };
+    if !integer("leaf_index").matches(index_name, index)
+        || !integer("path_len").matches(length_name, length)
+        || path_name != "path"
+        || !matches!(path, AbiType::Array { length, typ }
+            if *length == CLAIM_TREE_DEPTH && Field::digest("path").matches("path", typ))
+    {
+        return Err(invalid_abi());
+    }
+    let leaf_index = Witness(cursor);
+    let path_length = Witness(cursor.checked_add(1).ok_or(invalid_abi())?);
+    let path_start = path_length.0.checked_add(1).ok_or(invalid_abi())?;
+    let end = CLAIM_TREE_DEPTH
+        .checked_mul(DIGEST_BYTES)
+        .and_then(|path_fields| path_start.checked_add(path_fields))
+        .ok_or(invalid_abi())?;
     if !circuit
         .private_parameters
         .iter()
         .copied()
-        .take_while(|witness| witness.0 < cursor)
-        .eq((public_count..cursor).map(Witness))
+        .eq((public_count..end).map(Witness))
     {
         return Err(invalid_abi());
     }
@@ -92,14 +120,38 @@ pub(super) fn check_bindings(
             request,
         },
     )?;
+    let lane = hash_lane(lane)?;
+    let issuer = [
+        public.witness_start("issuer_x")?,
+        public.witness_start("issuer_y")?,
+    ];
+    let [issuer_x, issuer_y] = issuer;
+    common_root_lineage::check(
+        lane,
+        &circuit.opcodes,
+        common_root_lineage::Inputs {
+            wallet_root: public_count,
+            envelope,
+            claim_root: root,
+            issuer: Signer {
+                x: issuer_x,
+                y: issuer_y,
+                signature,
+            },
+            subject,
+            did_hash,
+            relationship_nonce,
+            claim_salt,
+            leaf_index,
+            path_length,
+            path_start,
+        },
+    )?;
     common_credential_binding::check(
-        hash_lane(lane)?,
+        lane,
         &circuit.opcodes,
         common_credential_binding::Inputs {
-            issuer: [
-                public.witness_start("issuer_x")?,
-                public.witness_start("issuer_y")?,
-            ],
+            issuer,
             envelope,
             root,
             request,

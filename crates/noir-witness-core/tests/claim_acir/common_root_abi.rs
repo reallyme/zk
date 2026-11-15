@@ -173,7 +173,7 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 assert_eq!(
                     lineage::check_bindings(lane, &artifact.abi, circuit, count, &fields),
                     Ok(()),
-                    "{source:?} lineage root, subject, and credential bindings"
+                    "{source:?} lineage derivation, membership, and bindings"
                 );
             }
             fields.check(source)?;

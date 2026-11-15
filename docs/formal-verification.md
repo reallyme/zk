@@ -31,7 +31,7 @@ linked regressions provide evidence at different boundaries.
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
-| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. Verify lineage derivation and membership and the remaining claim and session authorization statements. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. Verify the remaining claim and session authorization statements. |
 
 ### Applicability
 
@@ -304,6 +304,31 @@ canonical digest bytes in the Poseidon2 lane. Swapping the envelope and
 root fails the check. Under collision resistance, the Rust credential
 join links the authenticated status data to the same issuer credential
 used by the claim and lineage proofs.
+
+### Common credential root lineage derivation and reserved leaf
+
+The lineage circuits require the public issuer key to verify P-256 over
+`SHA256(BINDMRK1 || envelope_hash || claims_root)`. They derive the exact
+SHA-256 context from `RMCTX1`, the issuer coordinates, relationship DID
+hash, subject coordinates, and relationship nonce in that order. The
+checker follows HKDF-Extract on the private wallet root using
+`SHA256("ReallyMe/common-credential-root/v1/HKDF-Extract")` as salt, and
+one HKDF-Expand block with the context digest and counter byte 1. It
+recomputes both folded SHA-256 chaining states and verifies both HMAC pad
+layouts. The pinned Barretenberg XOR gadget supplies byte bounds where
+the compiler omits explicit range opcodes. It checks the width of the
+chunks and their recomposition to the original operands.
+[Barretenberg 6.0.0 logic gate](https://github.com/AztecProtocol/aztec-packages/blob/v6.0.0/barretenberg/cpp/src/barretenberg/stdlib/primitives/logic/logic.cpp)
+
+The reserved claim is the exact 64-byte concatenation of the context
+digest and derived lineage tag, committed with the private nonzero claim
+salt and the lane's `CLM1` hash. The leaf uses the fixed
+`SHA256("reallyme.lineage.v1")` name. The emitted constraints fix the
+index to zero and the path to six levels. The checker traces the
+accumulated digest on the left at every level and requires equality with
+all 32 bytes of the signed claim root. Mutations change the extract
+chaining state, HMAC pad, relationship context, or envelope, or remove
+the signature success, slot, salt, or root equation.
 
 ## Rust claim bundle verifier
 

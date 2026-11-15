@@ -209,14 +209,33 @@ pub(super) struct RangeBounds(BTreeMap<Witness, u32>);
 impl RangeBounds {
     pub(super) fn from_opcodes(opcodes: &[Opcode<F>]) -> Self {
         let mut ranges = BTreeMap::new();
+        let mut record = |witness, bits| {
+            let bound: &mut u32 = ranges.entry(witness).or_insert(bits);
+            *bound = (*bound).min(bits);
+        };
         for opcode in opcodes {
-            if let Opcode::BlackBoxFuncCall(BlackBoxFuncCall::RANGE {
-                input: FunctionInput::Witness(witness),
-                num_bits,
-            }) = opcode
-            {
-                let bound = ranges.entry(*witness).or_insert(*num_bits);
-                *bound = (*bound).min(*num_bits);
+            match opcode {
+                Opcode::BlackBoxFuncCall(BlackBoxFuncCall::RANGE {
+                    input: FunctionInput::Witness(witness),
+                    num_bits,
+                }) => record(*witness, *num_bits),
+                Opcode::BlackBoxFuncCall(BlackBoxFuncCall::XOR {
+                    lhs,
+                    rhs,
+                    output,
+                    num_bits,
+                }) if *num_bits == u8::BITS => {
+                    // The pinned Barretenberg gate range-checks the final
+                    // chunks and constrains their recomposition to both
+                    // original operands. Its byte XOR also fits in a byte.
+                    for operand in [lhs, rhs] {
+                        if let FunctionInput::Witness(witness) = operand {
+                            record(*witness, u8::BITS);
+                        }
+                    }
+                    record(*output, u8::BITS);
+                }
+                _ => {}
             }
         }
         Self(ranges)

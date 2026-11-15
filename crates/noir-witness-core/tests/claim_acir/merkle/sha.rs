@@ -11,6 +11,7 @@ use acir::{
     native_types::Witness,
     AcirField, FieldElement as F,
 };
+use acvm::blackbox_solver::sha256_compression;
 
 use super::{
     affine::{evaluate, prove_packing, Affine, Values},
@@ -74,6 +75,35 @@ pub(super) fn compression_positions(opcodes: &[Opcode<F>]) -> impl Iterator<Item
         )
         .then_some(index)
     })
+}
+
+pub(super) fn ordered_stages<const N: usize>(
+    opcodes: &[Opcode<F>],
+    equations: &Equations<'_>,
+    start: usize,
+    block_counts: [usize; N],
+) -> Result<[Stage; N], ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidHashTrace);
+    let mut positions = compression_positions(opcodes).skip_while(|position| *position < start);
+    let mut stages = Vec::new();
+    for count in block_counts {
+        let hashes: Vec<_> = positions.by_ref().take(count).collect();
+        if hashes.len() != count {
+            return Err(invalid);
+        }
+        let last = *hashes.last().ok_or(invalid)?;
+        let Some(Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Sha256Compression { outputs, .. })) =
+            opcodes.get(last)
+        else {
+            return Err(invalid);
+        };
+        stages.push(Stage {
+            end: last.checked_add(1).ok_or(invalid)?,
+            digest: digest_bytes(outputs, equations)?,
+            hashes,
+        });
+    }
+    stages.try_into().map_err(|_| invalid)
 }
 
 fn inner_cut(opcodes: &[Opcode<F>], equations: &Equations<'_>) -> Result<Digest, ClaimAcirError> {
@@ -200,13 +230,24 @@ pub(super) fn verify_hash(
         return false;
     };
 
-    let mut state = INITIAL_STATE.map(|word| Affine::constant(F::from(word)));
     let mut cursor = 0;
     let (blocks, tail) = padded.as_chunks::<BLOCK_BYTES>();
-    if !tail.is_empty() || blocks.len() != stage.hashes.len() {
+    if !tail.is_empty() || stage.hashes.is_empty() {
         return false;
     }
-    for (block, &hash_position) in blocks.iter().zip(&stage.hashes) {
+    let Some(folded) = blocks.len().checked_sub(stage.hashes.len()) else {
+        return false;
+    };
+    let Some((constant_prefix, emitted)) = blocks.split_at_checked(folded) else {
+        return false;
+    };
+    // The compiler can fold initial blocks whose bytes are all constant.
+    // Recompute their chaining state from the statement's exact constants.
+    let Some(initial) = constant_state(constant_prefix) else {
+        return false;
+    };
+    let mut state = initial.map(|word| Affine::constant(F::from(word)));
+    for (block, &hash_position) in emitted.iter().zip(&stage.hashes) {
         let Some(position) = hash_position.checked_sub(start) else {
             return false;
         };
@@ -228,6 +269,38 @@ pub(super) fn verify_hash(
         cursor = next;
     }
     true
+}
+
+pub(super) fn digest_constants(message: &[u8]) -> Option<DigestBytes> {
+    let bytes: Vec<_> = message
+        .iter()
+        .map(|byte| Affine::constant(F::from(u32::from(*byte))))
+        .collect();
+    let padded = padded_message(&bytes)?;
+    let (blocks, []) = padded.as_chunks::<BLOCK_BYTES>() else {
+        return None;
+    };
+    let words = constant_state(blocks)?;
+    words
+        .into_iter()
+        .flat_map(u32::to_be_bytes)
+        .collect::<Vec<_>>()
+        .try_into()
+        .ok()
+}
+
+type DigestBytes = [u8; WORD_BYTES * STATE_WORDS];
+
+fn constant_state(blocks: &[[Affine; BLOCK_BYTES]]) -> Option<[u32; STATE_WORDS]> {
+    let mut state = INITIAL_STATE;
+    for block in blocks {
+        let mut words = [0_u32; BLOCK_BYTES / WORD_BYTES];
+        for (word, bytes) in words.iter_mut().zip(block.as_chunks::<WORD_BYTES>().0) {
+            *word = pack_word(bytes).scalar()?.try_to_u32()?;
+        }
+        sha256_compression(&mut state, &words);
+    }
+    Some(state)
 }
 
 pub(super) fn compression(
