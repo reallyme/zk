@@ -1106,6 +1106,14 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO"
 
+      - name: Verify split credential authorization from compiled Noir constraints
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" split-authorization
+
+      - name: Verify the private persona claim from compiled Noir constraints
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" private-claim
+
       - name: Verify prepared credential evidence from compiled Noir constraints
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" prepared

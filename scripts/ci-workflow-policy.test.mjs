@@ -615,9 +615,9 @@ test("Rust CI proves the hash-pinned toolchain and Noir regressions", () => {
   assert.match(rustCi, /production-circuits:/u);
   assert.match(rustCi, /scripts\/install-modern-ci-toolchain[.]sh/u);
   assert.match(rustCi, /scripts\/check-noir-advisory-ancestry[.]sh/u);
-  assert.match(production, /scripts\/check-claim-acir[.]sh "\$NARGO"/u);
-  assert.match(production, /scripts\/check-claim-acir[.]sh "\$NARGO" prepared/u);
-  assert.match(production, /scripts\/check-claim-acir[.]sh "\$NARGO" common-root/u);
+  for (const suffix of ["", " split-authorization", " private-claim", " prepared", " common-root"]) {
+    assert.equal(count(production, `\n        run: scripts/check-claim-acir.sh "$NARGO"${suffix}\n`), 1);
+  }
   assert.match(rustCi, /scripts\/test-modern-production-circuits[.]sh/u);
   assert.match(rustCi, /REALLYME_ZK_ALL_CIRCUITS_V1_ROOT:.*\/zk\/circuits/u);
   assert.match(

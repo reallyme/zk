@@ -11,9 +11,9 @@ use crate::{
     layout::{ClaimMembershipInputs, SIGNATURE_BYTES},
     merkle::{
         common_credential_binding, common_root_claim_rules, common_root_subject_join,
-        persona_session::{self, Persona},
         prepared_authorization::Signer,
         prepared_signatures::{self, Edge},
+        request_session::{self, Authority},
     },
     ClaimAcirError,
 };
@@ -54,16 +54,16 @@ pub(super) fn check(
         take(Field::digest("pk_subject_x"))?,
         take(Field::digest("pk_subject_y"))?,
     ];
-    let (persona, coordinates) = match source.stage {
+    let (authority, coordinates) = match source.stage {
         Stage::PrivatePersonaClaim => (
-            Persona::Private,
+            Authority::PrivatePersona,
             [
                 take(Field::digest("pk_persona_x"))?,
                 take(Field::digest("pk_persona_y"))?,
             ],
         ),
         Stage::PublicPersonaClaim => (
-            Persona::Public,
+            Authority::PublicPersona,
             [
                 public.witness_start("pk_persona_x")?,
                 public.witness_start("pk_persona_y")?,
@@ -110,11 +110,11 @@ pub(super) fn check(
     )?;
     let lane = hash_lane(source.credential_hash_algorithm)?;
     let expiry = Witness(public.witness_start("expiry_unix")?);
-    persona_session::check_binding(
+    request_session::check_binding(
         lane,
         &circuit.opcodes,
-        persona_session::Inputs {
-            persona,
+        request_session::Inputs {
+            authority,
             coordinates,
             request: join.request,
             expiry,

@@ -29,12 +29,12 @@ pub(super) mod common_root_lineage;
 pub(super) mod common_root_subject_join;
 #[path = "merkle/equations.rs"]
 mod equations;
+#[path = "merkle/fixed_transcript.rs"]
+mod fixed_transcript;
 #[path = "merkle/inner.rs"]
 pub(super) mod inner;
 #[path = "merkle/mutations.rs"]
 mod mutations;
-#[path = "merkle/persona_session.rs"]
-pub(super) mod persona_session;
 #[path = "merkle/poseidon.rs"]
 mod poseidon;
 #[path = "merkle/prepared_authorization.rs"]
@@ -43,10 +43,16 @@ pub(super) mod prepared_authorization;
 pub(super) mod prepared_binding;
 #[path = "merkle/prepared_signatures.rs"]
 pub(super) mod prepared_signatures;
+#[path = "merkle/request_session.rs"]
+pub(super) mod request_session;
 #[path = "merkle/sha.rs"]
 mod sha;
 #[path = "merkle/signed_status.rs"]
 pub(super) mod signed_status;
+#[path = "merkle/signed_transcript.rs"]
+mod signed_transcript;
+#[path = "merkle/split_authorization.rs"]
+pub(super) mod split_authorization;
 
 use affine::{Affine, Values};
 use equations::Equations;

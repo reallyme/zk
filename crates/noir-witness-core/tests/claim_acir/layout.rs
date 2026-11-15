@@ -111,50 +111,7 @@ impl ClaimInputs {
         abi: &Abi,
         circuit: &Circuit<FieldElement>,
     ) -> Result<Self, ClaimAcirError> {
-        let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
-        if abi.return_type.is_some()
-            || !circuit.return_values.0.is_empty()
-            || abi.parameters.len() != CLAIM_ABI.len()
-        {
-            return Err(invalid);
-        }
-
-        let mut offset = 0_u32;
-        let mut public_witnesses = circuit.public_parameters.0.iter().copied();
-        let mut private_witnesses = circuit.private_parameters.iter().copied();
-        let mut starts = [0; CLAIM_ABI.len()];
-
-        // Noir's ABI assigns witnesses by flattening parameters in declaration
-        // order. Check that order against both ACIR argument sets, including
-        // visibility, before interpreting any witness as a claim input.
-        for ((expected, actual), start) in CLAIM_ABI.iter().zip(&abi.parameters).zip(&mut starts) {
-            if actual.name != expected.name
-                || actual.visibility != expected.visibility
-                || !expected.shape.matches(&actual.typ)
-            {
-                return Err(invalid);
-            }
-            *start = offset;
-
-            let end = offset
-                .checked_add(expected.shape.field_count().ok_or(invalid)?)
-                .ok_or(invalid)?;
-            let witnesses = if actual.is_public() {
-                &mut public_witnesses
-            } else {
-                &mut private_witnesses
-            };
-            for witness in (offset..end).map(Witness) {
-                if witnesses.next() != Some(witness) {
-                    return Err(invalid);
-                }
-            }
-            offset = end;
-        }
-
-        if public_witnesses.next().is_some() || private_witnesses.next().is_some() {
-            return Err(invalid);
-        }
+        let starts = read_offsets(abi, circuit, &CLAIM_ABI)?;
         let [issuer_x, issuer_y, challenge, audience, transaction, expiry, session, credential, value_length, value_start, name_start, envelope, root_start, signature, subject_x, subject_y, salt_start, index, path_length, path_start] =
             starts;
         Ok(Self {
@@ -186,8 +143,58 @@ impl ClaimInputs {
     }
 }
 
+pub(super) fn read_offsets<const N: usize>(
+    abi: &Abi,
+    circuit: &Circuit<FieldElement>,
+    spec: &[Parameter; N],
+) -> Result<[u32; N], ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    if abi.return_type.is_some() || !circuit.return_values.0.is_empty() || abi.parameters.len() != N
+    {
+        return Err(invalid);
+    }
+
+    let mut offset = 0_u32;
+    let mut public_witnesses = circuit.public_parameters.0.iter().copied();
+    let mut private_witnesses = circuit.private_parameters.iter().copied();
+    let mut starts = [0; N];
+
+    // Noir's ABI assigns witnesses by flattening parameters in declaration
+    // order. Check that order against both ACIR argument sets, including
+    // visibility, before interpreting any witness as a claim input.
+    for ((expected, actual), start) in spec.iter().zip(&abi.parameters).zip(&mut starts) {
+        if actual.name != expected.name
+            || actual.visibility != expected.visibility
+            || !expected.shape.matches(&actual.typ)
+        {
+            return Err(invalid);
+        }
+        *start = offset;
+
+        let end = offset
+            .checked_add(expected.shape.field_count().ok_or(invalid)?)
+            .ok_or(invalid)?;
+        let witnesses = if actual.is_public() {
+            &mut public_witnesses
+        } else {
+            &mut private_witnesses
+        };
+        for witness in (offset..end).map(Witness) {
+            if witnesses.next() != Some(witness) {
+                return Err(invalid);
+            }
+        }
+        offset = end;
+    }
+
+    if public_witnesses.next().is_some() || private_witnesses.next().is_some() {
+        return Err(invalid);
+    }
+    Ok(starts)
+}
+
 #[derive(Clone, Copy)]
-enum Shape {
+pub(super) enum Shape {
     Unsigned(u32),
     Bytes(u32),
     Path,
@@ -222,13 +229,14 @@ impl Shape {
     }
 }
 
-struct Parameter {
+#[derive(Clone, Copy)]
+pub(super) struct Parameter {
     name: &'static str,
     visibility: AbiVisibility,
     shape: Shape,
 }
 
-const fn public(name: &'static str, shape: Shape) -> Parameter {
+pub(super) const fn public(name: &'static str, shape: Shape) -> Parameter {
     Parameter {
         name,
         visibility: AbiVisibility::Public,
@@ -236,7 +244,7 @@ const fn public(name: &'static str, shape: Shape) -> Parameter {
     }
 }
 
-const fn private(name: &'static str, shape: Shape) -> Parameter {
+pub(super) const fn private(name: &'static str, shape: Shape) -> Parameter {
     Parameter {
         name,
         visibility: AbiVisibility::Private,

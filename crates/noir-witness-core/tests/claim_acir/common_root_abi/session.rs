@@ -7,7 +7,7 @@ use noirc_abi::Abi;
 
 use crate::{
     layout::SIGNATURE_BYTES,
-    merkle::persona_session::{self, Inputs, Persona},
+    merkle::request_session::{self, Authority, Inputs},
     ClaimAcirError,
 };
 
@@ -23,9 +23,9 @@ pub(super) fn check(
 ) -> Result<(), ClaimAcirError> {
     let mut private = abi.parameters.iter().filter(|param| !param.is_public());
     let signature_bytes = usize::try_from(SIGNATURE_BYTES).map_err(|_| invalid_abi())?;
-    let (persona, coordinates, signature, signature_name) = match stage {
+    let (authority, coordinates, signature, signature_name) = match stage {
         Stage::PublicSession => (
-            Persona::Public,
+            Authority::PublicPersona,
             [
                 public.witness_start("pk_persona_x")?,
                 public.witness_start("pk_persona_y")?,
@@ -47,7 +47,7 @@ pub(super) fn check(
                 .checked_add(crate::layout::DIGEST_BYTES)
                 .ok_or(invalid_abi())?;
             (
-                Persona::Private,
+                Authority::PrivatePersona,
                 [public_count, y],
                 signature,
                 "persona_sig",
@@ -73,11 +73,11 @@ pub(super) fn check(
     {
         return Err(invalid_abi());
     }
-    persona_session::check(
+    request_session::check(
         hash_lane(lane)?,
         &circuit.opcodes,
         Inputs {
-            persona,
+            authority,
             coordinates,
             request: public.request()?,
             expiry: Witness(public.witness_start("expiry_unix")?),

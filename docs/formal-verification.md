@@ -29,8 +29,8 @@ linked regressions provide evidence at different boundaries.
 
 | Circuit family | Source circuits | Verified constraints and remaining scope |
 | --- | ---: | --- |
-| Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
-| Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. The compiled session proof checks the hidden persona's request signature and session binding. Check the remaining stages for hidden-persona authorization, subject separation, request bindings, and claim membership for both claim sizes. |
+| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim statement remains open. |
+| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim statement remains open. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
@@ -177,6 +177,44 @@ Run locally with the pinned Nargo executable and a populated Cargo cache.
 ```sh
 cargo fetch --locked
 scripts/check-claim-acir.sh /absolute/path/to/nargo
+```
+
+### Split credential authorization
+
+In both lanes, the credential-subject session requires a P-256 signature
+under the hidden subject key over the lane hash of `SESS1 || request`.
+Its public `SESSB1` binding uses that key and the same request. Both
+credential families have an envelope stage that verifies the issuer's
+signature over the original private envelope digest. Their root stages
+verify a signature under the public issuer key over the lane hash of
+`BINDMRK1 || envelope_hash || merkle_root`.
+
+The envelope and root stages both constrain the public `ENVB1` binding to
+the lane hash of the issuer key, envelope digest, and request. The root
+stage constrains `CREDB1` to those fields with the signed root inserted
+immediately after the envelope. The checker derives nonzero constraints
+for the three request digests, the envelope digest, and the root in the
+stages that use them. It checks each ABI witness's order, type, and
+visibility. Changes to the signed digest, signature success assertion,
+or a public binding equality are rejected by the checker.
+
+The private-persona single-claim circuit verifies `BINDSUB1` under the
+issuer key and `LINK1` under that same credential subject key to authorize
+the compressed persona key. Both transcripts use the lane hash. The
+checker requires the subject and persona x-coordinates to differ. Its
+`PSESB2` binding uses the authorized hidden persona and the request, and
+`CREDB1` binds the signed envelope and the same root reconstructed from
+the claim path. The single-claim length, value prefix, salt, and path
+checks apply to its exact ABI.
+
+The outstanding four-claim checks cover counts one through four, active
+slot selection, inactive-slot zeroing, strict ordering by name hash,
+each active leaf's membership in the same signed root, and the exact
+length-dependent `BUNDLE1` transcript.
+
+```sh
+scripts/check-claim-acir.sh /absolute/path/to/nargo split-authorization
+scripts/check-claim-acir.sh /absolute/path/to/nargo private-claim
 ```
 
 ## Implemented Rust checks

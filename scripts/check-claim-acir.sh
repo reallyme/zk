@@ -22,6 +22,22 @@ case "$scope" in
     test_filter=credential_subject_claim_v1_acir_enforces_
     expected_tests=2
     ;;
+  split-authorization)
+    circuits=(
+      credential_subject_claim_v1/session
+      credential_subject_claim_v1/credential_envelope
+      credential_subject_claim_v1/credential_root
+      private_persona_claim_v1/credential_envelope
+      private_persona_claim_v1/credential_root
+    )
+    test_filter=split_credentials_acir_requires_stage_authorization
+    expected_tests=1
+    ;;
+  private-claim)
+    circuits=(private_persona_claim_v1/claim)
+    test_filter=private_persona_acir_enforces_single_claim_authorization
+    expected_tests=1
+    ;;
   prepared)
     circuits=(
       persona_credential_evidence_v1/issuer_envelope
@@ -48,7 +64,7 @@ case "$scope" in
     test_filter=common_root_acir_matches_raw_public_input_layouts
     expected_tests=1
     ;;
-  *) fail 'scope must be claim, prepared, or common-root' ;;
+  *) fail 'scope must be claim, split-authorization, private-claim, prepared, or common-root' ;;
 esac
 
 case "$(uname -s):$(uname -m)" in

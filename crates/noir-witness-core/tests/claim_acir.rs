@@ -28,6 +28,10 @@ mod merkle;
 mod mutations;
 #[path = "claim_acir/prepared_abi.rs"]
 mod prepared_abi;
+#[path = "claim_acir/private_claim.rs"]
+mod private_claim;
+#[path = "claim_acir/split_authorization.rs"]
+mod split_authorization;
 
 use error::{ClaimAcirError, ClaimAcirErrorReason};
 use layout::{ClaimInputs, ClaimMembershipInputs};
