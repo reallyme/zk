@@ -6,6 +6,7 @@
 
 use reallyme_zk_api::{
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm},
+    claim_bundle::ZkStatusQualifiedClaimProofBundle,
     errors::{ZkError, ZkErrorReason},
 };
 
@@ -14,6 +15,41 @@ mod tests;
 
 #[cfg(kani)]
 mod proofs;
+
+/// Checks all five proof lengths against the exact production circuit ABI.
+///
+/// Run before resolving any artifacts for the bundle. This borrows the original
+/// proofs so validation cannot replace or re-encode the verifier's inputs.
+pub fn validate_status_qualified_proof_lengths(
+    bundle: &ZkStatusQualifiedClaimProofBundle,
+) -> Result<(), ZkError> {
+    let claim_stages = bundle
+        .claim_proof_bundle()
+        .stage_proofs()
+        .iter()
+        .map(|stage| {
+            let proof = stage.proof();
+            (proof.circuit_ref(), proof.proof_bytes().len())
+        });
+    let status = bundle.issuer_credential_status();
+    validate_bundle_lengths(
+        claim_stages,
+        (
+            status.public_inputs().circuit_ref(),
+            status.proof_bytes().as_bytes().len(),
+        ),
+    )
+}
+
+fn validate_bundle_lengths(
+    claim_stages: impl Iterator<Item = (ZkCircuitRef, usize)>,
+    (status_ref, status_len): (ZkCircuitRef, usize),
+) -> Result<(), ZkError> {
+    for (circuit_ref, actual_len) in claim_stages {
+        validate_expected_proof_len(circuit_ref, actual_len)?;
+    }
+    validate_expected_proof_len(status_ref, status_len)
+}
 
 pub(crate) fn validate_expected_proof_len(
     circuit_ref: ZkCircuitRef,

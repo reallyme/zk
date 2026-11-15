@@ -169,6 +169,7 @@ fn verify_issuer_status_with(
         return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
     }
     let circuit_ref = proof.public_inputs().circuit_ref();
+    validate_expected_proof_len(circuit_ref, proof.proof_bytes().as_bytes().len())?;
     // Both common-root issuer-status slots and the request-bound fifth stage
     // share one source circuit. Slot 0 is the canonical artifact lookup.
     let artifacts = resolve(

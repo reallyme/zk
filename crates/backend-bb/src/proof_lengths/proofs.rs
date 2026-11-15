@@ -2,11 +2,17 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::common_root::{
-    ZkCommonCredentialRootPersonaMode as Mode, ZkCommonCredentialRootProofSlot as Slot,
+use reallyme_zk_api::{
+    claim_bundle::{ZkClaimProofBundleKind as Profile, ZkClaimProofBundleStage as Stage},
+    common_root::{
+        ZkCommonCredentialRootPersonaMode as Mode, ZkCommonCredentialRootProofSlot as Slot,
+    },
 };
 
-use super::{validate_expected_proof_len, ZkCredentialHashAlgorithm as Lane, ZkErrorReason};
+use super::{
+    validate_bundle_lengths, validate_expected_proof_len, ZkCredentialHashAlgorithm as Lane,
+    ZkErrorReason,
+};
 
 #[kani::proof]
 fn pinned_common_root_proof_lengths_apply_to_every_slot_and_lane() {
@@ -37,4 +43,58 @@ fn pinned_common_root_proof_lengths_apply_to_every_slot_and_lane() {
     kani::cover!(length == required && mode == Mode::PublicPersona && lane == Lane::Sha256);
     kani::cover!(length == required && mode == Mode::PrivatePersona && lane == Lane::Poseidon2);
     kani::cover!(required.checked_add(1) == Some(length) && result.is_err());
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn status_qualified_preflight_requires_all_five_exact_lengths() {
+    let (lane, profile) = match (kani::any::<bool>(), kani::any::<bool>()) {
+        (true, true) => (Lane::Sha256, Profile::CredentialSubjectClaimV1),
+        (true, false) => (Lane::Sha256, Profile::PrivatePersonaClaimV1),
+        (false, true) => (Lane::Poseidon2, Profile::CredentialSubjectClaimV1),
+        (false, false) => (Lane::Poseidon2, Profile::PrivatePersonaClaimV1),
+    };
+    let required = match (lane, profile) {
+        (Lane::Sha256, _) => [9_152, 8_768, 9_152, 9_536, 9_536],
+        (Lane::Poseidon2, Profile::CredentialSubjectClaimV1) => [8_768, 8_768, 8_768, 9_152, 9_536],
+        (Lane::Poseidon2, _) => [8_768, 8_768, 8_768, 9_536, 9_536],
+        _ => unreachable!("the harness selects only production hash lanes"),
+    };
+    let actual: [usize; 5] = kani::any();
+    let [session, envelope, root, claim, status] = actual;
+    let stages = [
+        (profile.source_ref(lane, Stage::Session), session),
+        (
+            profile.source_ref(lane, Stage::CredentialEnvelope),
+            envelope,
+        ),
+        (profile.source_ref(lane, Stage::CredentialRoot), root),
+        (profile.source_ref(lane, Stage::Claim), claim),
+    ];
+    let status_ref = Mode::PrivatePersona.source_ref(lane, Slot::IssuerCredentialStatus0);
+    let result = validate_bundle_lengths(stages.into_iter(), (status_ref, status));
+    let [required_session, required_envelope, required_root, required_claim, required_status] =
+        required;
+    let compact_lengths_match = session == required_session
+        && envelope == required_envelope
+        && root == required_root
+        && claim == required_claim;
+    assert_eq!(
+        result.err().map(|error| error.reason()),
+        (!compact_lengths_match || status != required_status)
+            .then_some(ZkErrorReason::InvalidProofEncoding)
+    );
+    kani::cover!(
+        result.is_ok() && lane == Lane::Sha256 && profile == Profile::CredentialSubjectClaimV1
+    );
+    kani::cover!(
+        result.is_ok() && lane == Lane::Sha256 && profile == Profile::PrivatePersonaClaimV1
+    );
+    kani::cover!(
+        result.is_ok() && lane == Lane::Poseidon2 && profile == Profile::CredentialSubjectClaimV1
+    );
+    kani::cover!(
+        result.is_ok() && lane == Lane::Poseidon2 && profile == Profile::PrivatePersonaClaimV1
+    );
+    kani::cover!(compact_lengths_match && status != required_status && result.is_err());
 }

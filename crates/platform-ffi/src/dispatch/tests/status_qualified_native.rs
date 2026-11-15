@@ -200,18 +200,10 @@ fn verify_lane(
         wrong_issuer.expected_issuer = MessageField::some(key(other_issuer));
         require_failure(context, wrong_issuer, ZkErrorReason::BindingMismatch)?;
 
+        check_exact_proof_lengths_before_verification(context, &operation)?;
         for stage in ZkClaimProofBundleStage::ALL {
             let mut tampered = operation.clone();
-            let bundle = tampered
-                .status_qualified_claim_proof_bundle
-                .get_or_insert_default()
-                .claim_proof_bundle
-                .get_or_insert_default();
-            let package = bundle
-                .stages
-                .get_mut(usize::from(stage.index()))
-                .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
-            tamper_middle_scalar(&mut package.proof.get_or_insert_default().proof)?;
+            tamper_middle_scalar(compact_proof_mut(&mut tampered, *stage)?)?;
             if *stage == ZkClaimProofBundleStage::Session {
                 check_operation_policy_before_proof_verification(context, &tampered)?;
             }
@@ -238,6 +230,63 @@ fn verify_lane(
             .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
         *first ^= 1;
         require_failure(context, wrong_root, ZkErrorReason::BindingMismatch)?;
+    }
+    Ok(())
+}
+
+fn compact_proof_mut(
+    operation: &mut pb::ZkStatusQualifiedClaimProofBundleVerifyOperation,
+    stage: ZkClaimProofBundleStage,
+) -> Result<&mut Vec<u8>, ZkError> {
+    let package = operation
+        .status_qualified_claim_proof_bundle
+        .get_or_insert_default()
+        .claim_proof_bundle
+        .get_or_insert_default()
+        .stages
+        .get_mut(usize::from(stage.index()))
+        .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
+    Ok(&mut package.proof.get_or_insert_default().proof)
+}
+
+fn check_exact_proof_lengths_before_verification(
+    context: &PlatformContext,
+    valid: &pb::ZkStatusQualifiedClaimProofBundleVerifyOperation,
+) -> Result<(), ZkError> {
+    for stage in ZkClaimProofBundleStage::ALL
+        .iter()
+        .copied()
+        .map(Some)
+        .chain([None])
+    {
+        for oversized in [false, true] {
+            let mut operation = valid.clone();
+            if stage != Some(ZkClaimProofBundleStage::Session) {
+                // This earlier proof reaches linked verification and returns
+                // InvalidProof when every proof has the correct length.
+                tamper_middle_scalar(compact_proof_mut(
+                    &mut operation,
+                    ZkClaimProofBundleStage::Session,
+                )?)?;
+            }
+            let proof = match stage {
+                Some(stage) => compact_proof_mut(&mut operation, stage)?,
+                None => {
+                    &mut operation
+                        .status_qualified_claim_proof_bundle
+                        .get_or_insert_default()
+                        .issuer_credential_status
+                        .get_or_insert_default()
+                        .proof
+                }
+            };
+            if oversized {
+                proof.push(0);
+            } else {
+                proof.pop().ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+            }
+            require_failure(context, operation, ZkErrorReason::InvalidProofEncoding)?;
+        }
     }
     Ok(())
 }

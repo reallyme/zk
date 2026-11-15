@@ -12,12 +12,12 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
+| P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
-| P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
-| P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
-| P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
+| P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
+| P1 | Verification resource bounds and deadlines | Extend early rejection to the remaining operation families, including baseline and prepared verification. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
 that relies on it, the compiled circuit and public fields, and the witness
@@ -145,6 +145,10 @@ A separate temporal model is useful if a deployment introduces independent
 store writers, replication, or recovery obligations across services.
 Specify replay safety, when a committed result becomes recoverable, and
 the failure and scheduling assumptions needed for eventual progress.
+Model competing sessions and resource release explicitly if the deployment
+requires liveness under a shared worker limit. Each fairness assumption
+should correspond to a scheduler, retry, or storage guarantee supplied by
+that deployment.
 
 Check caller and verifier deadlines separately. A caller's deadline can pass
 while the verifier still owns the reservation and can commit. A verifier
@@ -158,6 +162,11 @@ caller, and receipt expiry.
 The current circuit registry contains no nullifier or recursive proof stage.
 The verifier composes independently verified proofs in Rust. The obligations
 for those features apply if such a circuit enters the production registry.
+An implementation-level proof of hash or signature primitives, or of the
+UltraHonk backend, belongs with the implementation that owns the primitive.
+A repository obligation arises when a production adapter selects a primitive,
+encodes its input, or relies on its behavior. A change to that dependency
+requires reevaluating the assumption and rerunning the linked evidence.
 
 Future changes to acceptance paths should include an assurance argument that
 connects the checked statement to the exact circuit, pinned key, serialized
@@ -2304,6 +2313,29 @@ independently rejected proof for both hash lanes and credential profiles.
 They require the policy error through the full protobuf response path.
 Feed shape admission establishes the verifier-supplied metadata. Snapshot
 authentication and freshness belong to the authority and verifier checks.
+
+### Status-qualified proof lengths
+
+Native dispatch checks the production proof ABI for the four compact stages
+and the issuer-status stage before building the artifact resolver. The
+single-stage issuer-status adapter also checks the length before resolving
+its exact-source artifacts. The linked command builder enforces the ABI
+at the final backend boundary.
+
+Kani checks the production length loop for every vector of five `usize`
+lengths in the two credential profiles and two hash lanes. The oracle lists
+the expected lengths independently of the implementation. One adapter
+harness checks that an incorrect length skips artifact lookup and linked
+verification in both lanes. The handoff harness models length admission
+for a small proof owner and checks that successful dispatch passes the
+original proof and public-input owners and the authorized key.
+
+The linked regression uses all four profile and hash-lane combinations.
+Each stage one byte below or above its exact length produces
+`InvalidProofEncoding`. At every later stage the regression also invalidates
+the first proof without changing its length. This checks that an incorrect
+length in a later stage takes precedence over linked verification of an
+earlier proof.
 
 ### Common-credential-root resource admission
 

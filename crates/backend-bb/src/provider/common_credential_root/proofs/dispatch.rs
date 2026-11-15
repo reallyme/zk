@@ -135,6 +135,10 @@ fn check_dispatch() -> Result<(), ZkError> {
     model_capabilities
 )]
 #[kani::stub(Digest32::sha256, model_artifact_hash)]
+#[kani::stub(
+    crate::proof_lengths::validate_expected_proof_len,
+    model_issuer_status_length_check
+)]
 fn issuer_status_uses_the_authorized_artifacts_and_original_payloads() {
     check_issuer_status_dispatch().expect("the synthetic owners satisfy the harness model");
 }
@@ -257,6 +261,61 @@ fn check_issuer_status_dispatch() -> Result<(), ZkError> {
     // The model checks the original allocation at the verification boundary.
     // Erasing synthetic proof inputs after that call is outside this harness.
     core::mem::forget(proof);
+    Ok(())
+}
+
+#[kani::proof]
+#[kani::unwind(36)]
+#[kani::stub(
+    reallyme_zk_api::common_credential_root::raw_public_inputs::validation::validate_raw_public_inputs,
+    model_admitted_raw_inputs
+)]
+#[kani::stub(
+    reallyme_zk_api::capabilities::circuit_ref_capabilities,
+    model_capabilities
+)]
+fn issuer_status_rejects_a_wrong_proof_length_before_artifact_lookup() {
+    let lane = if kani::any() {
+        ZkCredentialHashAlgorithm::Sha256
+    } else {
+        ZkCredentialHashAlgorithm::Poseidon2
+    };
+    let reference = Mode::PrivatePersona.source_ref(lane, Slot::IssuerCredentialStatus0);
+    let proof = ZkIssuerCredentialStatusProof::try_from_parts(
+        ZkProofSuite::PRODUCTION,
+        ZkArtifactSetIdentity::from_bytes([7; 32]),
+        ZkProofBytes::try_copy_from_slice(&[kani::any()]).expect("bounded synthetic proof"),
+        ZkCommonCredentialRootRawPublicInputs::try_copy_from_slice(reference, &[17, 28])
+            .expect("synthetic inputs satisfy the modeled ABI"),
+    )
+    .expect("the modeled proof satisfies the transport type");
+    let result = verify_issuer_status_with(
+        &proof,
+        |suite| suite == ZkProofSuite::PRODUCTION,
+        |_, _, _, _| unreachable!("length rejection precedes artifact lookup"),
+        |_| unreachable!("length rejection precedes linked verification"),
+    );
+    assert_eq!(
+        result,
+        Err(ZkError::new(ZkErrorReason::InvalidProofEncoding))
+    );
+    kani::cover!(result.is_err() && lane == ZkCredentialHashAlgorithm::Sha256);
+    kani::cover!(result.is_err() && lane == ZkCredentialHashAlgorithm::Poseidon2);
+    core::mem::forget(proof);
+}
+
+#[allow(dead_code, reason = "Kani resolves the model from the stub attribute")]
+fn model_issuer_status_length_check(reference: ZkCircuitRef, length: usize) -> Result<(), ZkError> {
+    assert_eq!(
+        reference,
+        Mode::PrivatePersona.source_ref(
+            reference.credential_hash_algorithm,
+            Slot::IssuerCredentialStatus0
+        )
+    );
+    // The registry proof covers the real length over every usize. This
+    // substitutes a short admitted owner to check the downstream handoff.
+    assert_eq!(length, 2);
     Ok(())
 }
 

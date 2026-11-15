@@ -16,7 +16,7 @@ use reallyme_zk_api::{
     keys::ZkIssuerPublicKey,
     proofs::{ZkProofSuite, ZkSessionBinding},
 };
-use reallyme_zk_backend_bb::BarretenbergBundleProvider;
+use reallyme_zk_backend_bb::{validate_status_qualified_proof_lengths, BarretenbergBundleProvider};
 use reallyme_zk_proto_codec::{
     operation::{decode_operation_request, ZkNativeStageWitnessHandle, ZkProviderOperation},
     result::{
@@ -464,6 +464,9 @@ fn verify_status_qualified_claim_proof_bundle(
         current_issuer_status,
         expected_issuer,
     } = policy;
+    // Reject a malformed late stage before fetching any keys or verifying the
+    // earlier claim stages. The linked backend still checks its own ABI.
+    validate_status_qualified_proof_lengths(bundle)?;
     let claim_proof_bundle = bundle.claim_proof_bundle();
     let credential_hash_algorithm = bundle_credential_hash_algorithm(claim_proof_bundle)?;
     let resolver = context.resolver(

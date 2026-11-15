@@ -45,6 +45,7 @@ pub use persona_credential_evidence_provider::{
     BarretenbergPersonaCredentialEvidenceArtifactResolver,
     BarretenbergPersonaCredentialEvidenceProvider,
 };
+pub use proof_lengths::validate_status_qualified_proof_lengths;
 pub use provider::{
     BarretenbergArtifactResolver, BarretenbergArtifactStore, BarretenbergBundleProvider,
     BarretenbergCommonCredentialRootArtifactResolver, BbStageArtifacts,
