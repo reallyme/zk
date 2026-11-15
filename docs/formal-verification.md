@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Prove that the generated parsers and byte-admission gates compose over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the checked framing contracts with generated field dispatch, successful payload copies, and streaming byte admission over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -572,6 +572,38 @@ whole-parser Kani harnesses timed out at 150 seconds each. The bounded gate
 and generated field checks do not establish whole-message parser behavior
 for arbitrary nested payloads. Replacing the gate's byte comparison with
 length equality in an isolated run failed the acceptance assertion.
+
+### Length-delimited fields
+
+Kani checks the pinned Buffa varint decoder against a base-128 integer
+specification. It quantifies over every byte pattern at lengths zero
+through ten and on the decoder's longer contiguous fast path, which
+inspects only the first ten octets. On success the returned value is
+exact and the buffer is the original slice after the terminator.
+Truncated headers and tenth-octet overflow return their respective
+errors. The encoder proof checks the measured size, minimum width, and
+every emitted digit and continuation bit for every `u64`. A decodable
+overlong representation therefore differs from its canonical encoding.
+
+The nested-frame harnesses run Buffa's actual
+`Message::merge_length_delimited`. They range over every declared
+`u64` length and every available body length through
+`MAX_ZK_PROTO_OPERATION_BYTES`. An exhausted recursion budget stops
+before any header byte is consumed. Oversized and truncated declarations stop
+before the child parser. For an admitted frame, the child receives one
+less recursion level, the same field and memory allowances, and the exact
+remaining-byte limit. The modeled child may consume any portion of the
+enclosing input and may return an error. A child error propagates, and
+reading past the frame boundary prevents success. On success the parent
+resumes with exactly the enclosing suffix, including when the child
+returns early and Buffa advances over the unconsumed part of the frame.
+
+A separate proof runs the actual `merge_bytes` on truncated payloads
+over the same length range. It requires the existing destination bytes
+and allocation to stay intact. Any body read fails the harness. The
+length proofs model the body and the nested child loop. Successful
+payload copies and the composition with every generated owner retain
+their own obligations.
 
 ### Standalone compact proof admission
 

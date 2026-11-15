@@ -15,6 +15,9 @@ use crate::persona_credential_evidence_auth::REQUEST_WIRE_LIMIT;
 
 use super::{admit, check_size};
 
+mod length_delimited;
+mod varint;
+
 #[kani::proof]
 fn exact_wire_size_gate_enforces_the_inclusive_maximum() {
     let (length, maximum): (usize, usize) = kani::any();
