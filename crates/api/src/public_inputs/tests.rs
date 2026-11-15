@@ -12,6 +12,95 @@ use crate::{
 };
 use core::ops::Range;
 
+#[test]
+fn every_compact_decoder_uses_the_independent_v1_field_coordinates() -> Result<(), ZkError> {
+    use super::layout_spec::v1_layout;
+    use ZkPublicInputName as Name;
+
+    let mut checked = 0;
+    for circuit in ZkCircuitRef::ALL.iter().copied().filter(|circuit| {
+        matches!(
+            circuit.family,
+            ZkCircuitFamily::CredentialSubjectClaimV1 | ZkCircuitFamily::PrivatePersonaClaimV1
+        )
+    }) {
+        let (prefix, suffix, length) =
+            v1_layout(circuit.stage).ok_or(ZkError::new(ZkErrorReason::UnsupportedCircuit))?;
+        let bytes: Vec<u8> = (0_u8..=250).cycle().take(length).collect();
+        let inputs = ZkPublicInputs::try_copy_from_slice(&bytes)?;
+        let decoded = ZkDecodedPublicInputs::try_decode(circuit, &inputs)?;
+        let expected = |name: Name| {
+            prefix
+                .iter()
+                .chain(suffix)
+                .find(|(candidate, _)| *candidate == name)
+                .and_then(|(_, range)| bytes.get(range.clone()))
+        };
+        assert_eq!(
+            Some(decoded.challenge().as_slice()),
+            expected(Name::Challenge)
+        );
+        assert_eq!(
+            Some(decoded.audience_hash().as_slice()),
+            expected(Name::AudienceHash)
+        );
+        assert_eq!(
+            decoded
+                .transaction_data_hash()
+                .as_ref()
+                .map(<[_; 32]>::as_slice),
+            expected(Name::TransactionDataHash)
+        );
+        assert_eq!(
+            Some(decoded.expiry_unix().to_be_bytes().as_slice()),
+            expected(Name::ExpiryUnix)
+        );
+        assert_eq!(
+            decoded.session_binding().as_ref().map(<[_; 32]>::as_slice),
+            expected(Name::SessionBinding)
+        );
+        assert_eq!(
+            decoded.envelope_binding().as_ref().map(<[_; 32]>::as_slice),
+            expected(Name::EnvelopeBinding)
+        );
+        assert_eq!(
+            decoded
+                .credential_binding()
+                .as_ref()
+                .map(<[_; 32]>::as_slice),
+            expected(Name::CredentialBinding)
+        );
+        assert_eq!(
+            decoded.issuer_key.as_ref().map(|key| key.x.as_slice()),
+            expected(Name::IssuerPublicKeyX)
+        );
+        assert_eq!(
+            decoded.issuer_key.as_ref().map(|key| key.y.as_slice()),
+            expected(Name::IssuerPublicKeyY)
+        );
+        assert_eq!(
+            decoded
+                .value_length()
+                .map(u32::to_be_bytes)
+                .as_ref()
+                .map(<[_; 4]>::as_slice),
+            expected(Name::ValueLength)
+        );
+        assert_eq!(
+            decoded.value().as_ref().map(<[_; 64]>::as_slice),
+            expected(Name::Value)
+        );
+        assert_eq!(
+            decoded.claim_name_hash().as_ref().map(<[_; 32]>::as_slice),
+            expected(Name::ClaimNameHash)
+        );
+        assert!(decoded.persona_key.is_none());
+        checked += 1;
+    }
+    assert_eq!(checked, 20);
+    Ok(())
+}
+
 const fn transaction_bound_session_ref() -> ZkCircuitRef {
     ZkCircuitRef::new(
         ZkCredentialHashAlgorithm::Sha256,

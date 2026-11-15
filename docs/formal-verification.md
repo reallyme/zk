@@ -148,6 +148,13 @@ the BN254 scalar modulus. The specification compares two independent
 checks malformed widths from zero through 33 bytes around the exact field
 width. The raw framing harness preserves each canonical field's byte order.
 
+An independent v1 layout specification pins every named field, byte range,
+field order, and full compact length for the session, envelope, root, claim,
+and four-claim bundle descriptors. Kani quantifies over both compact
+families, both hash lanes, and every field position. Native regression tests
+decode each of those 20 circuit references against the same specification,
+including optional commitments, issuer coordinates, and scalar byte order.
+
 ## Rust claim bundle verifier
 
 The production Rust provider requires the session, credential-envelope,
@@ -174,8 +181,8 @@ trust root. The harnesses model SHA-256 on the short key fixtures, use a
 fixed capability record during fixture construction, and model stage
 verification as an external outcome. The deployment relies on collision
 resistance, authentic release admission, and the linked library's proof
-verification. The complete compact decoder's field mapping remains a
-separate obligation.
+verification. The canonical decoding and descriptor checks above cover the
+compact public-input boundary.
 
 ## Platform release-index admission
 
