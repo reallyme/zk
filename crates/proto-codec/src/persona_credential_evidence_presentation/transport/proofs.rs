@@ -22,6 +22,9 @@ const DIGEST_WIDTH: usize = 32;
 const ISSUED: u64 = 1;
 const EXPIRES: u64 = 2;
 
+#[path = "proofs/exact_transcript.rs"]
+mod transcript;
+
 #[kani::proof]
 fn prepared_transport_size_boundary() {
     let length: usize = kani::any();
@@ -46,6 +49,7 @@ fn canonical_decode_returns_same_owner() {
     let received: [u8; FIELD_WIDTH] = kani::any();
     let canonical: [u8; FIELD_WIDTH] = kani::any();
     let model_decodes: bool = kani::any();
+    let model_encodes: bool = kani::any();
     let request_is_current: bool = kani::any();
     let tag: u8 = kani::any();
     let now = if request_is_current { ISSUED } else { EXPIRES };
@@ -69,14 +73,18 @@ fn canonical_decode_returns_same_owner() {
             assert!(decoded.get());
             assert!(!encoded.replace(true));
             assert_eq!(*owner, (tag, canonical));
-            Zeroizing::new(owner.1.to_vec())
+            if model_encodes {
+                Ok(Zeroizing::new(owner.1.to_vec()))
+            } else {
+                Err(rejected(Reason::InvalidEncoding))
+            }
         },
     )
     .map_err(|error| error.reason());
     let should_encode = request_is_current && model_decodes;
     let expected = if !request_is_current {
         Err(Reason::RequestRejected)
-    } else if !should_encode || received != canonical {
+    } else if !should_encode || !model_encodes || received != canonical {
         Err(Reason::InvalidEncoding)
     } else {
         Ok((tag, canonical))
@@ -86,6 +94,7 @@ fn canonical_decode_returns_same_owner() {
     assert_eq!(encoded.get(), should_encode);
     kani::cover!(result.is_ok());
     kani::cover!(should_encode && result.is_err());
+    kani::cover!(should_encode && !model_encodes && received == canonical);
     kani::cover!(result == Err(Reason::RequestRejected));
 }
 

@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
-| P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, and release indexes. Extend the generated-field proofs to nested owners and compose the prepared request and authentication handlers and merge-loop contracts with their canonical re-encoding gates. Check cross-version separation and account for intentionally shared transcripts. |
+| P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, release indexes, and prepared request and holder-authentication messages. The prepared verifier uses the matched canonical request bytes for the signed binding. Extend the generated-field and merge-loop proofs to cover complete nested owners and check cross-version separation, including intentionally shared transcripts. |
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
 | P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
@@ -1270,7 +1270,11 @@ current-state fields. An authority error or a mismatch prevents acceptance.
 The protobuf verifier requires a current authenticated request, a bounded
 canonical presentation, the selected mode and hash lane, and the production
 suite. It compares the presentation's request bytes with the request held
-by the verifier. The four credential packages and the status package are
+by the verifier. The request encoding that passed this comparison stays
+with the authenticated request through the remaining steps. The verifier
+hashes those bytes under the request domain for the holder binding, and
+the same authenticated request supplies the nonce, audience, and expiry
+to the replay store. The four credential packages and the status package are
 serialized for holder authentication from the same messages converted for
 proof verification. The verified claim supplies the only holder key used
 by the live signature check.
@@ -1286,6 +1290,17 @@ independent unequal lengths through the first oversized supplied length.
 The short-input harness also checks a missing request. The harnesses assume
 correct protobuf serialization and use the actual constant-time slice
 comparison.
+
+The request admission harness models an encoder that returns three or four
+arbitrary bytes or fails. The real comparison returns the exact request owner
+and matched bytes, and rejects missing, unequal, and unencodable requests.
+A second harness follows a matched three-byte request with arbitrary contents
+through the authentication binding constructor. It requires one encoding and
+one request digest invocation over the admitted bytes. It models digest
+computation at the signing-domain boundary. The full-width comparison,
+generated writer, and signing preimage have separate proofs. An isolated
+mutation that re-encoded the typed request during signing failed the
+single-encoding assertion on a matching request.
 
 The stage handoff harness uses symbolic labeled packages and models
 serialization, conversion, proof verification, and the final authentication
@@ -1321,6 +1336,13 @@ before nonce consumption. The stage verifier also checks the exact proof,
 original public-input stream, circuit reference, and artifact identifier for
 each role. A valid signature over the original transcript under an unrelated
 key is rejected before nonce consumption.
+The native matrix independently hashes the exact request and authentication
+bytes and signs the result with P-256 for direct and OpenID4VP JWT requests,
+both persona modes, and both hash lanes. It rejects an old signature when
+the verifier's authenticated request and the embedded request are both
+replaced. A duplicate field inside either nested message fails before any
+proof verification, even when ordinary protobuf merges it into the same
+owner.
 
 A linked run with the pinned compiler, backend, and CRS checked all 20
 prepared stage proofs and matched the frozen mobile requests to fresh Noir
@@ -1376,11 +1398,12 @@ visits the fields in order, consumes their exact widths, and ends at the
 message boundary. The individual field proofs check the actual generated
 handlers, including digest bytes and timestamp values.
 
-Both entry points require the parsed message to re-encode to the exact
-received bytes before typed validation. Native tests check all 65 ordered
+Both entry points use the shared canonical wire gate to require the parsed
+message to re-encode to the exact received bytes before typed validation.
+Native tests check all 65 ordered
 pairs of timestamp widths and reject alternate wire encodings, unknown
 fields, and zero digests in each slot. Composition with the concrete
-generated owners and canonical re-encoding gate remains open.
+generated owners at the full merge-loop boundary remains open.
 
 Replacing the verifier-request prefix with the holder-authentication prefix
 in an isolated build failed the framer's exact-byte assertion. Substituting
@@ -1750,6 +1773,12 @@ The local 33-harness run under the revised limits passed in 12 minutes
 21 seconds, including compilation. The equal-length request comparison
 was the longest harness at 308 seconds. The three exact wire checks took
 less than four seconds each.
+
+The holder-authentication and replay harness took 276 seconds in the
+targeted request transcript run. The shared canonical gate's typed oversize
+and presentation owner checks took three and six seconds respectively. The
+request owner and signing handoff checks passed in 16 and nine seconds
+after separating admission from the signing path.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

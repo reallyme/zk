@@ -9,7 +9,8 @@
 //! an authority for those fields. Both direct and OpenID4VP adapters use this
 //! codec so that a signature cannot acquire different meanings by transport.
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
+use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 pub use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceMode;
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
@@ -164,6 +165,16 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
         signing_digest(REQUEST_DOMAIN, &encoded)
     }
 
+    #[cfg(any(feature = "native", feature = "wasm"))]
+    pub(crate) fn canonical_transcript(
+        &self,
+    ) -> Result<CanonicalPreparedRequest<'_>, ZkPersonaCredentialEvidenceAuthError> {
+        Ok(CanonicalPreparedRequest {
+            authenticated: self,
+            encoded: self.encode()?,
+        })
+    }
+
     /// Check the exclusive request expiry against the verifier's trusted time.
     pub fn validate_at(&self, now_unix: u64) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
         validate_request(self)?;
@@ -171,6 +182,29 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
             return Err(error(ZkPersonaCredentialEvidenceAuthReason::NotCurrent));
         }
         Ok(())
+    }
+}
+
+/// Carries the authenticated request and its canonical encoding together so
+/// transport admission, signature binding, and replay use the same owner.
+#[cfg(any(feature = "native", feature = "wasm"))]
+pub(crate) struct CanonicalPreparedRequest<'a> {
+    authenticated: &'a ZkPersonaCredentialEvidenceVerifierRequest,
+    encoded: Zeroizing<Vec<u8>>,
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+impl CanonicalPreparedRequest<'_> {
+    pub(crate) fn authenticated(&self) -> &ZkPersonaCredentialEvidenceVerifierRequest {
+        self.authenticated
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.encoded
+    }
+
+    fn digest(&self) -> Result<Digest32, ZkPersonaCredentialEvidenceAuthError> {
+        signing_digest(REQUEST_DOMAIN, self.as_bytes())
     }
 }
 
@@ -218,12 +252,41 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
         current_state: &[u8],
         request: &ZkPersonaCredentialEvidenceVerifierRequest,
     ) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
-        Ok(Self {
+        Ok(Self::from_package_digests(
+            mode,
+            evidence_proof_set,
+            current_state,
+            request.digest()?,
+        ))
+    }
+
+    #[cfg(any(feature = "native", feature = "wasm"))]
+    pub(crate) fn from_verified_transcript(
+        mode: ZkPersonaCredentialEvidenceMode,
+        evidence_proof_set: &[u8],
+        current_state: &[u8],
+        request: &CanonicalPreparedRequest<'_>,
+    ) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
+        Ok(Self::from_package_digests(
+            mode,
+            evidence_proof_set,
+            current_state,
+            request.digest()?,
+        ))
+    }
+
+    fn from_package_digests(
+        mode: ZkPersonaCredentialEvidenceMode,
+        evidence_proof_set: &[u8],
+        current_state: &[u8],
+        request_digest: Digest32,
+    ) -> Self {
+        Self {
             mode,
             evidence_proof_set_sha256: *Digest32::sha256(evidence_proof_set).as_bytes(),
             current_state_sha256: *Digest32::sha256(current_state).as_bytes(),
-            verifier_request_sha256: *request.digest()?.as_bytes(),
-        })
+            verifier_request_sha256: *request_digest.as_bytes(),
+        }
     }
 
     /// Recompute all three bindings from what the verifier actually accepts.
@@ -235,8 +298,18 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
         current_state: &[u8],
         request: &ZkPersonaCredentialEvidenceVerifierRequest,
     ) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
-        let expected =
-            Self::from_canonical_packages(mode, evidence_proof_set, current_state, request)?;
+        self.require_same_transcript(&Self::from_canonical_packages(
+            mode,
+            evidence_proof_set,
+            current_state,
+            request,
+        )?)
+    }
+
+    pub(crate) fn require_same_transcript(
+        &self,
+        expected: &Self,
+    ) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
         let matches = self.mode == expected.mode
             && bool::from(
                 self.evidence_proof_set_sha256
@@ -351,28 +424,10 @@ fn decode_canonical<Wire: Message>(
     encoded: &[u8],
     limit: usize,
 ) -> Result<Wire, ZkPersonaCredentialEvidenceAuthError> {
-    let wire = decode_wire::<Wire>(encoded, limit)?;
-    // The generated parser accepts protobuf aliases such as repeated
-    // singular fields. A signed transcript admits only the canonical bytes.
-    if encode_wire(&wire, limit)?.as_slice() != encoded {
-        return Err(error(
-            ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding,
-        ));
-    }
-    Ok(wire)
-}
-
-fn decode_wire<Wire: Message>(
-    encoded: &[u8],
-    limit: usize,
-) -> Result<Wire, ZkPersonaCredentialEvidenceAuthError> {
-    DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_element_memory_limit(limit)
-        .with_max_message_size(limit)
-        .with_unknown_field_limit(0)
-        .decode_from_slice::<Wire>(encoded)
-        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))
+    crate::canonical::decode_with_recursion_limit(encoded, limit, RECURSION_LIMIT, |wire: &Wire| {
+        encode_wire(wire, limit).map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))
+    })
+    .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))
 }
 
 fn signing_digest(

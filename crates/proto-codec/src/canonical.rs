@@ -14,20 +14,35 @@ pub(crate) fn decode<M: Message, B: AsRef<[u8]>>(
     maximum: usize,
     encode: impl FnOnce(&M) -> Result<B, ZkError>,
 ) -> Result<M, ZkError> {
+    decode_with_recursion_limit(bytes, maximum, EXACT_MESSAGE_RECURSION_LIMIT, encode)
+}
+
+pub(crate) fn decode_with_recursion_limit<M: Message, B: AsRef<[u8]>>(
+    bytes: &[u8],
+    maximum: usize,
+    recursion_limit: u32,
+    encode: impl FnOnce(&M) -> Result<B, ZkError>,
+) -> Result<M, ZkError> {
     admit(
         bytes,
         maximum,
-        |original| {
-            DecodeOptions::new()
-                .with_recursion_limit(EXACT_MESSAGE_RECURSION_LIMIT)
-                .with_unknown_field_limit(EXACT_MESSAGE_UNKNOWN_FIELD_LIMIT)
-                .with_element_memory_limit(maximum)
-                .with_max_message_size(maximum)
-                .decode_from_slice::<M>(original)
-                .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))
-        },
+        |original| parse(original, maximum, recursion_limit),
         encode,
     )
+}
+
+pub(crate) fn parse<M: Message>(
+    bytes: &[u8],
+    maximum: usize,
+    recursion_limit: u32,
+) -> Result<M, ZkError> {
+    DecodeOptions::new()
+        .with_recursion_limit(recursion_limit)
+        .with_unknown_field_limit(EXACT_MESSAGE_UNKNOWN_FIELD_LIMIT)
+        .with_element_memory_limit(maximum)
+        .with_max_message_size(maximum)
+        .decode_from_slice::<M>(bytes)
+        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))
 }
 
 fn admit<M, B: AsRef<[u8]>>(

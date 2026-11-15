@@ -8,7 +8,7 @@ use buffa::bytes::Buf;
 use buffa::encoding::{Tag, WireType};
 use buffa::{DecodeContext, DecodeError, DefaultInstance, EncodeSink, Message, SizeCache};
 
-use super::super::{decode_wire, AUTH_WIRE_LIMIT, RECURSION_LIMIT, REQUEST_WIRE_LIMIT};
+use super::super::{AUTH_WIRE_LIMIT, RECURSION_LIMIT, REQUEST_WIRE_LIMIT};
 
 #[kani::proof]
 #[kani::unwind(15)]
@@ -20,8 +20,9 @@ fn parser_visits_every_holder_field_and_consumes_the_message() {
     let mut bytes = [0_u8; 104];
     bytes[..2].copy_from_slice(&[0x08, mode]);
     write_digest_fields(&mut bytes[2..], [0x12, 0x1a, 0x22], &digests);
-    let trace = decode_wire::<FieldVisits<false>>(&bytes, AUTH_WIRE_LIMIT)
-        .expect("canonical holder fields are visited");
+    let trace =
+        crate::canonical::parse::<FieldVisits<false>>(&bytes, AUTH_WIRE_LIMIT, RECURSION_LIMIT)
+            .expect("canonical holder fields are visited");
     assert_eq!(trace.last_field, 4);
     assert_eq!(trace.mode, mode);
     kani::cover!(private);

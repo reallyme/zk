@@ -5,10 +5,12 @@
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::persona_credential_evidence_auth::{
-    ZkPersonaCredentialEvidenceAuthError as AuthError, ZkPersonaCredentialEvidenceAuthReason,
-    ZkPersonaCredentialEvidenceRequestProtocol as Protocol,
+    CanonicalPreparedRequest, ZkPersonaCredentialEvidenceAuthError as AuthError,
+    ZkPersonaCredentialEvidenceAuthReason, ZkPersonaCredentialEvidenceRequestProtocol as Protocol,
     ZkPersonaCredentialEvidenceResponseMode as ResponseMode,
+    ZkPersonaCredentialEvidenceVerifierRequest as Request,
 };
+use zeroize::Zeroizing;
 
 use super::{
     VerifiedPackages, ZkPersonaCredentialEvidenceHolderPublicKey,
@@ -16,8 +18,7 @@ use super::{
     ZkPersonaCredentialEvidencePresentationReason as Reason,
     ZkPersonaCredentialEvidenceReplayChallenge as Challenge,
     ZkPersonaCredentialEvidenceReplayError as ReplayError,
-    ZkPersonaCredentialEvidenceReplayStore as ReplayStore,
-    ZkPersonaCredentialEvidenceVerifierRequest as Request, HOLDER_SIGNATURE_BYTES,
+    ZkPersonaCredentialEvidenceReplayStore as ReplayStore, HOLDER_SIGNATURE_BYTES,
 };
 
 const HASH_BYTES: usize = 32;
@@ -38,7 +39,8 @@ static TRACE: AtomicU8 = AtomicU8::new(INITIAL);
 
 #[kani::proof]
 #[kani::unwind(66)]
-#[kani::stub(Auth::from_canonical_packages, model_package_digests)]
+#[kani::stub(Request::encode, model_canonical_request)]
+#[kani::stub(Auth::from_verified_transcript, model_package_digests)]
 #[kani::stub(Auth::verify_holder_signature, model_live_signature)]
 fn holder_auth_precedes_replay() {
     TRACE.store(INITIAL, Ordering::Relaxed);
@@ -50,6 +52,9 @@ fn holder_auth_precedes_replay() {
     let (evidence, status, request_digest) =
         kani::any::<([u8; HASH_BYTES], [u8; HASH_BYTES], [u8; HASH_BYTES])>();
     let request = request_for(mode, evidence, status, request_digest);
+    let transcript = request
+        .canonical_transcript()
+        .expect("modeled request encoder succeeds");
     let changes: u8 = kani::any();
     kani::assume(changes <= ALL_CHANGED);
     let position = usize::from(kani::any::<u8>());
@@ -59,7 +64,7 @@ fn holder_auth_precedes_replay() {
         mode,
         evidence: &evidence,
         current_state: &status,
-        request: &request,
+        request: &transcript,
         holder_key: holder_key(mode),
     };
     let signature_len = usize::from(kani::any::<u8>());
@@ -210,15 +215,17 @@ impl ReplayStore for ReplayModel<'_> {
 
 // The model uses separable 32-byte stand-ins for the three digests and checks
 // their sources before returning them. Production still compares every byte
-// of all three digests and the mode in validate_verified_packages.
+// of all three digests and the mode in require_same_transcript.
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
 fn model_package_digests(
     mode: Mode,
     evidence: &[u8],
     current_state: &[u8],
-    request: &Request,
+    transcript: &CanonicalPreparedRequest<'_>,
 ) -> Result<Auth, AuthError> {
     assert_eq!(TRACE.swap(PACKAGES, Ordering::Relaxed), INITIAL);
+    let request = transcript.authenticated();
+    assert_eq!(transcript.as_bytes(), &[request.nonce[0]]);
     assert_eq!(
         mode == Mode::PublicPersonaV1,
         request.protocol == Protocol::ReallyMeDirect
@@ -232,6 +239,11 @@ fn model_package_digests(
         current_state_sha256: request.verifier_policy_sha256,
         verifier_request_sha256: request.transport_context_sha256,
     })
+}
+
+#[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
+fn model_canonical_request(request: &Request) -> Result<Zeroizing<Vec<u8>>, AuthError> {
+    Ok(Zeroizing::new(vec![request.nonce[0]]))
 }
 
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]

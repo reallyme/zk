@@ -188,7 +188,8 @@ pub fn verify_persona_credential_evidence_presentation_with(
     AcceptedPersonaCredentialEvidencePresentation,
     ZkPersonaCredentialEvidencePresentationError,
 > {
-    let (mut wire, header) = transport::admit(presentation_bytes, authenticated_request, &policy)?;
+    let (mut wire, header, request) =
+        transport::admit(presentation_bytes, authenticated_request, &policy)?;
     let packages = stages::Stages {
         issuer_envelope: wire.issuer_envelope.take(),
         claim_root: wire.claim_root.take(),
@@ -222,14 +223,16 @@ pub fn verify_persona_credential_evidence_presentation_with(
             let auth_wire = wire.auth.take().ok_or_else(|| {
                 rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)
             })?;
-            let auth_canonical = Zeroizing::new(auth_wire.encode_to_vec());
+            let auth_canonical = Zeroizing::new(auth_wire.try_encode_to_vec().map_err(|_| {
+                rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)
+            })?);
             let auth = decode_persona_credential_evidence_presentation_auth(&auth_canonical)
                 .map_err(authentication_rejected)?;
             holder_authentication::VerifiedPackages {
                 mode: header.mode,
                 evidence,
                 current_state,
-                request: authenticated_request,
+                request: &request,
                 holder_key: verified.holder_key(),
             }
             .authenticate_and_consume(

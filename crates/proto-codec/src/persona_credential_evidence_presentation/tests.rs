@@ -6,3 +6,6 @@
 
 include!("tests/fixture.rs");
 include!("tests/cases.rs");
+
+#[path = "tests/request_transcript.rs"]
+mod request_transcript;

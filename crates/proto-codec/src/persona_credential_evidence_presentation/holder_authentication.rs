@@ -9,7 +9,7 @@ use reallyme_zk_api::persona_evidence::{
 };
 
 use crate::persona_credential_evidence_auth::{
-    ZkPersonaCredentialEvidencePresentationAuth, ZkPersonaCredentialEvidenceVerifierRequest,
+    CanonicalPreparedRequest, ZkPersonaCredentialEvidencePresentationAuth,
 };
 
 use super::{
@@ -28,7 +28,7 @@ pub(super) struct VerifiedPackages<'a> {
     pub(super) mode: ZkPersonaCredentialEvidenceMode,
     pub(super) evidence: &'a [u8],
     pub(super) current_state: &'a [u8],
-    pub(super) request: &'a ZkPersonaCredentialEvidenceVerifierRequest,
+    pub(super) request: &'a CanonicalPreparedRequest<'a>,
     pub(super) holder_key: ZkPersonaCredentialEvidenceHolderPublicKey,
 }
 
@@ -40,7 +40,14 @@ impl VerifiedPackages<'_> {
         nonce_consumer: &dyn ZkPersonaCredentialEvidenceReplayStore,
         now_unix: u64,
     ) -> Result<(), ZkPersonaCredentialEvidencePresentationError> {
-        auth.validate_verified_packages(self.mode, self.evidence, self.current_state, self.request)
+        let expected = ZkPersonaCredentialEvidencePresentationAuth::from_verified_transcript(
+            self.mode,
+            self.evidence,
+            self.current_state,
+            self.request,
+        )
+        .map_err(authentication_rejected)?;
+        auth.require_same_transcript(&expected)
             .map_err(authentication_rejected)?;
         let signature = <&[u8; HOLDER_SIGNATURE_BYTES]>::try_from(signature).map_err(|_| {
             rejected(ZkPersonaCredentialEvidencePresentationReason::HolderAuthenticationFailed)
@@ -50,10 +57,11 @@ impl VerifiedPackages<'_> {
 
         // Only a live signature under the verified holder key authorizes
         // spending this verifier's authenticated nonce.
+        let request = self.request.authenticated();
         let challenge = ZkPersonaCredentialEvidenceReplayChallenge::try_new(
-            &self.request.nonce,
-            &self.request.audience_sha256,
-            self.request.expires_at_unix,
+            &request.nonce,
+            &request.audience_sha256,
+            request.expires_at_unix,
         )
         .map_err(replay_rejected)?;
         nonce_consumer
