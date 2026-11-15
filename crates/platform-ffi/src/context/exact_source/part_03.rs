@@ -71,39 +71,6 @@ pub(crate) fn trusted_claim_bundle4_artifact_identity(
 }
 
 #[cfg(feature = "diagnostic-exact-source")]
-fn exact_source_artifact_identity(
-    circuit_ref: ZkCircuitRef,
-    source_closure_sha256: Digest32,
-    bytecode_sha256: Digest32,
-    verification_key_sha256: Digest32,
-) -> Result<ZkArtifactSetIdentity, ZkError> {
-    let circuit_name = exact_source_circuit_name(circuit_ref);
-    let capacity = EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN
-        .len()
-        .checked_add(circuit_name.len())
-        .and_then(|len| len.checked_add(1))
-        .and_then(|len| len.checked_add(ZkProofSuite::PRODUCTION.as_str().len()))
-        .and_then(|len| len.checked_add(1))
-        .and_then(|len| len.checked_add(96))
-        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
-    let mut material = Vec::new();
-    material
-        .try_reserve_exact(capacity)
-        .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
-    material.extend_from_slice(EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN);
-    material.extend_from_slice(circuit_name.as_bytes());
-    material.extend_from_slice(b"\n");
-    material.extend_from_slice(ZkProofSuite::PRODUCTION.as_str().as_bytes());
-    material.extend_from_slice(b"\n");
-    material.extend_from_slice(source_closure_sha256.as_bytes());
-    material.extend_from_slice(bytecode_sha256.as_bytes());
-    material.extend_from_slice(verification_key_sha256.as_bytes());
-    Ok(ZkArtifactSetIdentity::from_bytes(
-        *Digest32::sha256(material.as_slice()).as_bytes(),
-    ))
-}
-
-#[cfg(feature = "diagnostic-exact-source")]
 fn exact_source_circuit_dir(root: &Path, circuit_ref: ZkCircuitRef) -> PathBuf {
     root.join(circuit_ref.credential_hash_algorithm.source_dir())
         .join("families")

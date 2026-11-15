@@ -130,6 +130,63 @@ fn persona_credential_evidence_pins(
 }
 
 #[test]
+fn exact_source_pins_reject_a_different_revision_with_the_same_legacy_identity(
+) -> Result<(), ZkError> {
+    let other_revision = ZkCircuitRef::CURRENT_REVISION ^ 1;
+    for pin in common_credential_root_pins()? {
+        let changed = ZkCircuitRef {
+            revision: other_revision,
+            ..pin.circuit_ref()
+        };
+        let identity = exact_source_artifact_identity(
+            changed,
+            pin.source_closure_sha256(),
+            pin.bytecode_sha256(),
+            pin.verification_key_sha256(),
+        )?;
+        assert_eq!(identity, pin.artifact_identity_sha256());
+        let result = ReleaseCommonCredentialRootArtifactPin::try_new(
+            changed,
+            pin.source_lock_sha256(),
+            pin.source_closure_sha256(),
+            pin.bytecode_sha256(),
+            pin.verification_key_sha256(),
+            identity,
+        );
+        assert_eq!(
+            result.err().map(|error| error.reason()),
+            Some(ZkErrorReason::ArtifactMismatch)
+        );
+    }
+    for pin in persona_credential_evidence_pins()? {
+        let changed = ZkCircuitRef {
+            revision: other_revision,
+            ..pin.circuit_ref()
+        };
+        let identity = exact_source_artifact_identity(
+            changed,
+            pin.source_closure_sha256(),
+            pin.bytecode_sha256(),
+            pin.verification_key_sha256(),
+        )?;
+        assert_eq!(identity, pin.artifact_identity_sha256());
+        let result = ReleasePersonaCredentialEvidenceArtifactPin::try_new(
+            changed,
+            pin.source_lock_sha256(),
+            pin.source_closure_sha256(),
+            pin.bytecode_sha256(),
+            pin.verification_key_sha256(),
+            identity,
+        );
+        assert_eq!(
+            result.err().map(|error| error.reason()),
+            Some(ZkErrorReason::ArtifactMismatch)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn persona_credential_evidence_release_pins_reject_invalid_sets() -> Result<(), ZkError> {
     let base = valid_index()?;
     let pins = persona_credential_evidence_pins()?;

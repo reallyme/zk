@@ -16,7 +16,7 @@ use reallyme_zk_api::{
 };
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 #[cfg(feature = "diagnostic-exact-source")]
-use reallyme_zk_artifacts::Digest32;
+use reallyme_zk_artifacts::{exact_source_artifact_identity, Digest32};
 use reallyme_zk_artifacts::{
     common_credential_root_source_closure_from_lock, ArtifactKind,
     CommonCredentialRootArtifactLayout, PersonaCredentialEvidenceArtifactLayout,
@@ -40,8 +40,6 @@ const MAX_EXACT_SOURCE_ENTRIES: usize = 8192;
 const MAX_EXACT_SOURCE_DIRECTORIES: usize = 1024;
 #[cfg(feature = "diagnostic-exact-source")]
 const MAX_EXACT_SOURCE_DEPTH: usize = 32;
-#[cfg(feature = "diagnostic-exact-source")]
-const EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN: &[u8] = b"reallyme-zk-linked-all30-v1\n";
 #[cfg(feature = "diagnostic-exact-source")]
 pub(crate) const TRUSTED_EXACT_SOURCE_LOCK_SHA256: [u8; 32] = [
     0x30, 0x2c, 0x9a, 0x76, 0xc1, 0xce, 0xf9, 0x04, 0x5f, 0xf3, 0x62, 0x4e, 0xd8, 0x4b, 0xd7, 0xd9,

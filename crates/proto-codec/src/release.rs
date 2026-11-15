@@ -51,6 +51,9 @@ const PERSONA_CREDENTIAL_EVIDENCE_STAGES: [ZkCircuitStage; 6] = [
     ZkCircuitStage::EvidenceCurrentState,
 ];
 
+#[cfg(kani)]
+mod identity_proofs;
+
 /// Signed source and binary digests for one persona-credential-evidence program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReleasePersonaCredentialEvidenceArtifactPin {

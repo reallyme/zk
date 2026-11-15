@@ -129,45 +129,60 @@ impl Digest32 {
 }
 
 const EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN: &[u8] = b"reallyme-zk-linked-all30-v1\n";
+const EXACT_SOURCE_PREIMAGE_SEGMENTS: usize = 12;
 
 /// Derives the proof-facing identity of an exact compiled source artifact.
 ///
-/// Retaining this legacy domain preserves already generated proof identities;
-/// all five inputs are also checked against the signed release index.
+/// The legacy transcript binds the hash lane, source family, source stage,
+/// production suite, and the three content digests. Release admission checks
+/// the circuit revision and source-lock digest alongside this identity.
 pub fn exact_source_artifact_identity(
     circuit_ref: ZkCircuitRef,
     source_closure_sha256: Digest32,
     bytecode_sha256: Digest32,
     verification_key_sha256: Digest32,
 ) -> Result<ZkArtifactSetIdentity, ZkError> {
-    let circuit_name = [
-        circuit_ref.credential_hash_algorithm.source_dir(),
-        "families",
-        circuit_ref.family.source_dir(),
-        circuit_ref.stage.source_dir(),
-    ]
-    .join("/");
-    let capacity = EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN
-        .len()
-        .checked_add(circuit_name.len())
-        .and_then(|len| len.checked_add(1))
-        .and_then(|len| len.checked_add(ZkProofSuite::PRODUCTION.as_str().len()))
-        .and_then(|len| len.checked_add(1))
-        .and_then(|len| len.checked_add(96))
-        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
-    let mut material = Vec::new();
-    material
-        .try_reserve_exact(capacity)
-        .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
-    material.extend_from_slice(EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN);
-    material.extend_from_slice(circuit_name.as_bytes());
-    material.extend_from_slice(b"\n");
-    material.extend_from_slice(ZkProofSuite::PRODUCTION.as_str().as_bytes());
-    material.extend_from_slice(b"\n");
-    material.extend_from_slice(source_closure_sha256.as_bytes());
-    material.extend_from_slice(bytecode_sha256.as_bytes());
-    material.extend_from_slice(verification_key_sha256.as_bytes());
-    Ok(ZkArtifactSetIdentity::from_bytes(
-        *Digest32::sha256(material.as_slice()).as_bytes(),
-    ))
+    let mut hasher = Sha256::new();
+    for segment in exact_source_artifact_preimage(
+        circuit_ref,
+        &source_closure_sha256,
+        &bytecode_sha256,
+        &verification_key_sha256,
+    ) {
+        hasher.update(segment);
+    }
+    Ok(ZkArtifactSetIdentity::from_bytes(hasher.finalize().into()))
 }
+
+fn exact_source_artifact_preimage<'a>(
+    circuit_ref: ZkCircuitRef,
+    source_closure_sha256: &'a Digest32,
+    bytecode_sha256: &'a Digest32,
+    verification_key_sha256: &'a Digest32,
+) -> [&'a [u8]; EXACT_SOURCE_PREIMAGE_SEGMENTS] {
+    [
+        EXACT_SOURCE_ARTIFACT_IDENTITY_DOMAIN,
+        circuit_ref
+            .credential_hash_algorithm
+            .source_dir()
+            .as_bytes(),
+        b"/families/",
+        circuit_ref.family.source_dir().as_bytes(),
+        b"/",
+        circuit_ref.stage.source_dir().as_bytes(),
+        b"\n",
+        ZkProofSuite::PRODUCTION.as_str().as_bytes(),
+        b"\n",
+        source_closure_sha256.as_bytes(),
+        bytecode_sha256.as_bytes(),
+        verification_key_sha256.as_bytes(),
+    ]
+}
+
+#[cfg(kani)]
+#[path = "identity/proofs.rs"]
+mod proofs;
+
+#[cfg(test)]
+#[path = "identity/tests.rs"]
+mod tests;

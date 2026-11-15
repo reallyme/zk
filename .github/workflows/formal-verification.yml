@@ -83,6 +83,13 @@ jobs:
             harness_timeout: 30m
             suite_minutes: 55
             job_minutes: 75
+          - package: reallyme-zk-artifacts
+            features: ""
+            stubbing: false
+            jobs: 2
+            harness_timeout: 5m
+            suite_minutes: 8
+            job_minutes: 28
           - package: reallyme-zk-backend-bb
             features: ""
             stubbing: true

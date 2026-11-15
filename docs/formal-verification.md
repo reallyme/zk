@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
-| P1 | Encodings and domain separation | Extend the checked signing domains to the proof and release artifact transcripts. Compose the proved request and authentication field handlers and merge-loop contracts with the concrete generated owners and canonical re-encoding gate. Check cross-version separation and account for any transcript intentionally shared by several stages. |
+| P1 | Encodings and domain separation | Extend the transcript proofs to canonical proof packages, manifests, and release indexes. Compose the proved request and authentication field handlers and merge-loop contracts with the concrete generated owners and canonical re-encoding gate. Check cross-version separation and account for intentionally shared transcripts. The legacy exact-source artifact identity has its own framing and release revision checks. |
 | P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check that equivalent independently built witnesses agree on the statement and that each verifier rejects the other lane's circuit identity, key, and encoding. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
@@ -827,6 +827,37 @@ The caller must obtain the index digest from a trusted distribution channel.
 The proof assumes the canonical protobuf codec and SHA-256. The raw
 common-credential-root resolver also uses this admitted index.
 
+### Exact-source artifact identity
+
+The shared encoder streams the legacy transcript to SHA-256. It hashes
+the domain line `reallyme-zk-linked-all30-v1\n`, the source path
+`{hash}/families/{family}/{stage}\n`, the production proof suite followed
+by a newline, then the three fixed 32-byte digests for source closure,
+program bytecode, and verification key in that order. The packager,
+release-index decoder, and exact-source diagnostic loader use that
+encoder.
+
+Kani checks the actual transcript segments for every registered source
+circuit, arbitrary revisions, and arbitrary digest bytes. It checks the
+delimiter-free path components and distinguishes all 46 registry entries.
+The artifact prefix is disjoint from the five reviewed request,
+holder-authentication, status, credential-binding, and token-authorization
+prefixes. Native tests compare the streamed digest with the original
+concatenation for all 46 source circuits and with independent SHA-256
+vectors for both hash lanes.
+
+The legacy digest carries the source coordinate and content hashes.
+The revision and source-lock digest travel alongside it in the exact pin.
+With SHA-256 modeled at the identity boundary, Kani checks all 26 raw
+common-root and prepared source entries with nonzero digest fixtures.
+Both pin constructors reject any other revision before hashing, supply
+the exact source coordinate and content digest roles to the encoder,
+require the computed identity, and retain the exact pin. A native test
+recomputes the same legacy identity for another revision and confirms
+that each pin still rejects it. Swapping the bytecode and key digest
+segments in an isolated build fails the framing proof. Digest-level
+separation depends on SHA-256 collision resistance.
+
 ## Nine-slot common-credential-root verification
 
 The provider requires all nine slots in order. The two lineage proofs, two
@@ -1418,6 +1449,7 @@ the runner cancels externally can still lose the artifact.
 | Crate | Harness limit | Suite limit | Job limit |
 | --- | ---: | ---: | ---: |
 | API | 30 minutes | 55 minutes | 75 minutes |
+| Artifacts | 5 minutes | 8 minutes | 28 minutes |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes |
 | Protobuf codec | 12 minutes | 15 minutes | 35 minutes |
@@ -1472,6 +1504,11 @@ equal-length request comparison remained the longest harness at about
 321 seconds. The expanded 11-harness platform FFI suite passed in
 1 minute 34 seconds.
 
+The artifact identity suite passed all three harnesses in 41 seconds
+locally. The targeted exact-source release-pin proof took about
+10 seconds. The linked common-root regression passed against the
+retained release index in both hash lanes and persona modes.
+
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
 The four-claim membership and transcript checks took about 79 and 190
@@ -1511,6 +1548,7 @@ cargo install --locked kani-verifier@0.68.0
 cargo kani setup
 cargo fetch --locked
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-api --lib --features native --jobs 2 --harness-timeout 30m --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -p reallyme-zk-artifacts --lib --jobs 2 --harness-timeout 5m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --harness-timeout 25m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-platform-ffi --lib --jobs 2 --harness-timeout 25m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-proto-codec --lib --features native --jobs 2 --harness-timeout 12m --output-format terse
