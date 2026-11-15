@@ -7,7 +7,7 @@
 //! A package's declared slot, embedded raw inputs, source circuit, suite, and
 //! manifest identity must agree before any backend resolves a verification key.
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, MessageField};
 use reallyme_zk_api::{
     circuits::ZkCircuitRef,
     errors::{ZkError, ZkErrorReason},
@@ -19,7 +19,6 @@ use reallyme_zk_api::{
     proofs::{ZkProofBytes, ZkProofSuite, MAX_PROOF_BYTES},
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
-use zeroize::Zeroizing;
 
 use crate::artifact::{circuit_ref_to_proto, proof_suite_to_proto};
 use crate::domain::{circuit_ref_from_proto_message, proof_suite_from_proto};
@@ -90,20 +89,11 @@ const MAX_PREPARED_PACKAGE_BYTES: usize = MAX_PROOF_BYTES
 pub fn decode_persona_credential_evidence_stage_proof(
     bytes: &[u8],
 ) -> Result<ZkPersonaCredentialEvidenceStageProof, ZkError> {
-    if bytes.len() > MAX_PREPARED_PACKAGE_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let package = DecodeOptions::new()
-        .with_recursion_limit(PREPARED_PACKAGE_RECURSION_LIMIT)
-        .with_unknown_field_limit(0)
-        .with_element_memory_limit(MAX_PREPARED_PACKAGE_BYTES)
-        .with_max_message_size(MAX_PREPARED_PACKAGE_BYTES)
-        .decode_from_slice::<pb::ZkPersonaCredentialEvidenceStageProof>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    // Canonicality re-encoding contains proof bytes and token public inputs.
-    if Zeroizing::new(package.encode_to_vec()).as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let package = crate::canonical::decode_generated(
+        bytes,
+        MAX_PREPARED_PACKAGE_BYTES,
+        PREPARED_PACKAGE_RECURSION_LIMIT,
+    )?;
     persona_credential_evidence_stage_proof_from_proto(package)
 }
 
@@ -118,16 +108,53 @@ pub(crate) fn persona_credential_evidence_stage_proof_from_proto(
     let manifest = crate::artifact_identity::artifact_set_identity_from_proto(core::mem::take(
         &mut package.artifact_set_identity_sha256,
     ))?;
-    let mut nested = package
+    let nested = package
         .public_inputs
-        .take()
+        .as_option_mut()
         .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
-    if profile_from_proto(nested.mode)? != mode
-        || slot_from_proto(nested.proof_slot)? != slot
-        || circuit_ref_from_proto_message(core::mem::take(&mut nested.circuit_ref))? != circuit_ref
+    check_nested_stage(
+        mode,
+        slot,
+        circuit_ref,
+        nested.mode,
+        nested.proof_slot,
+        || circuit_ref_from_proto_message(core::mem::take(&mut nested.circuit_ref)),
+    )?;
+    ZkPersonaCredentialEvidenceStageProof::try_from_parts(
+        mode,
+        proof_suite,
+        manifest,
+        ZkProofBytes::try_from_bytes(core::mem::take(&mut package.proof))?,
+        ZkPersonaCredentialEvidenceRawPublicInputs::try_from_bytes(
+            circuit_ref,
+            core::mem::take(&mut nested.raw_fields),
+        )?,
+    )
+}
+
+fn check_nested_stage(
+    mode: ZkPersonaCredentialEvidenceMode,
+    slot: pb::ZkPersonaCredentialEvidenceProofSlot,
+    circuit_ref: ZkCircuitRef,
+    nested_mode: EnumValue<pb::ZkPersonaCredentialEvidenceMode>,
+    nested_slot: EnumValue<pb::ZkPersonaCredentialEvidenceProofSlot>,
+    resolve_nested_circuit: impl FnOnce() -> Result<ZkCircuitRef, ZkError>,
+) -> Result<ZkPersonaCredentialEvidenceSourceStage, ZkError> {
+    // Reject a profile or slot mismatch before resolving the nested circuit.
+    if profile_from_proto(nested_mode)? != mode
+        || slot_from_proto(nested_slot)? != slot
+        || resolve_nested_circuit()? != circuit_ref
     {
         return Err(ZkError::new(ZkErrorReason::StageMismatch));
     }
+    source_stage(mode, slot, circuit_ref)
+}
+
+fn source_stage(
+    mode: ZkPersonaCredentialEvidenceMode,
+    slot: pb::ZkPersonaCredentialEvidenceProofSlot,
+    circuit_ref: ZkCircuitRef,
+) -> Result<ZkPersonaCredentialEvidenceSourceStage, ZkError> {
     let stage = match (mode, slot) {
         (_, pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_ISSUER_ENVELOPE) => {
             ZkPersonaCredentialEvidenceSourceStage::IssuerEnvelope
@@ -154,16 +181,7 @@ pub(crate) fn persona_credential_evidence_stage_proof_from_proto(
     if stage.source_ref(circuit_ref.credential_hash_algorithm) != circuit_ref {
         return Err(ZkError::new(ZkErrorReason::StageMismatch));
     }
-    ZkPersonaCredentialEvidenceStageProof::try_from_parts(
-        mode,
-        proof_suite,
-        manifest,
-        ZkProofBytes::try_from_bytes(core::mem::take(&mut package.proof))?,
-        ZkPersonaCredentialEvidenceRawPublicInputs::try_from_bytes(
-            circuit_ref,
-            core::mem::take(&mut nested.raw_fields),
-        )?,
-    )
+    Ok(stage)
 }
 
 pub(crate) fn profile_from_proto(
@@ -224,32 +242,7 @@ pub(crate) fn persona_credential_evidence_stage_verification_from_proto(
     let circuit_ref = circuit_ref_from_proto_message(core::mem::take(&mut value.circuit_ref))?;
     let proof_suite = proof_suite_from_proto(value.proof_suite)?;
     proof_suite.require_production()?;
-    let stage = match (mode, slot) {
-        (_, pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_ISSUER_ENVELOPE) => {
-            ZkPersonaCredentialEvidenceSourceStage::IssuerEnvelope
-        }
-        (_, pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_CLAIM_ROOT) => {
-            ZkPersonaCredentialEvidenceSourceStage::ClaimRoot
-        }
-        (_, pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_SIGNED_VALIDITY) => {
-            ZkPersonaCredentialEvidenceSourceStage::SignedValidity
-        }
-        (
-            ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
-            pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_SELECTED_CLAIM,
-        ) => ZkPersonaCredentialEvidenceSourceStage::PublicClaim,
-        (
-            ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1,
-            pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_SELECTED_CLAIM,
-        ) => ZkPersonaCredentialEvidenceSourceStage::PrivateClaim,
-        (_, pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_CURRENT_STATE) => {
-            ZkPersonaCredentialEvidenceSourceStage::CurrentState
-        }
-        _ => return Err(ZkError::new(ZkErrorReason::StageMismatch)),
-    };
-    if stage.source_ref(circuit_ref.credential_hash_algorithm) != circuit_ref {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
+    let stage = source_stage(mode, slot, circuit_ref)?;
     Ok(ZkPersonaCredentialEvidenceStageVerificationReport {
         mode,
         stage,
@@ -261,3 +254,6 @@ pub(crate) fn persona_credential_evidence_stage_verification_from_proto(
 #[cfg(test)]
 #[path = "persona_credential_evidence_stage_proof/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+mod proofs;

@@ -2,18 +2,29 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use buffa::{Message, MessageField};
 use reallyme_zk_api::{
-    artifacts::ZkArtifactManifestDigest,
+    artifacts::{ZkArtifactManifestDigest, ZkArtifactSetIdentity},
     circuits::ZkCredentialHashAlgorithm,
     errors::{ZkError, ZkErrorReason},
     persona_evidence::{
         ZkPersonaCredentialEvidenceMode, ZkPersonaCredentialEvidenceRawPublicInputs,
         ZkPersonaCredentialEvidenceSourceStage, ZkPersonaCredentialEvidenceStageProof,
     },
-    proofs::{ZkProofBytes, ZkProofSuite},
+    proofs::{ZkProofBytes, ZkProofSuite, MAX_PROOF_BYTES},
 };
 
-use super::{decode_persona_credential_evidence_proof_set, ZkPersonaCredentialEvidenceProofSet};
+use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
+use zeroize::Zeroizing;
+
+use super::{
+    decode_persona_credential_evidence_proof_set, ZkPersonaCredentialEvidenceProofSet,
+    MAX_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SET_BYTES,
+};
+use crate::persona_credential_evidence_stage_proof::{
+    decode_persona_credential_evidence_stage_proof,
+    persona_credential_evidence_stage_proof_to_proto,
+};
 
 const FIELD_BYTES: usize = 32;
 const PROFILE: ZkPersonaCredentialEvidenceMode =
@@ -235,6 +246,157 @@ fn cross_token_wallet_evidence_fails_before_storage_acceptance() -> Result<(), Z
     assert_eq!(
         result.err().map(|error| error.reason()),
         Some(ZkErrorReason::BindingMismatch)
+    );
+    Ok(())
+}
+
+#[test]
+fn standalone_prepared_codecs_preserve_every_stage_and_its_payloads() -> Result<(), ZkError> {
+    for lane in [
+        ZkCredentialHashAlgorithm::Sha256,
+        ZkCredentialHashAlgorithm::Poseidon2,
+    ] {
+        for (mode, claim) in [
+            (
+                ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
+                ZkPersonaCredentialEvidenceSourceStage::PublicClaim,
+            ),
+            (
+                ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1,
+                ZkPersonaCredentialEvidenceSourceStage::PrivateClaim,
+            ),
+        ] {
+            let stages = [
+                ZkPersonaCredentialEvidenceSourceStage::IssuerEnvelope,
+                ZkPersonaCredentialEvidenceSourceStage::ClaimRoot,
+                ZkPersonaCredentialEvidenceSourceStage::SignedValidity,
+                claim,
+                ZkPersonaCredentialEvidenceSourceStage::CurrentState,
+            ];
+            let decode_stage = |stage: ZkPersonaCredentialEvidenceSourceStage| {
+                let marker = proof_marker(stage);
+                let proof_bytes = Zeroizing::new(vec![marker; MAX_PROOF_BYTES]);
+                let raw_inputs = Zeroizing::new(stage_fields(stage, 9, 10));
+                let circuit_ref = stage.source_ref(lane);
+                let manifest = ZkArtifactSetIdentity::from_bytes([marker; FIELD_BYTES]);
+                let original = ZkPersonaCredentialEvidenceStageProof::try_from_parts(
+                    mode,
+                    ZkProofSuite::PRODUCTION,
+                    manifest,
+                    ZkProofBytes::try_from_bytes(proof_bytes.to_vec())?,
+                    ZkPersonaCredentialEvidenceRawPublicInputs::try_copy_from_slice(
+                        circuit_ref,
+                        &raw_inputs,
+                    )?,
+                )?;
+
+                let wire = Zeroizing::new(
+                    persona_credential_evidence_stage_proof_to_proto(&original).encode_to_vec(),
+                );
+                let stage_proof = decode_persona_credential_evidence_stage_proof(&wire)?;
+                assert_eq!(stage_proof.mode(), mode);
+                assert_eq!(stage_proof.proof_suite(), ZkProofSuite::PRODUCTION);
+                assert_eq!(stage_proof.artifact_set_identity_sha256(), manifest);
+                assert_eq!(stage_proof.proof_bytes().as_bytes(), proof_bytes.as_slice());
+                assert_eq!(
+                    stage_proof.public_inputs().as_bytes(),
+                    raw_inputs.as_slice()
+                );
+                assert_eq!(stage_proof.public_inputs().circuit_ref(), circuit_ref);
+                assert_eq!(stage_proof.public_inputs().stage(), stage);
+                Ok(stage_proof)
+            };
+            let [issuer, root, validity, selected, current] = stages.map(decode_stage);
+            current?;
+            let sources = ZkPersonaCredentialEvidenceProofSet::try_from_parts(
+                issuer?, root?, validity?, selected?,
+            )?;
+            let original = sources.encode()?;
+            let decoded = decode_persona_credential_evidence_proof_set(&original)?;
+            assert_eq!(decoded.mode(), mode);
+            assert_eq!(decoded.credential_hash_algorithm(), lane);
+            assert_eq!(decoded.encode()?.as_slice(), original.as_slice());
+            for (actual, expected) in [
+                (decoded.issuer_envelope(), sources.issuer_envelope()),
+                (decoded.claim_root(), sources.claim_root()),
+                (decoded.signed_validity(), sources.signed_validity()),
+                (decoded.selected_claim(), sources.selected_claim()),
+            ] {
+                assert_eq!(
+                    actual.public_inputs().circuit_ref(),
+                    expected.public_inputs().circuit_ref()
+                );
+                assert_eq!(
+                    actual.public_inputs().as_bytes(),
+                    expected.public_inputs().as_bytes()
+                );
+                assert_eq!(
+                    actual.proof_bytes().as_bytes(),
+                    expected.proof_bytes().as_bytes()
+                );
+                assert_eq!(
+                    actual.artifact_set_identity_sha256(),
+                    expected.artifact_set_identity_sha256()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn standalone_proof_set_rejects_aliases_and_misrouted_slots() -> Result<(), ZkError> {
+    let proof = proof_set(9, 10)?;
+    let mut wire = pb::ZkPersonaCredentialEvidenceProofSet {
+        issuer_envelope: MessageField::some(persona_credential_evidence_stage_proof_to_proto(
+            &proof.issuer_envelope,
+        )),
+        claim_root: MessageField::some(persona_credential_evidence_stage_proof_to_proto(
+            &proof.claim_root,
+        )),
+        signed_validity: MessageField::some(persona_credential_evidence_stage_proof_to_proto(
+            &proof.signed_validity,
+        )),
+        selected_claim: MessageField::some(persona_credential_evidence_stage_proof_to_proto(
+            &proof.selected_claim,
+        )),
+        ..Default::default()
+    };
+    let mut duplicate = Zeroizing::new(wire.encode_to_vec());
+    let repeated = pb::ZkPersonaCredentialEvidenceProofSet {
+        selected_claim: wire.selected_claim.clone(),
+        ..Default::default()
+    };
+    duplicate.extend_from_slice(&Zeroizing::new(repeated.encode_to_vec()));
+    assert_eq!(
+        decode_persona_credential_evidence_proof_set(&duplicate)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::MalformedProtobuf)
+    );
+
+    core::mem::swap(&mut wire.issuer_envelope, &mut wire.claim_root);
+    let swapped = Zeroizing::new(wire.encode_to_vec());
+    assert_eq!(
+        decode_persona_credential_evidence_proof_set(&swapped)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::StageMismatch)
+    );
+    let oversized_length = MAX_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SET_BYTES
+        .checked_add(1)
+        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+    assert_eq!(
+        decode_persona_credential_evidence_proof_set(&vec![0; oversized_length])
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::MessageTooLarge)
+    );
+    assert_eq!(
+        decode_persona_credential_evidence_proof_set(&[])
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::MessageTooLarge)
     );
     Ok(())
 }

@@ -113,6 +113,48 @@ fn mismatched_nested_metadata_and_manifest_fail() {
 }
 
 #[test]
+fn prepared_package_requires_the_original_nested_circuit_reference() -> Result<(), ZkError> {
+    let mut original = package();
+    let reference = ZkPersonaCredentialEvidenceSourceStage::PrivateClaim;
+    let cross_lane =
+        circuit_ref_to_proto(reference.source_ref(ZkCredentialHashAlgorithm::Poseidon2));
+    let mut wrong_revision =
+        circuit_ref_to_proto(reference.source_ref(ZkCredentialHashAlgorithm::Sha256));
+    wrong_revision.circuit_revision = 2;
+    let mut unknown_family =
+        circuit_ref_to_proto(reference.source_ref(ZkCredentialHashAlgorithm::Sha256));
+    unknown_family.family = EnumValue::from(0_i32);
+    let cases = [
+        (MessageField::some(cross_lane), ZkErrorReason::StageMismatch),
+        (
+            MessageField::some(wrong_revision),
+            ZkErrorReason::UnsupportedCircuit,
+        ),
+        (
+            MessageField::some(unknown_family),
+            ZkErrorReason::UnknownCircuit,
+        ),
+        (MessageField::default(), ZkErrorReason::ArtifactMismatch),
+    ];
+    for (circuit_ref, reason) in cases {
+        original
+            .public_inputs
+            .as_option_mut()
+            .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?
+            .circuit_ref = circuit_ref;
+        // Re-encode the complete package to isolate metadata from wire canonicality.
+        let wire = zeroize::Zeroizing::new(original.encode_to_vec());
+        assert_eq!(
+            decode_persona_credential_evidence_stage_proof(&wire)
+                .err()
+                .map(|error| error.reason()),
+            Some(reason)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn unknown_or_duplicated_wire_fields_fail_canonical_admission() {
     let mut unknown = package().encode_to_vec();
     unknown.extend_from_slice(&[0x98, 0x06, 0x01]);

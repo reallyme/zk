@@ -12,9 +12,9 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Requalify the checker for new opcodes or compiler versions. |
+| P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend concrete parser and metadata proofs for the remaining exported protobuf codecs. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend concrete parser and metadata proofs for the remaining exported protobuf codecs, including baseline exact proofs, raw common-root inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -551,6 +551,37 @@ whole-parser Kani harnesses timed out at 150 seconds each. The bounded gate
 and generated field checks do not establish whole-message parser behavior
 for arbitrary nested payloads. Replacing the gate's byte comparison with
 length equality in an isolated run failed the acceptance assertion.
+
+### Standalone prepared proof admission
+
+The stage-package and four-proof Wallet evidence decoders compare the
+generated encoding directly against the original slice. They keep their
+existing byte, element-memory, recursion, and unknown-field limits. The
+streaming comparison requires every emitted byte and the complete length
+to match, without allocating a second whole-package encoding.
+
+Kani checks the stage-to-circuit lookup against the wire slot numbers and
+the full registered circuit set. It quantifies over both disclosure modes,
+all wire mode and slot discriminants, and arbitrary circuit revisions.
+The nested metadata check requires the public-input owner to declare the
+same mode, slot, and exact circuit as the outer package. It checks the
+actual admission logic with typed circuit resolution modeled to return a
+registered reference or one of the converter's typed errors. Mismatched
+mode and slot declarations cannot invoke the resolver.
+A separate four-slot check quantifies over independently selected modes,
+registered circuit coordinates, revisions, and proof suites. It checks
+the Wallet evidence slot order and the typed rejection for the first
+inadmissible source.
+
+Native tests exercise every stage in each mode and lane with maximum-size
+proof bytes. The standalone stage and set decoders preserve the source
+circuit, artifact identity, proof bytes, and original raw public inputs.
+The concrete circuit decoder rejects a missing reference, a wrong
+revision, an unknown circuit family, and a reference to the same stage
+in the other hash lane.
+The proof-set decoder rejects duplicate and swapped slots, empty input,
+and oversized input. The compiled input layouts and cryptographic joins
+retain their own evidence.
 
 ## Canonical field decoding
 
@@ -2048,6 +2079,13 @@ about 2 and 34 seconds. The direct nested request loop attempt reached
 its three-minute local cap. The request frame proof checks the actual
 length handoff, and the field-loop and SMT proofs establish the result
 inside that bound.
+
+The standalone prepared metadata checks took about one second for stage
+routing, two seconds for nested metadata admission, and 11 seconds for
+all four Wallet evidence slots. Attempts that combined nested admission
+with generated message ownership and circuit resolution hit their local
+caps. The passing nested harness quantifies over typed resolution outcomes,
+and native decoder tests exercise the concrete circuit paths.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

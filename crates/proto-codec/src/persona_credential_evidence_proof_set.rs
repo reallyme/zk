@@ -9,9 +9,9 @@
 //! issuer-status authority can authenticate them. Current status and the live
 //! holder signature are deliberately outside this reusable record.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{Message, MessageField};
 use reallyme_zk_api::{
-    circuits::ZkCredentialHashAlgorithm,
+    circuits::{ZkCircuitRef, ZkCredentialHashAlgorithm},
     errors::{ZkError, ZkErrorReason},
     persona_evidence::{
         check_persona_credential_evidence_v1_joins, ZkPersonaCredentialEvidenceMode,
@@ -56,41 +56,21 @@ impl ZkPersonaCredentialEvidenceProofSet {
         selected_claim: ZkPersonaCredentialEvidenceStageProof,
     ) -> Result<Self, ZkError> {
         let mode = selected_claim.mode();
-        let selected_stage = match mode {
-            ZkPersonaCredentialEvidenceMode::PublicPersonaV1 => {
-                ZkPersonaCredentialEvidenceSourceStage::PublicClaim
-            }
-            ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1 => {
-                ZkPersonaCredentialEvidenceSourceStage::PrivateClaim
-            }
-        };
         let credential_hash_algorithm = selected_claim
             .public_inputs()
             .circuit_ref()
             .credential_hash_algorithm;
-        for (proof, stage) in [
-            (
+        require_source_slots(
+            mode,
+            credential_hash_algorithm,
+            [
                 &issuer_envelope,
-                ZkPersonaCredentialEvidenceSourceStage::IssuerEnvelope,
-            ),
-            (
                 &claim_root,
-                ZkPersonaCredentialEvidenceSourceStage::ClaimRoot,
-            ),
-            (
                 &signed_validity,
-                ZkPersonaCredentialEvidenceSourceStage::SignedValidity,
-            ),
-            (&selected_claim, selected_stage),
-        ] {
-            proof.proof_suite().require_production()?;
-            if proof.mode() != mode
-                || proof.public_inputs().circuit_ref()
-                    != stage.source_ref(credential_hash_algorithm)
-            {
-                return Err(ZkError::new(ZkErrorReason::StageMismatch));
-            }
-        }
+                &selected_claim,
+            ]
+            .map(SourceMetadata::from),
+        )?;
         let selected_join = selected_claim
             .public_inputs()
             .join(ZkProofSuite::PRODUCTION)?;
@@ -171,6 +151,51 @@ impl ZkPersonaCredentialEvidenceProofSet {
     }
 }
 
+#[derive(Clone, Copy)]
+struct SourceMetadata {
+    mode: ZkPersonaCredentialEvidenceMode,
+    circuit_ref: ZkCircuitRef,
+    suite: ZkProofSuite,
+}
+
+impl From<&ZkPersonaCredentialEvidenceStageProof> for SourceMetadata {
+    fn from(proof: &ZkPersonaCredentialEvidenceStageProof) -> Self {
+        Self {
+            mode: proof.mode(),
+            circuit_ref: proof.public_inputs().circuit_ref(),
+            suite: proof.proof_suite(),
+        }
+    }
+}
+
+fn require_source_slots(
+    mode: ZkPersonaCredentialEvidenceMode,
+    lane: ZkCredentialHashAlgorithm,
+    sources: [SourceMetadata; 4],
+) -> Result<(), ZkError> {
+    let selected_stage = match mode {
+        ZkPersonaCredentialEvidenceMode::PublicPersonaV1 => {
+            ZkPersonaCredentialEvidenceSourceStage::PublicClaim
+        }
+        ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1 => {
+            ZkPersonaCredentialEvidenceSourceStage::PrivateClaim
+        }
+    };
+    let slots = [
+        ZkPersonaCredentialEvidenceSourceStage::IssuerEnvelope,
+        ZkPersonaCredentialEvidenceSourceStage::ClaimRoot,
+        ZkPersonaCredentialEvidenceSourceStage::SignedValidity,
+        selected_stage,
+    ];
+    for (source, stage) in sources.into_iter().zip(slots) {
+        source.suite.require_production()?;
+        if source.mode != mode || source.circuit_ref != stage.source_ref(lane) {
+            return Err(ZkError::new(ZkErrorReason::StageMismatch));
+        }
+    }
+    Ok(())
+}
+
 /// Strictly decode Wallet-decrypted prepared credential evidence.
 ///
 /// The caller must still verify every proof under its pinned VK and check a
@@ -178,19 +203,14 @@ impl ZkPersonaCredentialEvidenceProofSet {
 pub fn decode_persona_credential_evidence_proof_set(
     bytes: &[u8],
 ) -> Result<ZkPersonaCredentialEvidenceProofSet, ZkError> {
-    if bytes.is_empty() || bytes.len() > MAX_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SET_BYTES {
+    if bytes.is_empty() {
         return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
     }
-    let wire = DecodeOptions::new()
-        .with_recursion_limit(PREPARED_CREDENTIAL_EVIDENCE_RECURSION_LIMIT)
-        .with_unknown_field_limit(0)
-        .with_element_memory_limit(MAX_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SET_BYTES)
-        .with_max_message_size(MAX_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SET_BYTES)
-        .decode_from_slice::<pb::ZkPersonaCredentialEvidenceProofSet>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    if Zeroizing::new(wire.encode_to_vec()).as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let wire = crate::canonical::decode_generated(
+        bytes,
+        MAX_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SET_BYTES,
+        PREPARED_CREDENTIAL_EVIDENCE_RECURSION_LIMIT,
+    )?;
     persona_credential_evidence_proof_set_from_proto(wire)
 }
 
@@ -260,3 +280,6 @@ pub(crate) fn canonical_credential_evidence_bytes(
 #[cfg(test)]
 #[path = "persona_credential_evidence_proof_set/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+mod proofs;
