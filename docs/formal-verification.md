@@ -30,7 +30,7 @@ linked regressions provide evidence at different boundaries.
 | --- | ---: | --- |
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
-| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The private claim has a holder-authorization proof. Signed validity and current state have exact status transcript, time and index checks, including the current-state selected bit and path depth. Verify the remaining issuer and persona signature edges, both claim variants' membership, and status root reconstruction. |
+| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The private claim has a holder-authorization proof. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. Verify the remaining issuer and persona signature edges and both claim variants' membership. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. Compare the raw ABIs to the compiled layouts. |
 
 ### Applicability
@@ -393,6 +393,20 @@ checks the depth equality for every possible count from one to 3,907.
 Ranged arithmetic and the field modulus bound the comparison equations over
 the integers. Removing the path length equality fails the check in both
 lanes.
+
+The status tree uses SHA-256 in both lanes. The checker traces the same
+private chunk used for the status bit to the exact leaf preimage,
+`RMCSL1 || chunk`. At every active level, the corresponding bit of
+`floor(status_index / 256)` selects the child order, least significant bit
+first. A zero bit places the accumulated digest on the left. The checker
+verifies both orders of `RMCSN1 || left || right`, including SHA-256
+padding and compression chaining. The remaining direction bits and siblings
+are zero. At each possible depth, the final preimage uses the exact
+accumulated digest regardless of the inactive compression outputs.
+`SHA256(RMCSR1 || u64_be(status_length) || accumulated_digest)` equals all
+32 public root bytes. Mutations reorder child bytes and list length words,
+remove an inactive sibling's zero constraint, and drop a public root byte
+equality.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared

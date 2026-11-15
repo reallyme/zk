@@ -214,35 +214,10 @@ pub(super) fn verify_hash(
             return false;
         };
         prove_packing(segment, &mut values, byte_symbols);
-        let Some(Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Sha256Compression {
-            inputs,
-            hash_values,
-            outputs,
-        })) = before.get(position)
+        let Some(outputs) = compression(before.get(position), &values, Some((block, &state)))
         else {
             return false;
         };
-        if !hash_values
-            .iter()
-            .zip(&state)
-            .all(|(input, expected)| evaluate(*input, &values).as_ref() == Some(expected))
-            || !inputs
-                .iter()
-                .zip(block.as_chunks::<WORD_BYTES>().0)
-                .all(|(input, bytes)| evaluate(*input, &values) == Some(pack_word(bytes)))
-        {
-            return false;
-        }
-        if outputs
-            .iter()
-            .copied()
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-            != STATE_WORDS
-            || outputs.iter().any(|output| values.contains_key(output))
-        {
-            return false;
-        }
         for (slot, &output) in state.iter_mut().zip(outputs.iter()) {
             *slot = Affine::witness(output);
             values.insert(output, slot.clone());
@@ -253,6 +228,46 @@ pub(super) fn verify_hash(
         cursor = next;
     }
     true
+}
+
+pub(super) fn compression(
+    opcode: Option<&Opcode<F>>,
+    values: &Values,
+    expected: Option<(&[Affine; BLOCK_BYTES], &[Affine; STATE_WORDS])>,
+) -> Option<[Witness; STATE_WORDS]> {
+    let Opcode::BlackBoxFuncCall(BlackBoxFuncCall::Sha256Compression {
+        inputs,
+        hash_values,
+        outputs,
+    }) = opcode?
+    else {
+        return None;
+    };
+    if let Some((block, state)) = expected {
+        if !hash_values
+            .iter()
+            .zip(state)
+            .all(|(input, expected)| evaluate(*input, values).as_ref() == Some(expected))
+            || !inputs
+                .iter()
+                .zip(block.as_chunks::<WORD_BYTES>().0)
+                .all(|(input, bytes)| evaluate(*input, values) == Some(pack_word(bytes)))
+        {
+            return None;
+        }
+    }
+    let words = **outputs;
+    if words
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+        != STATE_WORDS
+        || words.iter().any(|output| values.contains_key(output))
+    {
+        return None;
+    }
+    Some(words)
 }
 
 pub(super) fn padded_message(preimage: &[Affine]) -> Option<Vec<Affine>> {

@@ -52,6 +52,13 @@ impl Affine {
         }
     }
 
+    pub(super) fn word_bytes(word: Witness) -> [Self; 4] {
+        [3, 2, 1, 0].map(|position| Self {
+            constant: F::zero(),
+            terms: BTreeMap::from([(Symbol::WordByte { word, position }, F::one())]),
+        })
+    }
+
     pub(super) fn add_scaled(&mut self, other: &Self, coefficient: F) {
         self.constant += other.constant * coefficient;
         for (&witness, &value) in &other.terms {

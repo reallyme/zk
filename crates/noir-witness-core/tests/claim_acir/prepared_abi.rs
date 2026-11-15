@@ -18,9 +18,11 @@ use reallyme_zk_api::{
 };
 
 use super::{
-    claim_circuit, load_artifact,
+    claim_circuit,
+    layout::DIGEST_BYTES,
+    load_artifact,
     merkle::{
-        inner::{status_bit, status_depth},
+        inner::{status_bit, status_depth, status_tree},
         prepared_authorization, prepared_binding, prepared_status, HashLane,
     },
     ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
@@ -124,13 +126,13 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 );
                 prepared_status::check_mutations(&circuit.opcodes, status)?;
                 if let prepared_status::StatusScope::CurrentState { length } = status.scope {
-                    let chunk_end = status_chunk_end(&artifact.abi, status_end)?;
+                    let (chunk_end, path_start, path_end) = status_path(&artifact.abi, status_end)?;
                     assert!(circuit
                         .private_parameters
                         .iter()
                         .copied()
-                        .filter(|witness| (status_end..chunk_end).contains(&witness.0))
-                        .eq((status_end..chunk_end).map(Witness)));
+                        .filter(|witness| (status_end..path_end).contains(&witness.0))
+                        .eq((status_end..path_end).map(Witness)));
                     assert_eq!(
                         status_bit::prove(&circuit.opcodes, status.status_index, status_end),
                         Ok(()),
@@ -138,7 +140,6 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                     );
                     status_bit::check_mutation(&circuit.opcodes, status.status_index, status_end)?;
                     let path_length = Witness(chunk_end);
-                    assert!(circuit.private_parameters.contains(&path_length));
                     let depth_binding = status_depth::prove(&circuit.opcodes, length, path_length);
                     assert!(
                         depth_binding.is_ok(),
@@ -150,6 +151,24 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                         path_length,
                         depth_binding?,
                     )?;
+                    let root_start = length
+                        .0
+                        .checked_sub(DIGEST_BYTES)
+                        .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidAbi))?;
+                    let tree = status_tree::Inputs {
+                        root_start,
+                        list_length: length,
+                        status_index: status.status_index,
+                        chunk_start: status_end,
+                        path_length,
+                        path_start,
+                    };
+                    assert_eq!(
+                        status_tree::prove(&circuit.opcodes, tree),
+                        Ok(()),
+                        "{lane:?} {stage:?} status Merkle path"
+                    );
+                    status_tree::check_mutations(&circuit.opcodes, tree)?;
                 }
             }
             let source = stage.source_ref(lane);
@@ -368,7 +387,7 @@ fn signed_status_inputs(
     ))
 }
 
-fn status_chunk_end(abi: &noirc_abi::Abi, start: u32) -> Result<u32, ClaimAcirError> {
+fn status_path(abi: &noirc_abi::Abi, start: u32) -> Result<(u32, u32, u32), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
     let witness = abi
         .parameters
@@ -386,7 +405,20 @@ fn status_chunk_end(abi: &noirc_abi::Abi, start: u32) -> Result<u32, ClaimAcirEr
     if name != "path_len" || !FieldValue::U32(0).matches(typ) {
         return Err(invalid);
     }
-    start.checked_add(32).ok_or(invalid)
+    let (name, typ) = fields.get(10).ok_or(invalid)?;
+    if name != "path"
+        || !matches!(typ, AbiType::Array { length, typ }
+            if *length == status_tree::PATH_DEPTH && FieldValue::Bytes(32, 0).matches(typ))
+    {
+        return Err(invalid);
+    }
+    let chunk_end = start.checked_add(DIGEST_BYTES).ok_or(invalid)?;
+    let path_start = chunk_end.checked_add(1).ok_or(invalid)?;
+    let path_end = status_tree::PATH_DEPTH
+        .checked_mul(DIGEST_BYTES)
+        .and_then(|size| path_start.checked_add(size))
+        .ok_or(invalid)?;
+    Ok((chunk_end, path_start, path_end))
 }
 
 #[derive(Clone, Copy)]

@@ -101,7 +101,7 @@ impl<'a> Equations<'a> {
             .filter_map(move |(n, d)| (*n == shift).then_some(*d))
     }
 
-    pub(super) fn direction_flags(&self, index: Witness, bit: u32) -> Vec<Witness> {
+    pub(super) fn direction_bits(&self, index: Witness, bit: u32) -> BTreeSet<Witness> {
         // The input is at most 32 bits. The quotient and remainder bounds
         // keep 2^shift * q + r below the field modulus, so this is ordinary
         // unsigned division.
@@ -112,10 +112,14 @@ impl<'a> Equations<'a> {
                 .map(|division| division.quotient)
                 .collect()
         };
-        let bits: BTreeSet<_> = parity_inputs
+        parity_inputs
             .into_iter()
             .flat_map(|input| self.divisions(input, 1).map(|division| division.remainder))
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn direction_flags(&self, index: Witness, bit: u32) -> Vec<Witness> {
+        let bits = self.direction_bits(index, bit);
         let mut flags = BTreeSet::new();
         for expression in &self.assertions {
             let ([(a, x, y)], [(b, flag)]) = (

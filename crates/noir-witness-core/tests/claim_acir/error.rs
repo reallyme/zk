@@ -64,4 +64,9 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPreparedStatusBitCheck { shift: u32 },
     MissingPreparedStatusChunkCount,
     MissingPreparedStatusPathDepth { chunks: u64 },
+    InvalidPreparedStatusTreeTrace,
+    InvalidPreparedStatusTreeLeaf,
+    InvalidPreparedStatusTreeNode { depth: u32, level: u32 },
+    InvalidPreparedStatusTreePadding { depth: u32, level: u32 },
+    InvalidPreparedStatusTreeRoot { depth: u32 },
 }
