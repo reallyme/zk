@@ -99,6 +99,21 @@ class FieldLemmaTests(unittest.TestCase):
             self.assertEqual(CHECKER["check_lemmas"]([address]), 1)
         self.assertIn("exceeded the solver timeout", error.getvalue())
 
+    def test_growing_at_an_exact_chunk_boundary_can_make_the_path_too_long(self) -> None:
+        width, _ = CHECKER["status_path_extent_lemmas"]()
+        condition = "(< width0 chunks)"
+        self.assertEqual(sum(condition in rule for rule in width.definitions), 2)
+        mutated = replace(
+            width,
+            definitions=tuple(
+                rule.replace(condition, "(<= width0 chunks)") for rule in width.definitions
+            ),
+            reachable=(),
+        )
+        with redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(CHECKER["check_lemmas"]([mutated]), 1)
+        self.assertIn("got ['sat', 'sat']", error.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

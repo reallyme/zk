@@ -142,10 +142,28 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
         replace(&mut invalid, field, changed)?;
         program.reject(&invalid, label)?;
     }
-    let mut reversed = right.table()?;
-    let wrong_root = branch(&attestation_leaf(&attestation)?, &right.siblings[0])?;
-    replace(&mut reversed, "active_status_root", value(wrong_root)?)?;
-    program.reject(&reversed, "root for the opposite child order")
+    let mut changed = right.table()?;
+    let genuine_leaf = attestation_leaf(&attestation)?;
+    let sibling = &right.siblings[0];
+    let issuer_leaf = hash(HashLane::Sha256, &[b"RMCSL1", &attestation])?;
+    for (label, root) in [
+        (
+            "root for the opposite child order",
+            branch(&genuine_leaf, sibling)?,
+        ),
+        (
+            "issuer chunk domain at the active leaf",
+            branch(sibling, &issuer_leaf)?,
+        ),
+        (
+            "issuer node domain at the active parent",
+            hash(HashLane::Sha256, &[b"RMCSN1", sibling, &genuine_leaf])?,
+        ),
+    ] {
+        replace(&mut changed, "active_status_root", value(root)?)?;
+        program.reject(&changed, label)?;
+    }
+    Ok(())
 }
 
 fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {

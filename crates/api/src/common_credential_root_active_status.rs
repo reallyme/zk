@@ -4,15 +4,14 @@
 
 //! Native admission of the exact active-attestation path proved by v1 Noir.
 
-use crypto_sha2_256::digest as sha256;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
-use zeroize::Zeroizing;
 
-use crate::common_root::ZkVerifiedRootStatusSnapshot;
+use crate::{
+    common_credential_root_status_hash::{active_leaf, active_node, fold_status_path},
+    common_root::ZkVerifiedRootStatusSnapshot,
+};
 
-const LEAF_DOMAIN: &[u8; 6] = b"RMSTL2";
-const NODE_DOMAIN: &[u8; 6] = b"RMSTN1";
 const HASH_BYTES: usize = 32;
 /// Maximum Merkle depth admitted by the common-credential-root v1 status circuit.
 pub const COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH: usize = 20;
@@ -51,9 +50,9 @@ impl ZkCommonCredentialRootActiveStatusError {
 
 /// Check a holder-private Merkle opening against a signed, authority-verified root.
 ///
-/// This duplicates the root-status circuit's `RMSTL2`/`RMSTN1` transcript so
-/// the wallet can reject an invalid witness before expensive proving. It does
-/// not replace the in-circuit check or the verifier's signed-snapshot policy.
+/// The wallet uses the root-status circuit's `RMSTL2`/`RMSTN1` transcript
+/// to reject an invalid witness before proving. Verifier admission also
+/// requires the circuit proof and a trusted signed snapshot.
 pub fn verify_common_credential_root_active_status_membership(
     snapshot: ZkVerifiedRootStatusSnapshot,
     now_unix: u64,
@@ -76,24 +75,12 @@ pub fn verify_common_credential_root_active_status_membership(
         ));
     }
 
-    let mut leaf = Zeroizing::new([0_u8; LEAF_DOMAIN.len() + HASH_BYTES]);
-    leaf[..LEAF_DOMAIN.len()].copy_from_slice(LEAF_DOMAIN);
-    leaf[LEAF_DOMAIN.len()..].copy_from_slice(attestation_id);
-    let mut current = Zeroizing::new(sha256(leaf.as_slice()).into_bytes());
-    let mut node = Zeroizing::new([0_u8; NODE_DOMAIN.len() + 2 * HASH_BYTES]);
-    node[..NODE_DOMAIN.len()].copy_from_slice(NODE_DOMAIN);
-    for (level, sibling) in siblings.iter().enumerate() {
-        let shift = u32::try_from(level)
-            .map_err(|_| error(ZkCommonCredentialRootActiveStatusReason::InvalidOpening))?;
-        let (left, right) = if (status_index >> shift) & 1 == 0 {
-            (current.as_slice(), sibling.as_slice())
-        } else {
-            (sibling.as_slice(), current.as_slice())
-        };
-        node[NODE_DOMAIN.len()..NODE_DOMAIN.len() + HASH_BYTES].copy_from_slice(left);
-        node[NODE_DOMAIN.len() + HASH_BYTES..].copy_from_slice(right);
-        *current = sha256(node.as_slice()).into_bytes();
-    }
+    let current = fold_status_path(
+        active_leaf(attestation_id),
+        u64::from(status_index),
+        siblings,
+        active_node,
+    );
     if !bool::from(current.as_slice().ct_eq(&snapshot.root())) {
         return Err(error(
             ZkCommonCredentialRootActiveStatusReason::RootMismatch,

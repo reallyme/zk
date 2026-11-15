@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::common_root::common_credential_root_issuer_status_opening;
+use reallyme_zk_api::common_root::{
+    common_credential_root_issuer_status_opening,
+    verify_common_credential_root_issuer_status_opening,
+};
 
 use super::{fixture_error, hash, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES};
 
@@ -122,7 +125,8 @@ impl StatusOpening {
         {
             return Err(mismatch);
         }
-        Ok(())
+        verify_common_credential_root_issuer_status_opening(&self.root, length, index, &opening)
+            .map_err(|_| mismatch)
     }
 }
 

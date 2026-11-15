@@ -8,15 +8,14 @@
 //! The holder opens only the 256-bit chunk containing its private status index
 //! in a circuit; the status index itself never becomes a verifier input.
 
-use crypto_sha2_256::digest as sha256;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-const LEAF_DOMAIN: &[u8; 6] = b"RMCSL1";
-const NODE_DOMAIN: &[u8; 6] = b"RMCSN1";
-const EMPTY_DOMAIN: &[u8; 6] = b"RMCSE1";
-const ROOT_DOMAIN: &[u8; 6] = b"RMCSR1";
+use crate::common_credential_root_status_hash::{
+    fold_status_path, issuer_empty, issuer_leaf as leaf, issuer_node as node, issuer_root as root,
+};
+
 const HASH_BYTES: usize = 32;
 const STATUS_BITS_PER_BYTE: u64 = 8;
 const STATUS_BITS_PER_CHUNK: u64 = 256;
@@ -142,16 +141,7 @@ pub fn verify_common_credential_root_issuer_status_opening(
             ZkCommonCredentialRootIssuerStatusReason::InvalidBitstring,
         ));
     }
-    let mut current = leaf(&opening.chunk);
-    for (level, sibling) in opening.siblings.iter().enumerate() {
-        let level = u32::try_from(level)
-            .map_err(|_| error(ZkCommonCredentialRootIssuerStatusReason::Capacity))?;
-        current = if (chunk_index >> level) & 1 == 0 {
-            node(&current, sibling)
-        } else {
-            node(sibling, &current)
-        };
-    }
+    let current = fold_status_path(leaf(&opening.chunk), chunk_index, &opening.siblings, node);
     let derived = root(length, &current);
     if !bool::from(derived.ct_eq(expected_root)) {
         return Err(error(
@@ -186,7 +176,7 @@ fn build(
     let width = chunk_count
         .checked_next_power_of_two()
         .ok_or_else(|| error(ZkCommonCredentialRootIssuerStatusReason::Capacity))?;
-    let empty = sha256(EMPTY_DOMAIN).into_bytes();
+    let empty = issuer_empty();
     let mut level = Vec::new();
     level
         .try_reserve_exact(width)
@@ -309,34 +299,15 @@ fn selected_bit_clear(
     Ok(value & (1_u8 << shift) == 0)
 }
 
-fn leaf(chunk: &[u8; COMMON_CREDENTIAL_ROOT_ISSUER_STATUS_CHUNK_BYTES]) -> [u8; HASH_BYTES] {
-    let mut preimage = [0_u8; LEAF_DOMAIN.len() + COMMON_CREDENTIAL_ROOT_ISSUER_STATUS_CHUNK_BYTES];
-    preimage[..LEAF_DOMAIN.len()].copy_from_slice(LEAF_DOMAIN);
-    preimage[LEAF_DOMAIN.len()..].copy_from_slice(chunk);
-    sha256(&preimage).into_bytes()
-}
-
-fn node(left: &[u8; HASH_BYTES], right: &[u8; HASH_BYTES]) -> [u8; HASH_BYTES] {
-    let mut preimage = [0_u8; NODE_DOMAIN.len() + 2 * HASH_BYTES];
-    preimage[..NODE_DOMAIN.len()].copy_from_slice(NODE_DOMAIN);
-    preimage[NODE_DOMAIN.len()..NODE_DOMAIN.len() + HASH_BYTES].copy_from_slice(left);
-    preimage[NODE_DOMAIN.len() + HASH_BYTES..].copy_from_slice(right);
-    sha256(&preimage).into_bytes()
-}
-
-fn root(length: u64, top: &[u8; HASH_BYTES]) -> [u8; HASH_BYTES] {
-    let mut preimage = [0_u8; ROOT_DOMAIN.len() + 8 + HASH_BYTES];
-    preimage[..ROOT_DOMAIN.len()].copy_from_slice(ROOT_DOMAIN);
-    preimage[ROOT_DOMAIN.len()..ROOT_DOMAIN.len() + 8].copy_from_slice(&length.to_be_bytes());
-    preimage[ROOT_DOMAIN.len() + 8..].copy_from_slice(top);
-    sha256(&preimage).into_bytes()
-}
-
 const fn error(
     reason: ZkCommonCredentialRootIssuerStatusReason,
 ) -> ZkCommonCredentialRootIssuerStatusError {
     ZkCommonCredentialRootIssuerStatusError { reason }
 }
+
+#[cfg(kani)]
+#[path = "common_credential_root_issuer_status/proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "common_credential_root_issuer_status/tests.rs"]

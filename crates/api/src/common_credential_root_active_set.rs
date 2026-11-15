@@ -7,19 +7,19 @@
 //! Publishing the whole ordered set lets a holder compute a current path
 //! without querying the authority for its private attestation identifier.
 
-use crypto_sha2_256::digest as sha256;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-use crate::common_root::{
-    verify_common_credential_root_active_status_membership, ZkVerifiedRootStatusSnapshot,
-    COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH,
+use crate::{
+    common_credential_root_status_hash::{active_leaf as leaf, active_node as node},
+    common_root::{
+        verify_common_credential_root_active_status_membership, ZkVerifiedRootStatusSnapshot,
+        COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH,
+    },
 };
 
 const HASH_BYTES: usize = 32;
-const LEAF_DOMAIN: &[u8; 6] = b"RMSTL2";
-const NODE_DOMAIN: &[u8; 6] = b"RMSTN1";
 const MAX_LEAVES: usize = 1_usize << COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH;
 type ActiveSetPath = Zeroizing<Vec<[u8; HASH_BYTES]>>;
 
@@ -223,21 +223,6 @@ fn build_tree(
         .first()
         .ok_or_else(|| error(ZkCommonCredentialRootActiveSetReason::InvalidSet))?;
     Ok((root, siblings))
-}
-
-fn leaf(id: &[u8; HASH_BYTES]) -> [u8; HASH_BYTES] {
-    let mut preimage = Zeroizing::new([0_u8; LEAF_DOMAIN.len() + HASH_BYTES]);
-    preimage[..LEAF_DOMAIN.len()].copy_from_slice(LEAF_DOMAIN);
-    preimage[LEAF_DOMAIN.len()..].copy_from_slice(id);
-    sha256(preimage.as_slice()).into_bytes()
-}
-
-fn node(left: &[u8; HASH_BYTES], right: &[u8; HASH_BYTES]) -> [u8; HASH_BYTES] {
-    let mut preimage = Zeroizing::new([0_u8; NODE_DOMAIN.len() + 2 * HASH_BYTES]);
-    preimage[..NODE_DOMAIN.len()].copy_from_slice(NODE_DOMAIN);
-    preimage[NODE_DOMAIN.len()..NODE_DOMAIN.len() + HASH_BYTES].copy_from_slice(left);
-    preimage[NODE_DOMAIN.len() + HASH_BYTES..].copy_from_slice(right);
-    sha256(preimage.as_slice()).into_bytes()
 }
 
 const fn error(

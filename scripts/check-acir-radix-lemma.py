@@ -17,6 +17,11 @@ NUMERATOR_BITS = 128
 RADIX_SHIFTS = range(1, 65)
 BYTE_RADIX = 256
 FIELD_BYTES = 32
+STATUS_BITS_PER_BYTE = 8
+STATUS_CHUNK_BYTES = 32
+STATUS_CHUNK_BITS = STATUS_BITS_PER_BYTE * STATUS_CHUNK_BYTES
+MAX_STATUS_LENGTH = 1_000_000
+MAX_STATUS_PATH_DEPTH = 12
 SOLVER_TIMEOUT_SECONDS = 30
 RELATIVE_EDIT_HAS_NO_ABSOLUTE_SHADOW = (
     "(=> relative_write (= (select absolute_present position) 0))"
@@ -326,6 +331,73 @@ def status_lookup_lemmas() -> list[Lemma]:
     return checks
 
 
+def status_path_extent_lemmas() -> list[Lemma]:
+    chunk_count = f"(div (+ length {STATUS_CHUNK_BITS - 1}) {STATUS_CHUNK_BITS})"
+    length_bound = f"(<= 1 length {MAX_STATUS_LENGTH})"
+    definitions = [
+        f"(define-fun chunks () Int {chunk_count})",
+        "(define-fun width0 () Int 1)",
+        "(define-fun depth0 () Int 0)",
+    ]
+    # The issuer status circuit doubles the width while it is too small.
+    # The compiled checker checks its depth for every admitted chunk count.
+    # Prove minimal width and the bit-length boundaries independently.
+    for level in range(MAX_STATUS_PATH_DEPTH):
+        grow = f"(< width{level} chunks)"
+        definitions.extend(
+            (
+                f"(define-fun width{level + 1} () Int"
+                f" (ite {grow} (* 2 width{level}) width{level}))",
+                f"(define-fun depth{level + 1} () Int"
+                f" (ite {grow} (+ depth{level} 1) depth{level}))",
+            )
+        )
+    width = f"width{MAX_STATUS_PATH_DEPTH}"
+    depth = f"depth{MAX_STATUS_PATH_DEPTH}"
+    powers = " ".join(
+        f"(and (= {width} {1 << level}) (= {depth} {level}))"
+        for level in range(MAX_STATUS_PATH_DEPTH + 1)
+    )
+    return [
+        Lemma(
+            "status path width is the least covering power of two",
+            ("length",),
+            (length_bound,),
+            f"(or (< {width} chunks) (and (> {width} 1) (>= (div {width} 2) chunks))"
+            f" (not (or {powers})))",
+            (
+                f"(and (= length 1) (= {depth} 0))",
+                f"(and (= length {STATUS_CHUNK_BITS}) (= {depth} 0))",
+                f"(and (= length {STATUS_CHUNK_BITS + 1}) (= {depth} 1))",
+                f"(and (= length {MAX_STATUS_LENGTH}) (= {depth} {MAX_STATUS_PATH_DEPTH}))",
+            ),
+            definitions=tuple(definitions),
+        ),
+        Lemma(
+            "a signed status index selects a real chunk and the original list bit",
+            ("length", "index"),
+            (length_bound, "(<= 0 index)", "(< index length)"),
+            "(or (< chunk 0) (>= chunk chunks)"
+            f" (distinct (+ (* {STATUS_CHUNK_BYTES} chunk) byte) (div index {STATUS_BITS_PER_BYTE}))"
+            f" (distinct shift (mod index {STATUS_BITS_PER_BYTE})))",
+            (
+                "(and (= length 1) (= index 0) (= byte 0) (= shift 0))",
+                f"(and (= length {STATUS_CHUNK_BITS}) (= index {STATUS_CHUNK_BITS - 1})"
+                f" (= byte {STATUS_CHUNK_BYTES - 1}) (= shift {STATUS_BITS_PER_BYTE - 1}))",
+                f"(and (= index {STATUS_CHUNK_BITS}) (= chunk 1) (= byte 0) (= shift 0))",
+                f"(and (= length {MAX_STATUS_LENGTH}) (= index {MAX_STATUS_LENGTH - 1}))",
+            ),
+            definitions=(
+                f"(define-fun chunks () Int {chunk_count})",
+                f"(define-fun chunk () Int (div index {STATUS_CHUNK_BITS}))",
+                f"(define-fun offset () Int (mod index {STATUS_CHUNK_BITS}))",
+                f"(define-fun byte () Int (div offset {STATUS_BITS_PER_BYTE}))",
+                f"(define-fun shift () Int (mod offset {STATUS_BITS_PER_BYTE}))",
+            ),
+        ),
+    ]
+
+
 def check_lemmas(lemmas: list[Lemma]) -> int:
     queries = ["(set-logic QF_AUFLIA)"]
     for lemma in lemmas:
@@ -383,6 +455,7 @@ def main() -> int:
         + canonical_encoding_lemmas()
         + unsigned_comparison_lemmas()
         + status_lookup_lemmas()
+        + status_path_extent_lemmas()
         + [memory_address_lemma(), guarded_memory_lemma()]
     )
 

@@ -260,14 +260,37 @@ impl Source<'_> {
         let statement = self.statement(BASE, 1, 0, REVOCATION, &dirty)?;
         self.program
             .reject(&statement.table()?, "nonzero unused sibling")?;
-        let (mut reversed, _) = StatusOpening::build(two_chunks, CHUNK_BITS, false)?;
-        reversed.root = commit(
-            two_chunks,
-            &node(&leaf(&reversed.chunk)?, &reversed.siblings[0])?,
-        )?;
-        let statement = self.statement(BASE, two_chunks, CHUNK_BITS, REVOCATION, &reversed)?;
-        self.program
-            .reject(&statement.table()?, "root for the opposite child order")
+        let (mut opening, _) = StatusOpening::build(two_chunks, CHUNK_BITS, false)?;
+        let genuine_leaf = leaf(&opening.chunk)?;
+        let sibling = &opening.siblings[0];
+        let top = node(sibling, &genuine_leaf)?;
+        let active_leaf = hash(HashLane::Sha256, &[b"RMSTL2", &opening.chunk])?;
+        let active_node = hash(HashLane::Sha256, &[b"RMSTN1", sibling, &genuine_leaf])?;
+        let other_length = two_chunks.checked_add(1).ok_or_else(fixture_error)?;
+        for (label, root) in [
+            (
+                "root for the opposite child order",
+                commit(two_chunks, &node(&genuine_leaf, sibling)?)?,
+            ),
+            (
+                "active leaf domain at the issuer chunk",
+                commit(two_chunks, &node(sibling, &active_leaf)?)?,
+            ),
+            (
+                "active node domain at the issuer parent",
+                commit(two_chunks, &active_node)?,
+            ),
+            ("unwrapped issuer tree digest", top),
+            (
+                "issuer root for another bit length",
+                commit(other_length, &top)?,
+            ),
+        ] {
+            opening.root = root;
+            let statement = self.statement(BASE, two_chunks, CHUNK_BITS, REVOCATION, &opening)?;
+            self.program.reject(&statement.table()?, label)?;
+        }
+        Ok(())
     }
 
     fn statement(

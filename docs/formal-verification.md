@@ -12,12 +12,12 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Statement coverage | Record the independent statement, compiled constraint check, modeled primitives, and verifier acceptance proof for each production decision. Check any implication that is still supported only by examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Requalify the checker for new opcodes or compiler versions. |
-| P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
-| P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, release indexes, and prepared request and holder-authentication messages. The prepared verifier retains the canonical bytes used in the signed bindings. Extend the generated-field and merge-loop proofs to cover complete nested owners and check cross-version separation, including intentionally shared transcripts. |
-| P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports, typed error outcomes, and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
-| P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining operation families. Measure worst-case accepted work and queueing with cold assets and deployment concurrency. Exercise service cancellation during queueing, proof verification, and durable commit, and check capacity recovery and receipt lookup. |
-| P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library and the Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public-input and rejection vectors. |
+| P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Requalify the checker for new opcodes or compiler versions. |
+| P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
+| P1 | Encodings and domain separation | Compose the generated-field and merge-loop proofs for complete nested request and holder-authentication owners. Require equality of the admitted bytes, the complete decoded owner, and the fields used in the authenticated statement. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
+| P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
+| P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
 
 ### Evidence by method
 
@@ -81,14 +81,14 @@ Run `python3 scripts/check-acir-radix-lemma.py` with Z3 on `PATH` to check
 the arithmetic independently. The integer model expresses BN254 field
 equality as congruence. It covers power-of-two
 radices through 2^64, byte packing across all 32 widths, comparison with
-the field modulus, bounded 32- and 64-bit comparisons, status-bit selection,
-and separation of absolute from cursor-relative memory addresses. An
-array model proves that each guarded write preserves the relation between
-the concrete array and the checker's sparse edit maps for every observed
-address. Disabled writes store the old value. The model admits elision
-of an edit when the new value equals the original and requires the
-absolute and cursor-relative edits to be disjoint. Removing any of the
-alias or elision premises permits a divergent read in the model. The
+the field modulus, bounded 32- and 64-bit comparisons, status path depth
+and bit selection, and separation of absolute from cursor-relative memory
+addresses. An array model proves that each guarded write preserves the
+relation between the concrete array and the checker's sparse edit maps
+for every observed address. Disabled writes store the old value. The
+model admits elision of an edit when the new value equals the original.
+It requires absolute and cursor-relative edits to be disjoint. Removing
+any of the alias or elision premises permits a divergent read. The
 checks require satisfiable premises and an unsatisfiable counterexample
 query for each lemma, with additional reachable boundaries for byte
 encoding, comparisons, and status lookup. The compiled checker separately
@@ -737,6 +737,15 @@ root bytes. Mutations remove the depth bound, change node input order,
 remove unused sibling padding, and drop an equation binding a public
 root byte.
 
+The native publisher and wallet verifier share the framing helpers for
+`RMSTL2` and `RMSTN1`. Kani checks every byte of the six status
+hash frames, including the issuer-list padding and length commitment,
+with SHA-256 modeled at its input and output boundary. A separate proof
+checks the order of every pair handed to the node function for any path
+depth from 0 to 20, any position, and arbitrary modeled node outputs.
+The compiled reference witnesses reject an active-set root formed with
+the issuer-list leaf domain or node domain in either hash lane.
+
 Both lineage circuits also prove the exact `RMRJOIN1` commitment to their
 private root, using the same join salt and request fields as their
 `RMSJOIN1` commitment. The Rust verifier compares the root join across
@@ -759,6 +768,21 @@ canonical path depth, and reconstructs the public root with the same
 `RMCSL1`, `RMCSN1`, and `RMCSR1` checks as prepared current state. It
 also checks that unused direction bits and siblings are zero.
 
+Both prepared and common-root fixtures compare the independent tree with
+the native opening builder and verifier. The issuer status witnesses
+reject the active-set leaf and node domains, a bare tree digest, and a
+root committed to a different bit length in both lanes. Kani checks bit
+selection for arbitrary chunk bytes and indices. A separate frame check
+compares the four issuer-list prefixes and the two active-set prefixes
+with the reviewed signed status and credential-binding prefixes.
+
+Z3 checks that the bounded width calculation gives the least covering
+power of two and that any in-range signed index selects a real chunk
+and the original list bit. The check reaches both sides of a chunk
+boundary and the maximum list length. Growing the width at an exact
+chunk boundary yields a counterexample. The ACIR checker independently
+checks the compiled path depth for every admitted chunk count.
+
 The compiled public and private claim, lineage, and issuer-status circuits
 all publish the lane hash of
 `CREDB1 || issuer_x || issuer_y || envelope_hash || claims_root ||
@@ -768,6 +792,14 @@ canonical digest bytes in the Poseidon2 lane. Swapping the envelope and
 root fails the check. Under collision resistance, the Rust credential
 join links the authenticated status data to the same issuer credential
 used by the claim and lineage proofs.
+
+Kani checks every byte of the 238-byte native frame for arbitrary field
+bytes and expiry. The paired baseline references compare the native
+derivation with the independently computed binding checked by their
+credential-root and claim circuits. The common-root references perform
+the same comparison for their stages. Both comparisons preserve the
+intentional reuse of `CREDB1` in the two families and exercise SHA-256
+and Poseidon2. The prepared credential binding uses `PRECB2`.
 
 ### Common credential root lineage derivation and reserved leaf
 
@@ -1910,6 +1942,8 @@ each passed in under 13 seconds.
 The holder boundary proof took 100 seconds. The request boundary proof
 passed in 213 seconds with an eight-bit cursor that covers all positions
 through the largest canonical request.
+The 38-harness codec suite passed locally in 14 minutes 55 seconds with
+two workers, including compilation, under its 25-minute suite cap.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 
@@ -1917,11 +1951,14 @@ The artifact identity suite passed all three harnesses in 41 seconds
 locally. The targeted exact-source release-pin proof took about
 10 seconds. The linked common-root regression passed against the
 retained release index in both hash lanes and persona modes.
+The five status-tree and credential-frame harnesses passed with a
+two-minute per-harness cap. The longest took 45 seconds.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
 The sealed common-root run with the paired presentation witnesses took
-74 seconds across its three tests. The targeted four-harness provider and
+74 seconds across its three tests. A later concurrent local run with the
+status-tree checks took 92 seconds. The targeted four-harness provider and
 proof-length run passed with a two-minute per-harness limit. Its longest
 harness took 27 seconds.
 The four-claim membership and transcript checks took about 79 and 190

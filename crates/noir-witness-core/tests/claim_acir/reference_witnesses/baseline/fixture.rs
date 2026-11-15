@@ -3,6 +3,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use p256::ecdsa::SigningKey;
+use reallyme_zk_api::{
+    common_root::{
+        derive_common_credential_root_credential_binding,
+        ZkCommonCredentialRootCredentialBindingInputs, ZkCommonCredentialRootRequestJoinContext,
+    },
+    keys::ZkIssuerPublicKey,
+};
 use reallyme_zk_noir_witness_core::{
     circuits::{
         credential_envelope_v1 as envelope, credential_root_v1 as root,
@@ -26,12 +33,12 @@ use zeroize::ZeroizeOnDrop;
 
 use super::super::{
     claim_leaf,
-    prepared::{compressed, coordinates, sign, uint, Coordinates},
+    prepared::{algorithm, compressed, coordinates, sign, uint, Coordinates},
     value, ClaimPath, ReferenceTree, DEPTH, MAX_VALUE, SALT,
 };
 use super::{
-    fixture_error, hash, ClaimAcirError, DigestBytes, HashLane, Kind, Program, Stage, BINDING,
-    EXPIRY, TRANSACTION,
+    fixture_error, hash, ClaimAcirError, DigestBytes, HashLane, Kind, Program, Reason, Stage,
+    BINDING, EXPIRY, TRANSACTION,
 };
 
 const ENVELOPE: DigestBytes = [0xcd; 32];
@@ -93,6 +100,43 @@ impl Reference {
         let leaf = claim_leaf(lane, &claim_name, claim.prefix, &SALT)?;
         let tree = ReferenceTree::build(lane, [(claim.index, leaf)])?;
         let root = tree.root()?;
+        let [issuer_x, issuer_y] = issuer;
+        let credential_binding = hash(
+            lane,
+            &[
+                b"CREDB1",
+                &issuer_x,
+                &issuer_y,
+                &ENVELOPE,
+                &root,
+                nonce,
+                audience,
+                &TRANSACTION,
+                &expires,
+            ],
+        )?;
+        let mismatch = ClaimAcirError(Reason::BaselineCredentialBindingReferenceMismatch);
+        let common_root_binding = derive_common_credential_root_credential_binding(
+            algorithm(lane),
+            ZkCommonCredentialRootCredentialBindingInputs {
+                issuer_key: ZkIssuerPublicKey {
+                    x: issuer_x,
+                    y: issuer_y,
+                },
+                envelope_hash: ENVELOPE,
+                claims_root: root,
+                request: ZkCommonCredentialRootRequestJoinContext {
+                    challenge: *nonce,
+                    audience_hash: *audience,
+                    transaction_data_hash: TRANSACTION,
+                },
+                expiry_unix: EXPIRY,
+            },
+        )
+        .map_err(|_| mismatch)?;
+        if common_root_binding != credential_binding {
+            return Err(mismatch);
+        }
         let mut padded = [0; MAX_VALUE];
         padded
             .get_mut(..claim.prefix.len())
@@ -133,20 +177,7 @@ impl Reference {
                     &expires,
                 ],
             )?,
-            credential_binding: hash(
-                lane,
-                &[
-                    b"CREDB1",
-                    &issuer[0],
-                    &issuer[1],
-                    &ENVELOPE,
-                    &root,
-                    nonce,
-                    audience,
-                    &TRANSACTION,
-                    &expires,
-                ],
-            )?,
+            credential_binding,
             session_sig: sign(
                 session_key,
                 &hash(

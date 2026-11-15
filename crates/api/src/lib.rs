@@ -29,6 +29,7 @@ mod common_credential_root_issuer_status;
 mod common_credential_root_joins;
 mod common_credential_root_lineage;
 mod common_credential_root_persona;
+mod common_credential_root_status_hash;
 mod common_credential_root_status_snapshot;
 mod common_credential_root_verification;
 mod credential_status_verification;

@@ -44,6 +44,7 @@ pub(super) enum ClaimAcirErrorReason {
     PreparedStatusReferenceMismatch,
     StatusOpeningReferenceMismatch,
     CommonRootReferenceMismatch,
+    BaselineCredentialBindingReferenceMismatch,
     BaselineReferenceRejected(ZkErrorReason),
     PublicInputDecoding,
     UnsupportedField,

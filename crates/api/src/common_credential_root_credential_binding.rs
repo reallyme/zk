@@ -67,6 +67,24 @@ pub fn derive_common_credential_root_credential_binding(
     credential_hash_algorithm: ZkCredentialHashAlgorithm,
     inputs: ZkCommonCredentialRootCredentialBindingInputs,
 ) -> Result<[u8; FIELD_BYTES], ZkError> {
+    let preimage = credential_binding_preimage(&inputs)?;
+    match credential_hash_algorithm {
+        ZkCredentialHashAlgorithm::Sha256 => Ok(sha2_256_digest(preimage.as_slice()).into_bytes()),
+        ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage.as_slice())
+            .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
+            .map_err(|error| {
+                ZkError::new(match error.reason() {
+                    Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
+                    Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
+                    _ => ZkErrorReason::BackendFailure,
+                })
+            }),
+    }
+}
+
+fn credential_binding_preimage(
+    inputs: &ZkCommonCredentialRootCredentialBindingInputs,
+) -> Result<Zeroizing<[u8; CREDENTIAL_BINDING_PREIMAGE_BYTES]>, ZkError> {
     let mut preimage = Zeroizing::new([0_u8; CREDENTIAL_BINDING_PREIMAGE_BYTES]);
     preimage[..CREDENTIAL_BINDING_DOMAIN.len()].copy_from_slice(CREDENTIAL_BINDING_DOMAIN);
     let mut cursor = CREDENTIAL_BINDING_DOMAIN.len();
@@ -89,18 +107,7 @@ pub fn derive_common_credential_root_credential_binding(
         .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?
         .copy_from_slice(&inputs.expiry_unix.to_be_bytes());
 
-    match credential_hash_algorithm {
-        ZkCredentialHashAlgorithm::Sha256 => Ok(sha2_256_digest(preimage.as_slice()).into_bytes()),
-        ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage.as_slice())
-            .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
-            .map_err(|error| {
-                ZkError::new(match error.reason() {
-                    Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
-                    Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
-                    _ => ZkErrorReason::BackendFailure,
-                })
-            }),
-    }
+    Ok(preimage)
 }
 
 fn write_field(
@@ -122,3 +129,7 @@ fn write_field(
 #[cfg(test)]
 #[path = "common_credential_root_credential_binding/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "common_credential_root_credential_binding/proofs.rs"]
+mod proofs;
