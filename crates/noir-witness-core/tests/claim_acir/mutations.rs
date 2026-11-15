@@ -5,7 +5,7 @@
 use acir::{
     circuit::{
         opcodes::{BlackBoxFuncCall, FunctionInput},
-        Circuit, Opcode,
+        Opcode,
     },
     native_types::Witness,
     AcirField, FieldElement,
@@ -18,10 +18,10 @@ use super::{
 };
 
 pub(super) fn check(
-    circuit: &Circuit<FieldElement>,
+    opcodes: &[Opcode<FieldElement>],
     inputs: &ClaimMembershipInputs,
 ) -> Result<(), ClaimAcirError> {
-    let mut missing_depth = circuit.opcodes.clone();
+    let mut missing_depth = opcodes.to_vec();
     missing_depth.retain(|opcode| {
         !matches!(opcode, Opcode::AssertZero(expression)
             if expression.mul_terms.is_empty()
@@ -33,7 +33,7 @@ pub(super) fn check(
         Err(ClaimAcirError(ClaimAcirErrorReason::MissingPathDepth))
     );
 
-    let mut missing_length_range = circuit.opcodes.clone();
+    let mut missing_length_range = opcodes.to_vec();
     missing_length_range.retain(|opcode| {
         !matches!(opcode, Opcode::BlackBoxFuncCall(BlackBoxFuncCall::RANGE {
             input: FunctionInput::Witness(witness), ..
@@ -44,7 +44,7 @@ pub(super) fn check(
         Err(ClaimAcirError(ClaimAcirErrorReason::MissingLengthRange))
     );
 
-    let mut missing_nonzero_length = circuit.opcodes.clone();
+    let mut missing_nonzero_length = opcodes.to_vec();
     missing_nonzero_length.retain(|opcode| {
         !matches!(opcode, Opcode::AssertZero(expression)
             if expression.linear_combinations.is_empty() && !expression.q_c.is_zero()
@@ -63,7 +63,7 @@ pub(super) fn check(
         ),
         (inputs.index, ClaimAcirErrorReason::MissingIndexBound),
     ] {
-        let mut missing_comparison = circuit.opcodes.clone();
+        let mut missing_comparison = opcodes.to_vec();
         missing_comparison.retain(|opcode| {
             !matches!(opcode, Opcode::AssertZero(expression)
                 if expression.mul_terms.is_empty() && expression.linear_combinations.len() == 3
@@ -84,7 +84,7 @@ pub(super) fn check(
             .checked_add(position)
             .ok_or(ClaimAcirError(ClaimAcirErrorReason::InvalidMutation))?,
     );
-    let mut missing_padding = circuit.opcodes.clone();
+    let mut missing_padding = opcodes.to_vec();
     missing_padding.retain(|opcode| {
         !matches!(opcode, Opcode::AssertZero(expression)
             if expression.q_c.is_zero() && expression.linear_combinations.is_empty()

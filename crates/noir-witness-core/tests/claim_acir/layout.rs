@@ -50,6 +50,62 @@ pub(super) struct ClaimMembershipInputs {
     pub(super) path_start: u32,
 }
 
+impl ClaimMembershipInputs {
+    pub(super) fn from_abi_tail(
+        abi: &Abi,
+        circuit: &Circuit<FieldElement>,
+        value_length: Witness,
+        value_start: u32,
+        name_start: u32,
+        root_start: u32,
+        salt_start: u32,
+    ) -> Result<Self, ClaimAcirError> {
+        let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+        let mut private = abi
+            .parameters
+            .iter()
+            .filter(|param| !param.is_public())
+            .rev();
+        for (name, shape) in [
+            ("path", Shape::Path),
+            ("path_len", Shape::Unsigned(INTEGER_BITS)),
+            ("index", Shape::Unsigned(INTEGER_BITS)),
+            ("salt", Shape::Bytes(SALT_BYTES)),
+        ] {
+            let field = private.next().ok_or(invalid)?;
+            if field.name != name || !shape.matches(&field.typ) {
+                return Err(invalid);
+            }
+        }
+        let index = salt_start.checked_add(SALT_BYTES).ok_or(invalid)?;
+        let path_length = index.checked_add(1).ok_or(invalid)?;
+        let path_start = path_length.checked_add(1).ok_or(invalid)?;
+        let end = Shape::Path
+            .field_count()
+            .and_then(|len| path_start.checked_add(len))
+            .ok_or(invalid)?;
+        if !circuit
+            .private_parameters
+            .iter()
+            .copied()
+            .filter(|witness| witness.0 >= salt_start)
+            .eq((salt_start..end).map(Witness))
+        {
+            return Err(invalid);
+        }
+        Ok(Self {
+            value_length,
+            value_start,
+            index: Witness(index),
+            path_length: Witness(path_length),
+            name_start,
+            root_start,
+            salt_start,
+            path_start,
+        })
+    }
+}
+
 impl ClaimInputs {
     pub(super) fn from_abi(
         abi: &Abi,

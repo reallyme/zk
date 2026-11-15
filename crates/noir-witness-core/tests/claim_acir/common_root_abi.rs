@@ -21,6 +21,11 @@ use super::{
     claim_circuit, load_artifact, ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
 
+#[path = "common_root_abi/claim.rs"]
+mod claim;
+#[path = "common_root_abi/lineage.rs"]
+mod lineage;
+
 const FIELD_BYTES: usize = 32;
 const CLAIM_VALUE_BYTES: usize = 64;
 const STATUS_PURPOSE: ZkIssuerStatusPurpose = ZkIssuerStatusPurpose::Suspension;
@@ -128,6 +133,23 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 .private_parameters
                 .iter()
                 .all(|witness| witness.0 >= count));
+            if matches!(
+                stage,
+                Stage::PublicPersonaClaim | Stage::PrivatePersonaClaim
+            ) {
+                assert_eq!(
+                    claim::check(source, &artifact.abi, circuit, count, &fields),
+                    Ok(()),
+                    "{source:?} claim membership and subject join"
+                );
+            }
+            if stage == Stage::Lineage {
+                assert_eq!(
+                    lineage::check_subject_join(&artifact.abi, circuit, count, &fields),
+                    Ok(()),
+                    "{source:?} lineage subject join"
+                );
+            }
             fields.check(source)?;
             verified_sources.push(source);
         }
@@ -400,6 +422,23 @@ impl Probe {
 
     fn digest(&self, name: &str) -> Result<[u8; FIELD_BYTES], ClaimAcirError> {
         self.payload(name)?.try_into().map_err(|_| invalid_abi())
+    }
+
+    fn witness_start(&self, name: &str) -> Result<u32, ClaimAcirError> {
+        let start = self
+            .field(name)?
+            .start
+            .checked_div(FIELD_BYTES)
+            .ok_or(invalid_abi())?;
+        u32::try_from(start).map_err(|_| invalid_abi())
+    }
+
+    fn request(&self) -> Result<[u32; 3], ClaimAcirError> {
+        Ok([
+            self.witness_start("challenge")?,
+            self.witness_start("audience_hash")?,
+            self.witness_start("transaction_data_hash")?,
+        ])
     }
 
     fn time(&self, name: &str) -> Result<u64, ClaimAcirError> {

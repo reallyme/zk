@@ -1110,7 +1110,7 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" prepared
 
-      - name: Verify common credential root raw public-input layouts
+      - name: Verify common credential root layouts and claim constraints
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" common-root
 

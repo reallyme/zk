@@ -94,6 +94,14 @@ fn input_bytes(start: u32, count: u32) -> Option<Vec<Witness>> {
     Some((start..start.checked_add(count)?).map(Witness).collect())
 }
 
+pub(super) fn locate_nonzero_salt_check(
+    opcodes: &[Opcode<F>],
+    constants: &Values,
+    salt: &[Witness],
+) -> Option<usize> {
+    zero_salt_contradiction(&Program::new(opcodes), constants, salt)
+}
+
 fn zero_salt_contradiction(
     program: &Program<'_>,
     constants: &Values,

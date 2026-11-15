@@ -19,9 +19,7 @@ use reallyme_zk_api::{
 
 use super::{
     check_membership, claim_circuit,
-    layout::{
-        ClaimMembershipInputs, CLAIM_TREE_DEPTH, CLAIM_VALUE_BYTES, DIGEST_BYTES, SALT_BYTES,
-    },
+    layout::{ClaimMembershipInputs, CLAIM_VALUE_BYTES, DIGEST_BYTES},
     load_artifact,
     merkle::{
         inner::{status_bit, status_depth, status_tree},
@@ -114,7 +112,7 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 let membership =
                     prepared_membership_inputs(&artifact.abi, circuit, hidden[1], signature_end)?;
                 assert_eq!(
-                    check_membership(hash_lane, circuit, &membership),
+                    check_membership(hash_lane, &circuit.opcodes, &membership),
                     Ok(()),
                     "{lane:?} {stage:?} claim membership"
                 );
@@ -417,59 +415,19 @@ fn prepared_membership_inputs(
     salt_start: u32,
 ) -> Result<ClaimMembershipInputs, ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
-    let mut private = abi
-        .parameters
-        .iter()
-        .filter(|param| !param.is_public())
-        .rev();
-    let path = private.next().ok_or(invalid)?;
-    let depth = private.next().ok_or(invalid)?;
-    let index = private.next().ok_or(invalid)?;
-    let salt = private.next().ok_or(invalid)?;
-    if path.name != "path"
-        || !matches!(&path.typ, AbiType::Array { length, typ }
-            if *length == CLAIM_TREE_DEPTH && FieldValue::Bytes(32, 0).matches(typ))
-        || depth.name != "path_len"
-        || !FieldValue::U32(0).matches(&depth.typ)
-        || index.name != "index"
-        || !FieldValue::U32(0).matches(&index.typ)
-        || salt.name != "salt"
-        || !matches!(&salt.typ, AbiType::Array { length, typ }
-            if *length == SALT_BYTES && FieldValue::Byte(0).matches(typ))
-    {
-        return Err(invalid);
-    }
-    let index = salt_start.checked_add(SALT_BYTES).ok_or(invalid)?;
-    let path_length = index.checked_add(1).ok_or(invalid)?;
-    let path_start = path_length.checked_add(1).ok_or(invalid)?;
-    let end = DIGEST_BYTES
-        .checked_mul(CLAIM_TREE_DEPTH)
-        .and_then(|len| path_start.checked_add(len))
-        .ok_or(invalid)?;
-    if !circuit
-        .private_parameters
-        .iter()
-        .copied()
-        .filter(|witness| witness.0 >= salt_start)
-        .eq((salt_start..end).map(Witness))
-    {
-        return Err(invalid);
-    }
-
     // The checked public ABI places the length after the credential binding,
     // followed by the 64 value bytes and the name digest.
     let value_start = CLAIM_VALUE_LENGTH.0.checked_add(1).ok_or(invalid)?;
     let name_start = value_start.checked_add(CLAIM_VALUE_BYTES).ok_or(invalid)?;
-    Ok(ClaimMembershipInputs {
-        value_length: CLAIM_VALUE_LENGTH,
+    ClaimMembershipInputs::from_abi_tail(
+        abi,
+        circuit,
+        CLAIM_VALUE_LENGTH,
         value_start,
-        index: Witness(index),
-        path_length: Witness(path_length),
         name_start,
         root_start,
         salt_start,
-        path_start,
-    })
+    )
 }
 
 fn private_fields<const N: usize>(

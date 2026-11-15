@@ -72,4 +72,6 @@ pub(super) enum ClaimAcirErrorReason {
     InvalidPreparedStatusTreeNode { depth: u32, level: u32 },
     InvalidPreparedStatusTreePadding { depth: u32, level: u32 },
     InvalidPreparedStatusTreeRoot { depth: u32 },
+    InvalidCommonRootSubjectJoin,
+    MissingCommonRootSubjectJoinSalt,
 }

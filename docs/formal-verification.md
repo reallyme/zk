@@ -31,7 +31,7 @@ linked regressions provide evidence at different boundaries.
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
-| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers both claim variants' membership and their subject joins with lineage. Verify the remaining attestation, active-set/status, lineage, issuer-status, claim authorization and credential-binding, and session statements. |
 
 ### Applicability
 
@@ -217,6 +217,24 @@ and the issuer-status key, list pointer, binding, and validation time.
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo common-root
 ```
+
+### Common credential root claim membership and subject join
+
+The compiled public and private claim circuits have the six-level
+`CLM1`, `LEAF1`, and `NODE1` membership checks in both lanes. The
+checker derives the disclosed value, name digest, hidden claim root, salt,
+and path from the exact ABI. It verifies all 64 value lengths, both
+directions at each Merkle level, and every byte of the hidden root.
+
+The public and private claim circuits and lineage circuits in both lanes
+bind the subject join to the exact SHA-256 transcript
+`RMSJOIN1 || subject_x || subject_y || join_salt || challenge ||
+audience_hash || transaction_data_hash`. The checker verifies all four
+compression blocks, the nonzero salt constraint, and the public digest
+equality. Reordering subject-key words or removing the salt check fails
+the compiled gate. The Rust join check compares these request-scoped
+subject commitments between the claim and lineage proofs. Relating equal
+commitments to equal hidden subjects uses SHA-256 collision resistance.
 
 ## Rust claim bundle verifier
 

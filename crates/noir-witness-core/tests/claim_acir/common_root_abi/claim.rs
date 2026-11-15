@@ -1,0 +1,95 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use acir::{circuit::Circuit, native_types::Witness, FieldElement};
+use noirc_abi::Abi;
+use reallyme_zk_api::circuits::{
+    ZkCircuitRef, ZkCircuitStage as Stage, ZkCredentialHashAlgorithm as Lane,
+};
+
+use crate::{
+    check_membership,
+    layout::{ClaimMembershipInputs, SIGNATURE_BYTES},
+    merkle::{common_root_subject_join, HashLane},
+    ClaimAcirError,
+};
+
+use super::{invalid_abi, Field, Probe, Width};
+
+pub(super) fn check(
+    source: ZkCircuitRef,
+    abi: &Abi,
+    circuit: &Circuit<FieldElement>,
+    public_count: u32,
+    public: &Probe,
+) -> Result<(), ClaimAcirError> {
+    let signature_bytes = usize::try_from(SIGNATURE_BYTES).map_err(|_| invalid_abi())?;
+    let mut private = abi.parameters.iter().filter(|param| !param.is_public());
+    let mut next_witness = public_count;
+    let mut take = |expected: Field| {
+        let arg = private.next().ok_or(invalid_abi())?;
+        let Width::Bytes(field_count) = expected.width else {
+            return Err(invalid_abi());
+        };
+        if !expected.matches(&arg.name, &arg.typ) {
+            return Err(invalid_abi());
+        }
+        let start = next_witness;
+        next_witness = start
+            .checked_add(u32::try_from(field_count).map_err(|_| invalid_abi())?)
+            .ok_or(invalid_abi())?;
+        Ok(start)
+    };
+    take(Field::digest("envelope_hash"))?;
+    let root = take(Field::digest("merkle_root"))?;
+    take(Field {
+        name: "issuer_subject_bind_sig",
+        width: Width::Bytes(signature_bytes),
+    })?;
+    let subject = [
+        take(Field::digest("pk_subject_x"))?,
+        take(Field::digest("pk_subject_y"))?,
+    ];
+    if source.stage == Stage::PrivatePersonaClaim {
+        take(Field::digest("pk_persona_x"))?;
+        take(Field::digest("pk_persona_y"))?;
+    }
+    take(Field {
+        name: "subject_link_sig",
+        width: Width::Bytes(signature_bytes),
+    })?;
+    let join_salt = take(Field::digest("join_salt"))?;
+    if !circuit
+        .private_parameters
+        .iter()
+        .copied()
+        .take_while(|witness| witness.0 < next_witness)
+        .eq((public_count..next_witness).map(Witness))
+    {
+        return Err(invalid_abi());
+    }
+    let inputs = ClaimMembershipInputs::from_abi_tail(
+        abi,
+        circuit,
+        Witness(public.witness_start("val_len")?),
+        public.witness_start("val_pub")?,
+        public.witness_start("name_hash")?,
+        root,
+        next_witness,
+    )?;
+    let join = common_root_subject_join::SubjectJoinInputs {
+        public_count,
+        public_join: public.witness_start("subject_join")?,
+        subject,
+        join_salt,
+        request: public.request()?,
+    };
+    let membership = common_root_subject_join::check(&circuit.opcodes, join)?;
+    let lane = match source.credential_hash_algorithm {
+        Lane::Sha256 => HashLane::Sha256,
+        Lane::Poseidon2 => HashLane::Poseidon2,
+        _ => return Err(invalid_abi()),
+    };
+    check_membership(lane, membership, &inputs)
+}
