@@ -2434,7 +2434,8 @@ the runner cancels externally can still lose the artifact.
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 23 passed, 7 min 51 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
-| Protobuf codec, each partition | 12 minutes | 25 minutes | 45 minutes | Earlier unpartitioned run with 38 harnesses took 14 min 55 s |
+| Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 39 passed, 22 min 18 s |
+| Protobuf codec, other modules | 12 minutes | 25 minutes | 45 minutes | 61 passed, 12 min 10 s |
 | Root-status authority | 12 minutes | 15 minutes | 35 minutes | 1 passed, 17 s |
 
 The measured suites include the proof build. The 99-harness unpartitioned
@@ -2446,6 +2447,11 @@ proof discovery. The fixed-prefix and timestamp proofs took about 42 and
 5 seconds in the targeted run. The previous combined request loop took
 328 seconds in the unpartitioned run. The exact-byte equality proof still
 executes the full production comparison through the maximum request length.
+The two codec partitions passed locally with Kani 0.68.0 and Crypto 0.4.2.
+The compiled inventories confirm that the selected names are disjoint and
+cover all 100 current harnesses. The runs partly overlapped on one Mac.
+The holder-authentication partition finished 2 minutes 42 seconds before
+its suite cap. Cold hosted runs are needed to measure the margin on Linux.
 The other rows use the status-tree and credential framing revision. These
 are local macOS results with the configured
 two workers per crate, except for the status authority, which uses one.
