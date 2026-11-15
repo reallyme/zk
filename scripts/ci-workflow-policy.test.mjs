@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { publicManifestVersions } from "./check-public-crate-baselines.mjs";
@@ -697,6 +698,27 @@ test("Rust CI proves the hash-pinned toolchain and Noir regressions", () => {
   assert.doesNotMatch(rustCi, /REALLYME_CRYPTO_REPO/u);
   assert.doesNotMatch(rustCi, /repository: reallyme\/noir(?:\n|\r)/u);
   assert.doesNotMatch(rustCi, /scripts\/test-production-circuits[.]sh/u);
+});
+
+test("CI schedules compiled constraint checks for every Noir circuit in both hash lanes", () => {
+  const production = jobSource(readWorkflow("rust-ci.yml"), "production-circuits");
+  const commands = [...production.matchAll(/^        run: scripts\/check-claim-acir[.]sh "\$NARGO"(?: ([a-z-]+))?$/gmu)];
+  const covered = new Set();
+  for (const [, scope] of commands) {
+    const args = ["scripts/check-claim-acir.sh", "--list-circuits"];
+    if (scope !== undefined) args.push(scope);
+    const paths = execFileSync("bash", args, { encoding: "utf8" }).trim().split("\n");
+    for (const path of paths) covered.add(path);
+  }
+
+  const packages = ["poseidon2", "sha256"].flatMap((lane) => {
+    const directory = `${lane}/families`;
+    return readdirSync(`circuits/${directory}`, { recursive: true })
+      .filter((path) => path.endsWith("/Nargo.toml"))
+      .map((path) => `${directory}/${path.slice(0, -"/Nargo.toml".length)}`);
+  });
+  assert.ok(packages.length > 0);
+  assert.deepEqual([...covered].sort(), packages.sort());
 });
 
 test("pinned toolchain lock matches CI installer and proving gates", () => {

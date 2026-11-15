@@ -12,11 +12,11 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for complex branch, packed-byte, and lookup constraints where the compiled proofs rely on subtle compiler lowering. The table below records the statement checks over the exact compiled artifacts. |
+| P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. The table below records the statement checks over the exact compiled artifacts. Add reference witnesses for boundary statements that should be satisfiable. |
 | P0 | Verifier composition | Check the baseline bundle's decoded cross-stage joins. Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
 | P0 | Public-input admission | Verify each native adapter forwards the admitted original field stream and verification result. The common-root raw public-input layouts are checked against the pinned compiled ABIs. |
 | P0 | Release evidence | Associate each statement result with its circuit identity, compiler and dependency inputs, and compiled bytecode digest. Check that the admitted release artifact was built from those inputs and that its verification key came from the reviewed proof configuration. Use the existing artifact provenance checks and an independent linked verification vector to cover the compiler-to-verifier boundary. |
-| P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, and release artifact transcripts, including canonical decoding and round trips at the accepted limits. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
+| P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
 | P2 | FFI and SDK contracts | Check size, ownership and lifetime obligations where Rust can model them. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
@@ -26,6 +26,10 @@ both guarantees and an authenticated verification key.
 The production registry contains 46 source circuits, with 23 in each hash
 lane. The exact verifier dispatch proofs, compiled constraint checks, and
 linked regressions provide evidence at different boundaries.
+CI policy checks that the compiled-constraint workflow selects every Noir
+package under both family trees. The four-claim stages are source circuits
+with compiled checks. The baseline provider's four-stage acceptance path
+uses its single-claim stage.
 
 | Circuit family | Source circuits | Verified constraints and remaining scope |
 | --- | ---: | --- |
@@ -44,6 +48,12 @@ both supported hash lanes, the property proved, and any modeled primitive.
 Linked proof tests, conformance matrices, and the existing fuzz targets
 check behavior at boundaries the models abstract.
 
+For each circuit, state the intended relation over public inputs and private
+witnesses. The compiled checker establishes the implication from constraints
+to the checked part of that relation. Reference witnesses exercise the other
+direction at the supported boundaries. A coverage claim should identify
+which direction was checked and which inputs the evidence quantifies over.
+
 Finite-field SMT is appropriate for independently checking difficult circuit
 relations when the translator supports the pinned artifact and its opcodes.
 For example, NAVe formalizes a subset of ACIR in SMT-LIB. Qualify its
@@ -54,6 +64,14 @@ A proof assistant becomes useful if a shared arithmetic lemma or a
 checker inference rule needs a reusable, independently checkable proof.
 Use it for those obligations when direct reasoning or an independent SMT
 derivation would leave too much of the result in the trusted checker.
+
+Use a two-execution comparison for disclosure properties. Hold the permitted
+public values and commitments fixed, vary hidden witnesses, and compare the
+exported fields before randomized proving. Unlinkability additionally needs
+a protocol observer model covering repeated disclosures and issuer, verifier,
+and status metadata. Include timing or memory access in the model only for
+claims made about those observations. Test native constant-time and memory
+handling separately at the relevant primitive and adapter boundaries.
 
 The durable verifier proofs model the supported store and crash boundaries.
 A separate temporal model is useful if a deployment introduces independent
@@ -867,11 +885,14 @@ verification. A Rust test runner message after 60 seconds reports a test
 that is still running.
 
 Kani job limits include toolchain installation, dependency fetch, and build
-time. Check hosted per-harness durations and job totals before adjusting
-limits. A timeout leaves the property unverified. On a timeout, reproduce
-the individual harness and check for unnecessary solver work or excessive
-unwind bounds. Preserve the proof's input coverage if a large obligation
-needs to be divided into smaller cases.
+time. The prepared status join has taken the largest fraction of its
+harness budget in the measured local runs. Check both hosted per-harness
+durations and job totals before adjusting limits. A timeout leaves the
+property unverified. On a timeout, reproduce the individual harness and
+check for unnecessary solver work or excessive unwind bounds. Preserve
+the proof's input coverage if a large obligation needs to be divided into
+smaller cases. An outer job timeout also leaves any unreported obligations
+unverified.
 
 Run the same suites as CI with Kani 0.68.0 and locked dependencies.
 

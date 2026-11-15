@@ -13,8 +13,7 @@ fail() {
   exit 2
 }
 
-[[ "$#" -ge 1 && "$#" -le 2 && "$nargo" == /* && -f "$nargo" && -x "$nargo" ]] ||
-  fail 'pass the absolute path to the pinned Nargo executable'
+[[ "$#" -ge 1 && "$#" -le 2 ]] || fail 'pass a pinned Nargo executable or --list-circuits, and an optional scope'
 
 case "$scope" in
   claim)
@@ -78,6 +77,18 @@ case "$scope" in
     ;;
   *) fail 'scope must be claim, split-authorization, private-claim, bundle, bundle-hash, prepared, or common-root' ;;
 esac
+
+if [[ "$nargo" == --list-circuits ]]; then
+  for lane in poseidon2 sha256; do
+    for circuit in "${circuits[@]}"; do
+      printf '%s/families/%s\n' "$lane" "$circuit"
+    done
+  done
+  exit 0
+fi
+
+[[ "$nargo" == /* && -f "$nargo" && -x "$nargo" ]] ||
+  fail 'pass the absolute path to the pinned Nargo executable'
 
 case "$(uname -s):$(uname -m)" in
   Darwin:arm64) platform=darwinArm64 ;;
