@@ -1,0 +1,83 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const digest = /^[0-9a-f]{64}$/u;
+const coordinate = /^(poseidon2|sha256):[a-z0-9_]+:[a-z0-9_]+:v1$/u;
+const packagedCircuits = 42;
+const diagnosticRecords = 8;
+const vectorSets = 4;
+const vectorsPerSet = "18";
+const compactProfiles = new Set(["credential_subject_claim_v1", "private_persona_claim_v1"]);
+const lanes = new Set(["poseidon2", "sha256"]);
+
+function records(text) {
+  return text.trimEnd().split("\n").map((row) => row.split("\t"));
+}
+
+export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256) {
+  const constraints = new Map();
+  const diagnostics = new Set();
+  const linkedCircuits = new Set();
+  const verifiedVectors = new Set();
+  if (![indexSha256, nargoSha256, bbSha256].every((value) => digest.test(value))) {
+    return false;
+  }
+  for (const row of records(acir)) {
+    const [kind, scope, circuit, compiler, closure, dependencies, program, index, key] = row;
+    if (row.length !== 9 || kind !== "acir-v1" || compiler !== nargoSha256 ||
+        index !== indexSha256 || !coordinate.test(circuit) ||
+        ![closure, dependencies, program].every((value) => digest.test(value))) {
+      return false;
+    }
+    if (key === "outside-index") {
+      const diagnostic = `${scope}\t${circuit}`;
+      if (!["bundle", "bundle-hash"].includes(scope) ||
+          !circuit.endsWith(":claim_bundle_4:v1") || diagnostics.has(diagnostic)) {
+        return false;
+      }
+      diagnostics.add(diagnostic);
+    } else {
+      if (!digest.test(key) || constraints.has(circuit)) return false;
+      constraints.set(circuit, { program, key });
+    }
+  }
+  for (const row of records(linked)) {
+    if (row[0] === "vectors-v1") {
+      const [, lane, bundle, index, vectorDigest, count] = row;
+      const name = `${lane}\t${bundle}`;
+      if (row.length !== 6 || index !== indexSha256 || !digest.test(vectorDigest) ||
+          count !== vectorsPerSet || !lanes.has(lane) || !compactProfiles.has(bundle) ||
+          verifiedVectors.has(name)) {
+        return false;
+      }
+      verifiedVectors.add(name);
+      continue;
+    }
+    const [kind, circuit, index, identity, program, key, inputs, proof, fixture, bb] = row;
+    const checked = constraints.get(circuit);
+    if (row.length !== 10 || kind !== "linked-v1" || index !== indexSha256 || bb !== bbSha256 ||
+        !checked || checked.program !== program || checked.key !== key || linkedCircuits.has(circuit) ||
+        ![identity, inputs, proof, fixture].every((value) => digest.test(value))) {
+      return false;
+    }
+    linkedCircuits.add(circuit);
+  }
+  return constraints.size === packagedCircuits && linkedCircuits.size === packagedCircuits &&
+    diagnostics.size === diagnosticRecords && verifiedVectors.size === vectorSets;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [acirPath, linkedPath, indexSha256, nargoSha256, bbSha256] = process.argv.slice(2);
+  const acir = readFileSync(acirPath, "utf8");
+  const linked = readFileSync(linkedPath, "utf8");
+  if (!reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256)) {
+    process.stderr.write("Compiled and linked evidence disagree for the reviewed release.\n");
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(`${acir.trimEnd()}\n${linked.trimEnd()}\n`);
+  }
+}

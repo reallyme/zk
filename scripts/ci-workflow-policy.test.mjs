@@ -619,6 +619,15 @@ test("reusable sealed-release attestation admits only the main release caller", 
   assert.match(attest, /id-token: write/u);
   assert.doesNotMatch(attest, /cargo run/u);
   assert.match(attest, /sha256sum --check --strict/u);
+  const qualification = admit.indexOf("bash scripts/check-sealed-release-qualification.sh");
+  assert.ok(qualification > admit.indexOf("--bin check-release-source-attestation"));
+  assert.ok(qualification < admit.indexOf("Retain admitted canonical index"));
+  assert.match(admit, /qualification_sha256: \$\{\{ steps[.]qualification[.]outputs[.]sha256 \}\}/u);
+  assert.match(attest, /QUALIFICATION_SHA256: \$\{\{ needs[.]admit[.]outputs[.]qualification_sha256 \}\}/u);
+  assert.match(attest, /"\$\{QUALIFICATION_SHA256\}" admitted-qualification\/qualification[.]tsv/u);
+  assert.ok(attest.indexOf("Attest sealed-release qualification evidence") <
+    attest.indexOf("Attest canonical release index"));
+  assert.doesNotMatch(attest, /check-sealed-release-qualification|setup-node|install-modern-ci-toolchain/u);
 });
 
 test("Rust CI proves the hash-pinned toolchain and Noir regressions", () => {

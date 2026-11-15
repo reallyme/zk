@@ -5,6 +5,8 @@
 //! Privacy-safe release-assembly errors.
 
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
+#[cfg(feature = "native")]
+use reallyme_zk_api::{circuits::ZkCredentialHashAlgorithm, claim_bundle::ZkClaimProofBundleKind};
 use reallyme_zk_artifact_package::{ArtifactPackageError, ArtifactPackageErrorReason};
 use reallyme_zk_release_process::{ReleaseProcessError, ReleaseProcessErrorReason};
 use thiserror::Error;
@@ -28,6 +30,20 @@ pub enum ReleaseAssemblyErrorReason {
     LengthOverflow,
     /// A checked circuit has missing or inconsistent release evidence.
     ConstraintEvidenceMismatch,
+    /// The source fixture could not generate a witness or supply a required binding.
+    QualificationFixtureInvalid,
+    /// The key regenerated from the released program differs from the pinned key.
+    RegeneratedVerificationKeyMismatch,
+    /// A shipped vector set failed linked conformance.
+    #[cfg(feature = "native")]
+    QualificationVectorFailure {
+        /// Hash lane of the shipped vector set.
+        lane: ZkCredentialHashAlgorithm,
+        /// Profile selected by the release index.
+        bundle: ZkClaimProofBundleKind,
+        /// Structured conformance failure without proof material.
+        reason: reallyme_zk_conformance::ConformanceErrorReason,
+    },
 }
 
 /// Typed, path-free release-assembly error.

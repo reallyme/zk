@@ -183,6 +183,29 @@ impl VerificationVectorMutation {
         Self::WrongStage,
         Self::MixedHashLane,
     ];
+
+    const fn expected_error(self) -> Option<ZkErrorReason> {
+        Some(match self {
+            Self::None => return None,
+            Self::EmptyProof => ZkErrorReason::EmptyInput,
+            Self::ProofTooLarge => ZkErrorReason::ProofTooLarge,
+            // In the bundle-session case, the request and stage bindings are
+            // consistent. The original proof fails against the changed inputs.
+            Self::TamperedProof | Self::WrongBundleSessionBinding => ZkErrorReason::InvalidProof,
+            Self::MalformedPublicInputs => ZkErrorReason::InvalidProofEncoding,
+            Self::WrongNonce | Self::WrongAudience | Self::WrongTransactionData => {
+                ZkErrorReason::BindingMismatch
+            }
+            Self::UntrustedIssuer => ZkErrorReason::UntrustedIssuer,
+            Self::PresentationExpired => ZkErrorReason::PresentationExpired,
+            Self::CredentialStatusPresent => ZkErrorReason::MalformedProtobuf,
+            Self::UnsupportedCircuitRevision => ZkErrorReason::UnsupportedCircuit,
+            Self::StaleArtifactManifest => ZkErrorReason::ArtifactMismatch,
+            Self::DuplicateStage => ZkErrorReason::DuplicateStage,
+            Self::MissingStage => ZkErrorReason::MissingStage,
+            Self::WrongStage | Self::MixedHashLane => ZkErrorReason::StageMismatch,
+        })
+    }
 }
 
 /// Expected validated provider response for one verification vector.

@@ -1639,10 +1639,15 @@ dependencies = [
  "reallyme-zk-api",
  "reallyme-zk-artifact-package",
  "reallyme-zk-artifacts",
+ "reallyme-zk-backend-bb",
+ "reallyme-zk-conformance",
+ "reallyme-zk-noir-witness-core",
  "reallyme-zk-proto-codec",
  "reallyme-zk-release-process",
+ "serde",
  "thiserror",
  "toml 1.2.1+spec-1.1.0",
+ "zeroize",
 ]
 
 [[package]]

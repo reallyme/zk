@@ -1,7 +1,7 @@
 # ReallyMe ZK Release Assembly
 
-This unpublished crate assembles the 24 production stage packages, six
-canonical pre-manifest proving-vector sets, six proof-bearing post-manifest
+This unpublished crate assembles 16 production stage packages, four
+canonical pre-manifest proving-vector sets, four proof-bearing post-manifest
 verification-vector sets, and the canonical release index from already
 verified proof outputs. It is release tooling, not a runtime provider.
 
@@ -18,8 +18,8 @@ stage, the crate:
 6. writes and rechecks each deterministic artifact package under a new empty
    staging root;
 7. binds the four concrete proofs to the four sealed manifest identities and
-   emits all 14 verification cases; and
-8. writes and rechecks the six post-manifest vectors before writing `index.pb`
+   emits all 18 verification cases; and
+8. writes and rechecks the four post-manifest vector sets before writing `index.pb`
    as the release-readiness marker.
 
 It never regenerates or replaces a retained proof or verification key. The

@@ -8,7 +8,7 @@ use std::{
     collections::HashSet,
     fs::{self, File},
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use reallyme_zk_api::{
@@ -29,6 +29,11 @@ use crate::{
     source_tree::{validate_directory, SourceTree},
     ReleaseAssemblyError as Error, ReleaseAssemblyErrorReason as Reason,
 };
+
+#[cfg(feature = "native")]
+mod linked;
+#[cfg(feature = "native")]
+pub use linked::{qualify_linked_release, LinkedEvidenceRun};
 
 const MAX_LOCK_BYTES: usize = 64 * 1024;
 const MAX_NARGO_MANIFEST_BYTES: usize = 64 * 1024;
@@ -71,11 +76,7 @@ pub fn prepare_scope(
     let release = reviewed.as_ref().map(admit_reviewed_release).transpose()?;
 
     for circuit in selected {
-        let directory = circuits
-            .join(circuit.credential_hash_algorithm.source_dir())
-            .join("families")
-            .join(circuit.family.source_dir())
-            .join(circuit.stage.source_dir());
+        let directory = circuit_directory(&circuits, circuit);
         let sources = SourceTree::load(scratch_root, &directory)?;
         let dependencies = noir_source_tree_sha256(&sources.borrowed_files()?)?;
         let closure = common_credential_root_source_closure_from_lock(&lock, circuit)?;
@@ -101,11 +102,8 @@ pub fn prepare_scope(
         fs::write(&program, &normalized)?;
         write!(
             output,
-            "acir-staged-v1\t{scope}\t{}:{}:{}:v{}\t{}\t{}\t{}\t{}",
-            circuit.credential_hash_algorithm.as_str(),
-            circuit.family.as_str(),
-            circuit.stage.as_str(),
-            circuit.revision,
+            "acir-staged-v1\t{scope}\t{}\t{}\t{}\t{}\t{}",
+            CircuitCoordinate(circuit),
             Hex(compiler_sha256),
             Hex(closure),
             Hex(dependencies),
@@ -125,6 +123,14 @@ pub fn prepare_scope(
         }
     }
     Ok(())
+}
+
+fn circuit_directory(circuits: &Path, circuit: ZkCircuitRef) -> PathBuf {
+    circuits
+        .join(circuit.credential_hash_algorithm.source_dir())
+        .join("families")
+        .join(circuit.family.source_dir())
+        .join(circuit.stage.source_dir())
 }
 
 fn admit_reviewed_release(reviewed: &ReviewedRelease<'_>) -> Result<SealedRelease, Error> {
@@ -320,6 +326,22 @@ impl core::fmt::Display for Hex {
             write!(formatter, "{byte:02x}")?;
         }
         Ok(())
+    }
+}
+
+struct CircuitCoordinate(ZkCircuitRef);
+
+impl core::fmt::Display for CircuitCoordinate {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let circuit = self.0;
+        write!(
+            formatter,
+            "{}:{}:{}:v{}",
+            circuit.credential_hash_algorithm.as_str(),
+            circuit.family.as_str(),
+            circuit.stage.as_str(),
+            circuit.revision
+        )
     }
 }
 

@@ -18,6 +18,10 @@ const INVALID: Error = Error::new(Reason::InvalidArguments);
 fn main() -> Result<(), Error> {
     let mut values = std::env::args_os().skip(1);
     let mode = next(&mut values)?;
+    #[cfg(feature = "native")]
+    if mode == "linked" {
+        return linked(&mut values);
+    }
     let scratch = PathBuf::from(next(&mut values)?);
     let scope = next(&mut values)?;
     let compiler = parse_digest(text(&next(&mut values)?)?)?;
@@ -50,6 +54,43 @@ fn main() -> Result<(), Error> {
         &circuits,
         reviewed,
         &mut io::stdout().lock(),
+    )
+}
+
+#[cfg(feature = "native")]
+fn linked(values: &mut impl Iterator<Item = OsString>) -> Result<(), Error> {
+    use std::fs::File;
+
+    use reallyme_zk_release_assembly::acir_evidence::{qualify_linked_release, LinkedEvidenceRun};
+
+    let repository_root = PathBuf::from(next(values)?);
+    let scratch_root = PathBuf::from(next(values)?);
+    let toolchain_root = PathBuf::from(next(values)?);
+    let nargo_sha256 = parse_digest(text(&next(values)?)?)?;
+    let barretenberg_sha256 = parse_digest(text(&next(values)?)?)?;
+    let root = PathBuf::from(next(values)?);
+    let version = ArtifactVersion::try_from_token(text(&next(values)?)?)?;
+    let index_sha256 = parse_digest(text(&next(values)?)?)?;
+    if values.next().is_some() {
+        return Err(INVALID);
+    }
+    // Native Barretenberg emits progress text. Keep it out of the report
+    // regardless of where the linked build directs its diagnostic stream.
+    let mut report = File::create_new(scratch_root.join("linked.tsv"))?;
+    qualify_linked_release(
+        &LinkedEvidenceRun {
+            repository_root: &repository_root,
+            scratch_root: &scratch_root,
+            toolchain_root: &toolchain_root,
+            nargo_sha256,
+            barretenberg_sha256,
+            reviewed: ReviewedRelease {
+                root: &root,
+                version,
+                index_sha256,
+            },
+        },
+        &mut report,
     )
 }
 

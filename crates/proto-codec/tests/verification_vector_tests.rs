@@ -794,5 +794,28 @@ fn mutation_expected_error_must_match_exactly() -> Result<(), ZkError> {
     Ok(())
 }
 
+#[test]
+fn bundle_session_vector_preserves_current_and_historical_declarations() -> Result<(), ZkError> {
+    let mutation =
+        pb::ZkVerificationVectorMutation::ZK_VERIFICATION_VECTOR_MUTATION_WRONG_BUNDLE_SESSION_BINDING;
+    for reason in [ZkErrorReason::InvalidProof, ZkErrorReason::BindingMismatch] {
+        let encoded = vector_set(mutation, error_response(reason), true)?.encode_to_vec();
+        let decoded = decode_verification_vector_set(&encoded)?;
+        let vector = decoded
+            .vectors()
+            .first()
+            .ok_or(ZkError::new(ZkErrorReason::InvalidClaimProofBundle))?;
+        assert!(matches!(
+            vector.expected_outcome(),
+            ExpectedVerificationOutcome::Error(error) if error.reason() == reason
+        ));
+        assert!(matches!(
+            vector.execute()?,
+            ZkProviderOperation::VerifyClaimProofBundle { .. }
+        ));
+    }
+    Ok(())
+}
+
 #[path = "verification_vector_tests/artifact_identity_tests.rs"]
 mod artifact_identity_tests;

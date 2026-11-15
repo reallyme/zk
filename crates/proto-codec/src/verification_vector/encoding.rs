@@ -32,101 +32,21 @@ use super::{
 pub fn encode_claim_proof_bundle_verification_vector_set(
     input: ClaimProofBundleVerificationVectorInput<'_>,
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
-    let cases = [
-        (
-            VerificationVectorMutation::EmptyProof,
-            ZkErrorReason::EmptyInput,
-        ),
-        (
-            VerificationVectorMutation::ProofTooLarge,
-            ZkErrorReason::ProofTooLarge,
-        ),
-        (
-            VerificationVectorMutation::TamperedProof,
-            ZkErrorReason::InvalidProof,
-        ),
-        (
-            VerificationVectorMutation::MalformedPublicInputs,
-            ZkErrorReason::InvalidProofEncoding,
-        ),
-        (
-            VerificationVectorMutation::WrongNonce,
-            ZkErrorReason::BindingMismatch,
-        ),
-        (
-            VerificationVectorMutation::WrongAudience,
-            ZkErrorReason::BindingMismatch,
-        ),
-        (
-            VerificationVectorMutation::WrongTransactionData,
-            ZkErrorReason::BindingMismatch,
-        ),
-        (
-            VerificationVectorMutation::UntrustedIssuer,
-            ZkErrorReason::UntrustedIssuer,
-        ),
-        (
-            VerificationVectorMutation::PresentationExpired,
-            ZkErrorReason::PresentationExpired,
-        ),
-        (
-            VerificationVectorMutation::CredentialStatusPresent,
-            ZkErrorReason::MalformedProtobuf,
-        ),
-        (
-            VerificationVectorMutation::WrongBundleSessionBinding,
-            ZkErrorReason::BindingMismatch,
-        ),
-        (
-            VerificationVectorMutation::StaleArtifactManifest,
-            ZkErrorReason::ArtifactMismatch,
-        ),
-        (
-            VerificationVectorMutation::UnsupportedCircuitRevision,
-            ZkErrorReason::UnsupportedCircuit,
-        ),
-        (
-            VerificationVectorMutation::DuplicateStage,
-            ZkErrorReason::DuplicateStage,
-        ),
-        (
-            VerificationVectorMutation::MissingStage,
-            ZkErrorReason::MissingStage,
-        ),
-        (
-            VerificationVectorMutation::WrongStage,
-            ZkErrorReason::StageMismatch,
-        ),
-        (
-            VerificationVectorMutation::MixedHashLane,
-            ZkErrorReason::StageMismatch,
-        ),
-    ];
+    let cases = VerificationVectorMutation::BUNDLE_CONFORMANCE;
     let mut vectors = Vec::new();
     vectors
-        .try_reserve_exact(
-            cases
-                .len()
-                .checked_add(1)
-                .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?,
-        )
+        .try_reserve_exact(cases.len())
         .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
-    vectors.push(verification_vector_to_proto(
-        &input,
-        1,
-        VerificationVectorMutation::None,
-        None,
-    )?);
-    for (index, (mutation, reason)) in cases.into_iter().enumerate() {
+    for (index, &mutation) in cases.iter().enumerate() {
         let vector_number = u32::try_from(index)
             .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?
-            .checked_add(2)
+            .checked_add(1)
             .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
         vectors.push(verification_vector_to_proto(
             &input,
             vector_number,
             mutation,
-            Some(reason),
+            mutation.expected_error(),
         )?);
     }
     let vector_set = pb::ZkVerificationVectorSet {

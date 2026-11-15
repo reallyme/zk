@@ -60,8 +60,7 @@ extensions, paths outside the exact release/hash roots, and an existing output
 root fail closed. Files are written create-new through `O_NOFOLLOW`, synchronized,
 and never replace prior content.
 
-After extraction, the workflow requires exactly 103 files. The Rust
-`SealedRelease` validation tool reopens all 103 files,
+After extraction, the Rust `SealedRelease` validation tool reopens the files,
 recomputes every manifest, program, verification-key, proving-vector,
 verification-vector, and release-index relationship, and requires the reviewed
 canonical index digest. The attestation gate also requires the reviewed modern
@@ -74,15 +73,28 @@ as a same-run Actions artifact.
 
 The producer invokes `sealed-release-attestation.yml` in the same workflow run.
 Its validation job runs without signing credentials, downloads the same-run
-artifact, and repeats the package, toolchain, registry, and source checks. A
-separate job protected by the
-`sealed-release-attestation` environment downloads the admitted index, checks
-its exact reviewed SHA-256, and issues the Sigstore/SLSA attestation. The
-protected job has only read access plus `attestations: write` and
-`id-token: write`; it does not compile repository code. It does not publish
-packages, mutate the candidate release, promote an
-artifact tree, or regenerate the 24-proof matrix. Platform retained-proof and
-browser conformance consume the attested index in `reallyme/identity`.
+artifact, and repeats the package, toolchain, registry, and source checks.
+It checks the compiled constraints, regenerates the release-pinned keys, and
+cross-verifies fresh proofs from the linked library with the pinned CLI for
+all 42 packaged circuits. It also runs the 72 shipped verification cases
+through the linked provider and compares each full result or typed error.
+The qualification report binds the checked program, key, proof, public-input,
+and vector-set digests to the reviewed index.
+[Formal verification and release qualification](formal-verification.md#constraint-results-and-sealed-release-artifacts)
+
+The bundle-session rejection vector with consistent changed bindings is
+generated with `InvalidProof`. Earlier sets that declare `BindingMismatch`
+remain readable. Requalifying a candidate with that expectation requires
+regenerating its vector sets and reviewing the new index digest.
+
+A separate job protected by the `sealed-release-attestation` environment
+downloads both the admitted index and the same-run qualification report. It
+checks the independently reviewed SHA-256 of the index and the report digest
+from the successful validation job. It attests the report first, then issues
+the Sigstore/SLSA attestation for the canonical index. The protected job has
+read access plus `attestations: write` and `id-token: write`. Platform
+retained-proof and browser conformance consume the attested index in
+`reallyme/identity`.
 
 A successful local proof run, archive digest alone, GitHub asset digest alone,
 or reusable workflow definition without this reviewed caller is not release

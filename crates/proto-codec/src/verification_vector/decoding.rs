@@ -409,7 +409,8 @@ fn validate_expected_outcome(
     }
     match outcome {
         ZkProviderOperationOutcome::Failure(error)
-            if error.reason() == expected_mutation_error(mutation) =>
+            if mutation.expected_error() == Some(error.reason())
+                || historical_bundle_session_expectation(mutation, error.reason()) =>
         {
             Ok(())
         }
@@ -462,27 +463,12 @@ const fn is_bundle_only_mutation(mutation: VerificationVectorMutation) -> bool {
     )
 }
 
-const fn expected_mutation_error(mutation: VerificationVectorMutation) -> ZkErrorReason {
-    match mutation {
-        VerificationVectorMutation::None => ZkErrorReason::InvalidClaimProofBundle,
-        VerificationVectorMutation::EmptyProof => ZkErrorReason::EmptyInput,
-        VerificationVectorMutation::ProofTooLarge => ZkErrorReason::ProofTooLarge,
-        VerificationVectorMutation::TamperedProof => ZkErrorReason::InvalidProof,
-        VerificationVectorMutation::MalformedPublicInputs => ZkErrorReason::InvalidProofEncoding,
-        VerificationVectorMutation::WrongNonce | VerificationVectorMutation::WrongAudience => {
-            ZkErrorReason::BindingMismatch
-        }
-        VerificationVectorMutation::WrongTransactionData => ZkErrorReason::BindingMismatch,
-        VerificationVectorMutation::UntrustedIssuer => ZkErrorReason::UntrustedIssuer,
-        VerificationVectorMutation::PresentationExpired => ZkErrorReason::PresentationExpired,
-        VerificationVectorMutation::CredentialStatusPresent => ZkErrorReason::MalformedProtobuf,
-        VerificationVectorMutation::WrongBundleSessionBinding => ZkErrorReason::BindingMismatch,
-        VerificationVectorMutation::UnsupportedCircuitRevision => ZkErrorReason::UnsupportedCircuit,
-        VerificationVectorMutation::StaleArtifactManifest => ZkErrorReason::ArtifactMismatch,
-        VerificationVectorMutation::DuplicateStage => ZkErrorReason::DuplicateStage,
-        VerificationVectorMutation::MissingStage => ZkErrorReason::MissingStage,
-        VerificationVectorMutation::WrongStage | VerificationVectorMutation::MixedHashLane => {
-            ZkErrorReason::StageMismatch
-        }
-    }
+fn historical_bundle_session_expectation(
+    mutation: VerificationVectorMutation,
+    error: ZkErrorReason,
+) -> bool {
+    // Preserve decoding of already published evidence. Release qualification
+    // compares this declared outcome to the actual verifier result.
+    mutation == VerificationVectorMutation::WrongBundleSessionBinding
+        && error == ZkErrorReason::BindingMismatch
 }

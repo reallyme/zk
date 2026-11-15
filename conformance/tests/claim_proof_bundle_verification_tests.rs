@@ -196,7 +196,9 @@ impl ZkPresentationBoundClaimBundleVerifier for ExactVerifier {
                 stage_proof.stage(),
             )?;
             if stage_proof.proof().public_inputs().as_bytes() != expected_inputs.as_bytes() {
-                return Err(ZkError::new(ZkErrorReason::BindingMismatch));
+                // This branch models verification of a proof against changed
+                // public inputs after request binding validation succeeds.
+                return Err(ZkError::new(ZkErrorReason::InvalidProof));
             }
             let marker = stage_proof
                 .stage()

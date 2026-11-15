@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Compiled circuit statements | The independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and memory address separation. Complete the audit of abstract checker rules for guarded writes and alias tracking, and supply satisfiable end-to-end reference witnesses at the accepted boundaries. |
-| P0 | Release evidence | Run the constraint evidence gate against a complete reviewed sealed candidate and connect it to release attestation. Require verification-key regeneration and independent linked vectors against that same index. The constraint evidence runner records the compiler, source closure, normalized program and checked scope. |
+| P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
@@ -358,11 +358,41 @@ the pinned lock and its circuit entry. A missing selected circuit,
 mismatched digest, or failed scope yields no complete release report. The
 report is evidence from this run and is produced directly by the checker.
 
-The sealed check records the admitted verification-key digests. Key
-regeneration and independent linked proof qualification use the pinned
-Barretenberg and CRS. A local runtime-package audit matched all 42 checked
-programs and regenerated all 42 matching keys. Complete sealed candidate
-qualification and the attestation integration remain release obligations.
+Run the complete qualification using the pinned toolchain installation.
+
+```sh
+cargo fetch --locked
+bash scripts/check-sealed-release-qualification.sh /absolute/path/to/toolchain \
+  /absolute/path/to/sealed-release RELEASE_VERSION REVIEWED_INDEX_SHA256
+```
+
+The qualification first runs the seven constraint scopes. It then executes
+all 18 shipped verification cases for each of the four compact bundle sets.
+The linked production verifier must reproduce the full declared success
+report or the exact typed rejection for each case. Each `vectors-v1`
+record identifies its hash lane, bundle, index digest, pinned vector set
+digest, and verified case count.
+
+The qualification regenerates each
+of the 42 release-pinned verification keys from the exact admitted program
+with the pinned Barretenberg CLI and CRS. Each program executes a reviewed
+synthetic Noir fixture in ACVM. The corresponding linked Barretenberg
+entry point proves and verifies the result with the regenerated key. The
+pinned CLI then verifies the same proof and public-input field stream. Both
+entry points use Barretenberg.
+
+A `linked-v1` record contains the circuit coordinate, reviewed index,
+manifest or exact artifact identity, program, key, public-input field stream,
+proof, fixture, and Barretenberg executable digests. The qualification emits
+the report only after all 42 records join the compiled checks on the index,
+circuit, program and key, and the four vector-set and eight diagnostic
+records are present.
+The report contains digests of the synthetic proofs and public inputs.
+The witness remains in memory.
+
+The uncredentialed attestation job runs qualification against the same-run
+sealed candidate. The protected job rechecks the index and report digests and
+attests both. See [sealed release attestation](sealed-release-attestation.md).
 
 ## Implemented Rust checks
 
