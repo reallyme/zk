@@ -187,6 +187,21 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
         wrong_issuer.expected_issuer = MessageField::some(key(other_issuer));
         require_failure(&context, wrong_issuer, ZkErrorReason::BindingMismatch)?;
 
+        for stage in ZkClaimProofBundleStage::ALL {
+            let mut tampered = operation.clone();
+            let bundle = tampered
+                .status_qualified_claim_proof_bundle
+                .get_or_insert_default()
+                .claim_proof_bundle
+                .get_or_insert_default();
+            let package = bundle
+                .stages
+                .get_mut(usize::from(stage.index()))
+                .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
+            tamper_middle_scalar(&mut package.proof.get_or_insert_default().proof)?;
+            require_failure(&context, tampered, ZkErrorReason::InvalidProof)?;
+        }
+
         let mut tampered = operation.clone();
         let proof = &mut tampered
             .status_qualified_claim_proof_bundle

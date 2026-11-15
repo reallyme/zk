@@ -141,33 +141,55 @@ where
         &self,
         proof: &ZkIssuerCredentialStatusProof,
     ) -> Result<(), ZkError> {
-        if !self.backend.supports_proof_suite(proof.proof_suite()) {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        let circuit_ref = proof.public_inputs().circuit_ref();
-        // Both common-credential-root slots and the request-bound fifth stage use one
-        // exact source circuit and VK. Slot 0 is its canonical artifact lookup.
-        let artifacts = self
-            .artifact_resolver
-            .resolve_common_credential_root_artifacts(
-                ZkCommonCredentialRootPersonaMode::PrivatePersona,
-                ZkCommonCredentialRootProofSlot::IssuerCredentialStatus0,
-                circuit_ref,
-                proof.proof_suite(),
-            )?;
-        if artifacts.circuit_ref() != circuit_ref
-            || artifacts.artifact_identity() != proof.artifact_set_identity_sha256().into()
-        {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        self.backend
-            .verify_common_credential_root_raw(BbCommonCredentialRootRawVerifyRequest {
-                circuit_ref,
-                proof_suite: proof.proof_suite(),
-                artifact_identity: proof.artifact_set_identity_sha256().into(),
-                artifacts: &artifacts,
-                proof_bytes: proof.proof_bytes(),
-                public_inputs: proof.public_inputs(),
-            })
+        verify_issuer_status_with(
+            proof,
+            |suite| self.backend.supports_proof_suite(suite),
+            |mode, slot, reference, suite| {
+                self.artifact_resolver
+                    .resolve_common_credential_root_artifacts(mode, slot, reference, suite)
+            },
+            |request| self.backend.verify_common_credential_root_raw(request),
+        )
     }
+}
+
+fn verify_issuer_status_with(
+    proof: &ZkIssuerCredentialStatusProof,
+    supports_suite: impl FnOnce(ZkProofSuite) -> bool,
+    resolve: impl FnOnce(
+        ZkCommonCredentialRootPersonaMode,
+        ZkCommonCredentialRootProofSlot,
+        ZkCircuitRef,
+        ZkProofSuite,
+    ) -> Result<BbExactCircuitArtifacts, ZkError>,
+    verify: impl FnOnce(BbCommonCredentialRootRawVerifyRequest<'_>) -> Result<(), ZkError>,
+) -> Result<(), ZkError> {
+    let suite = proof.proof_suite();
+    if !supports_suite(suite) {
+        return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
+    }
+    let circuit_ref = proof.public_inputs().circuit_ref();
+    // Both common-root issuer-status slots and the request-bound fifth stage
+    // share one source circuit. Slot 0 is the canonical artifact lookup.
+    let artifacts = resolve(
+        ZkCommonCredentialRootPersonaMode::PrivatePersona,
+        ZkCommonCredentialRootProofSlot::IssuerCredentialStatus0,
+        circuit_ref,
+        suite,
+    )?;
+    let artifact_identity = proof.artifact_set_identity_sha256().into();
+    validate_slot_artifacts(
+        circuit_ref,
+        artifacts.circuit_ref(),
+        artifact_identity,
+        artifacts.artifact_identity(),
+    )?;
+    verify(BbCommonCredentialRootRawVerifyRequest {
+        circuit_ref,
+        proof_suite: suite,
+        artifact_identity,
+        artifacts: &artifacts,
+        proof_bytes: proof.proof_bytes(),
+        public_inputs: proof.public_inputs(),
+    })
 }

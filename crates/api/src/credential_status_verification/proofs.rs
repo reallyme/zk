@@ -70,3 +70,6 @@ fn arbitrary_key() -> ZkIssuerPublicKey {
         y: kani::any(),
     }
 }
+
+mod acceptance;
+mod feed;

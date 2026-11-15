@@ -5,7 +5,8 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::{
-    binding, bundle_issuer, bundle_with_expiry, issuer, manifest_digest, private_persona_bundle,
+    binding, bundle_issuer, bundle_with_expiry, bundle_with_expiry_in_lane, issuer,
+    manifest_digest, private_persona_bundle, private_persona_bundle_with_credential_binding,
     AcceptingBundleVerifier,
 };
 use crate::{
@@ -14,7 +15,8 @@ use crate::{
         prove_status_qualified_claim_proof_bundle_with,
         verify_status_qualified_claim_proof_bundle_with, ZkClaimProofBundleKind,
         ZkClaimProofBundleProveRequest, ZkClaimProofBundleProver, ZkClaimProofBundleStage,
-        ZkClaimProofBundleWitness, ZkPresentationBoundClaimBundleVerifyRequest,
+        ZkClaimProofBundleWitness, ZkPresentationBoundClaimBundleVerifier,
+        ZkPresentationBoundClaimBundleVerifyRequest,
         ZkStatusQualifiedClaimProofBundleVerifyRequest,
     },
     common_root::ZkCommonCredentialRootRawPublicInputs,
@@ -22,7 +24,7 @@ use crate::{
     issuer_status::{
         ZkIssuerCredentialStatusProof, ZkIssuerCredentialStatusProver,
         ZkIssuerCredentialStatusVerifier, ZkIssuerStatusAuthority, ZkIssuerStatusFeed,
-        ZkIssuerStatusListPointer,
+        ZkIssuerStatusListPointer, ZkIssuerStatusPurpose,
     },
     keys::ZkIssuerPublicKey,
     proofs::{ZkProofBytes, ZkProofSuite, ZkSessionBinding, ZkWitness},
@@ -405,5 +407,149 @@ fn status_qualified_acceptance_requires_authenticated_current_status() -> Result
     .ok_or(ZkError::new(ZkErrorReason::BackendFailure))?;
     assert_eq!(error.reason(), ZkErrorReason::UntrustedIssuer);
     assert_eq!(authority.0.load(Ordering::Relaxed), 1);
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RejectAt {
+    ClaimProofs,
+    StatusProof,
+    Authority,
+    Neither,
+}
+
+struct AcceptanceTrace<'a> {
+    claim_request: ZkPresentationBoundClaimBundleVerifyRequest<'a>,
+    status: &'a ZkIssuerCredentialStatusProof,
+    calls: AtomicU32,
+    reject_at: RejectAt,
+}
+
+impl ZkPresentationBoundClaimBundleVerifier for AcceptanceTrace<'_> {
+    fn verify_presentation_bound_claim_bundle_evidence(
+        &self,
+        request: ZkPresentationBoundClaimBundleVerifyRequest<'_>,
+    ) -> Result<(), ZkError> {
+        assert_eq!(self.calls.fetch_add(1, Ordering::Relaxed), 0);
+        assert!(core::ptr::eq(request.bundle(), self.claim_request.bundle()));
+        assert!(core::ptr::eq(
+            request.trusted_issuers(),
+            self.claim_request.trusted_issuers()
+        ));
+        assert_eq!(
+            request.expected_proof_suite(),
+            self.claim_request.expected_proof_suite()
+        );
+        assert_eq!(
+            request.expected_binding(),
+            self.claim_request.expected_binding()
+        );
+        assert_eq!(
+            request.verification_time_unix(),
+            self.claim_request.verification_time_unix()
+        );
+        if self.reject_at == RejectAt::ClaimProofs {
+            return Err(ZkError::new(ZkErrorReason::InvalidProof));
+        }
+        Ok(())
+    }
+}
+
+impl ZkIssuerCredentialStatusVerifier for AcceptanceTrace<'_> {
+    fn verify_issuer_credential_status(
+        &self,
+        proof: &ZkIssuerCredentialStatusProof,
+    ) -> Result<(), ZkError> {
+        assert_eq!(self.calls.fetch_add(1, Ordering::Relaxed), 1);
+        assert!(core::ptr::eq(proof, self.status));
+        if self.reject_at == RejectAt::StatusProof {
+            return Err(ZkError::new(ZkErrorReason::InvalidProof));
+        }
+        Ok(())
+    }
+}
+
+impl ZkIssuerStatusAuthority for AcceptanceTrace<'_> {
+    fn current_feed_for_issuer(
+        &self,
+        issuer: &ZkIssuerPublicKey,
+        pointer: &ZkIssuerStatusListPointer,
+        now: u64,
+    ) -> Result<ZkIssuerStatusFeed, ZkError> {
+        assert_eq!(self.calls.fetch_add(1, Ordering::Relaxed), 2);
+        if self.reject_at == RejectAt::Authority {
+            return Err(ZkError::new(ZkErrorReason::UntrustedIssuer));
+        }
+        FixedStatusAuthority { root: [0x41; 32] }.current_feed_for_issuer(issuer, pointer, now)
+    }
+}
+
+#[test]
+fn status_qualified_entry_point_verifies_original_evidence_in_order() -> Result<(), ZkError> {
+    let issuers = [bundle_issuer()];
+    for lane in [
+        ZkCredentialHashAlgorithm::Sha256,
+        ZkCredentialHashAlgorithm::Poseidon2,
+    ] {
+        let bundles = [
+            bundle_with_expiry_in_lane(STATUS_TEST_EXPIRY, lane)?,
+            private_persona_bundle_with_credential_binding(
+                binding(11),
+                bundle_issuer(),
+                issuer(7),
+                [0x55; 32],
+                [14; 32],
+                STATUS_TEST_EXPIRY,
+                lane,
+            )?,
+        ];
+        let status = signed_status_proof(
+            lane,
+            signed_status_fields(binding(11), bundle_issuer(), [14; 32]),
+        )?;
+        for bundle in &bundles {
+            let claim_request = ZkPresentationBoundClaimBundleVerifyRequest::try_new(
+                bundle,
+                ZkProofSuite::PRODUCTION,
+                binding(11),
+                &issuers,
+                STATUS_TEST_NOW,
+            )?;
+            for (reject_at, calls, expected_error) in [
+                (RejectAt::ClaimProofs, 1, Some(ZkErrorReason::InvalidProof)),
+                (RejectAt::StatusProof, 2, Some(ZkErrorReason::InvalidProof)),
+                (RejectAt::Authority, 3, Some(ZkErrorReason::UntrustedIssuer)),
+                (RejectAt::Neither, 3, None),
+            ] {
+                let trace = AcceptanceTrace {
+                    claim_request,
+                    status: &status,
+                    calls: AtomicU32::new(0),
+                    reject_at,
+                };
+                let request = ZkStatusQualifiedClaimProofBundleVerifyRequest::try_new(
+                    claim_request,
+                    &status,
+                    &trace,
+                    ZkIssuerStatusPurpose::Revocation,
+                )?;
+                let result =
+                    verify_status_qualified_claim_proof_bundle_with(&trace, &trace, request);
+                assert_eq!(
+                    result.as_ref().err().map(|error| error.reason()),
+                    expected_error
+                );
+                assert_eq!(trace.calls.load(Ordering::Relaxed), calls);
+                if let Ok(result) = result {
+                    assert_eq!(result.bundle_kind(), bundle.bundle_kind());
+                    assert_eq!(result.statement().credential_binding(), [14; 32]);
+                    assert_eq!(
+                        result.statement().claim_value(),
+                        bundle.decode_claimed_statement()?.claim_value()
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }

@@ -21,8 +21,8 @@ use crate::{
     claim_bundle::{
         verify_presentation_bound_claim_bundle_with, ZkClaimProofBundle, ZkClaimProofBundleKind,
         ZkClaimProofBundleProveRequest, ZkClaimProofBundleProver, ZkClaimProofBundleWitness,
-        ZkPresentationBoundClaimBundleVerifier, ZkPresentationBoundClaimBundleVerifyRequest,
-        ZkPresentationBoundClaimStatement,
+        ZkPresentationBoundClaimBundleVerification, ZkPresentationBoundClaimBundleVerifier,
+        ZkPresentationBoundClaimBundleVerifyRequest, ZkPresentationBoundClaimStatement,
     },
     common_root::ZkCommonCredentialRootRawPublicInputs,
     errors::{ZkError, ZkErrorReason},
@@ -85,18 +85,12 @@ impl ZkIssuerCredentialStatusStatement {
         }
     }
 
-    fn validate_against(
+    fn validate_authenticated_feed(
         &self,
-        claim: &ZkPresentationBoundClaimStatement,
         current_feed: &ZkIssuerStatusFeed,
         verification_time_unix: u64,
         expected_status_purpose: crate::issuer_status::ZkIssuerStatusPurpose,
     ) -> Result<(), ZkError> {
-        self.validate_claim_binding(
-            claim.issuer(),
-            claim.presentation_expiry_unix(),
-            &claim.credential_binding(),
-        )?;
         let age = verification_time_unix
             .checked_sub(self.status_validation_time_unix)
             .ok_or(ZkError::new(ZkErrorReason::PresentationExpired))?;
@@ -423,40 +417,57 @@ pub fn verify_status_qualified_claim_proof_bundle_with(
     request: ZkStatusQualifiedClaimProofBundleVerifyRequest<'_>,
 ) -> Result<ZkStatusQualifiedClaimProofBundleVerification, ZkError> {
     let bundle =
-        verify_presentation_bound_claim_bundle_with(bundle_verifier, request.bundle_request)?;
-    status_verifier.verify_issuer_credential_status(request.status_proof)?;
-    let status = request
-        .status_proof
+        verify_presentation_bound_claim_bundle_with(bundle_verifier, request.bundle_request);
+    verify_status_for_claim(
+        bundle,
+        status_verifier,
+        request.status_proof,
+        request.status_authority,
+        request.expected_status_purpose,
+        request.bundle_request.verification_time_unix(),
+    )
+}
+
+fn verify_status_for_claim(
+    bundle: Result<ZkPresentationBoundClaimBundleVerification, ZkError>,
+    status_verifier: &dyn ZkIssuerCredentialStatusVerifier,
+    status_proof: &ZkIssuerCredentialStatusProof,
+    status_authority: &dyn ZkIssuerStatusAuthority,
+    expected_status_purpose: crate::issuer_status::ZkIssuerStatusPurpose,
+    verification_time_unix: u64,
+) -> Result<ZkStatusQualifiedClaimProofBundleVerification, ZkError> {
+    let bundle = bundle?;
+    status_verifier.verify_issuer_credential_status(status_proof)?;
+    let status = status_proof
         .public_inputs()
         .issuer_credential_status_statement()?;
-    // Reject a valid proof borrowed from another credential before consulting
-    // an authority that may persist a newer status-list rollback floor.
+
+    // A proof for another credential cannot trigger a lookup at an authority
+    // that may persist a newer status-list rollback floor.
+    let claim = bundle.statement();
+    let issuer = claim.issuer();
     status.validate_claim_binding(
-        bundle.statement().issuer(),
-        bundle.statement().presentation_expiry_unix(),
-        &bundle.statement().credential_binding(),
+        issuer,
+        claim.presentation_expiry_unix(),
+        &claim.credential_binding(),
     )?;
     let pointer = status.status_pointer();
-    if pointer.purpose != request.expected_status_purpose {
+    if pointer.purpose != expected_status_purpose {
         return Err(ZkError::new(ZkErrorReason::BindingMismatch));
     }
-    let current_feed = request.status_authority.current_feed_for_issuer(
-        &bundle.statement().issuer(),
-        &pointer,
-        request.bundle_request.verification_time_unix(),
-    )?;
-    status.validate_against(
-        bundle.statement(),
+    let current_feed =
+        status_authority.current_feed_for_issuer(&issuer, &pointer, verification_time_unix)?;
+    status.validate_authenticated_feed(
         &current_feed,
-        request.bundle_request.verification_time_unix(),
-        request.expected_status_purpose,
+        verification_time_unix,
+        expected_status_purpose,
     )?;
     // Keep the stronger capability private to this boundary: four-proof
     // evidence cannot be promoted by a caller or a transport decoder.
     Ok(ZkStatusQualifiedClaimProofBundleVerification {
         bundle_kind: bundle.bundle_kind(),
         proof_suite: bundle.proof_suite(),
-        status_purpose: request.expected_status_purpose,
+        status_purpose: expected_status_purpose,
         statement: ZkVerifiedClaimStatement {
             presentation: bundle.into_statement(),
         },

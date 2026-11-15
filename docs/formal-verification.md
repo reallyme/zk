@@ -1064,6 +1064,57 @@ resistance, authentic release admission, and the linked library's proof
 verification. The canonical decoding and descriptor checks above cover the
 compact public-input boundary.
 
+### Status-qualified verifier acceptance
+
+The four-stage verifier supplies presentation-bound evidence. Its proved
+stage loop requires every original proof and an authorized key for each
+circuit. The status-qualified verifier then requires the fifth proof over
+the admitted issuer-status public inputs. Only after the credential and
+purpose checks can it consult the issuer authority. The lookup takes the
+verified claim issuer, the fifth proof's list identifier, location digest
+and purpose, and the original request clock. The result carries the
+original verified claim statement.
+
+The acceptance harness uses the real control flow from the four-stage
+result to the final statement. It varies the first failed claim stage,
+fifth-stage outcome, decoded status statement, authority result, proof
+age, and root match. It checks call order, original owner identity,
+typed failures, and the returned claim. The four-stage result, raw ABI
+and credential and feed predicates are modeled at their typed boundaries.
+Their independent proofs and the native regressions provide evidence for
+those boundaries. Erasure of synthetic proof fixtures is outside the
+call-order model.
+
+Kani checks the fifth-stage provider in both lanes. An unsupported suite
+prevents artifact resolution. Resolution uses the canonical issuer-status
+slot, exact circuit reference, and suite. A resolver error, mismatched
+reference, or mismatched typed identity prevents native verification.
+The provider forwards the admitted verification-key allocation and the
+original proof and public-input owners. Native failure propagates.
+The harness models resolution, artifact hashing on short fixtures, ABI
+admission, and linked proof verification. The release-index and linked
+command checks establish the corresponding production boundaries.
+
+Two separate Kani proofs check the feed predicate. The time check
+quantifies over every pair of unsigned 64-bit timestamps and uses a
+widened interval to check the inclusive 300-second window, including
+future, zero, and maximum timestamps. The field check varies the root,
+list identifier, and location digest independently over arbitrary
+32-byte values, and varies the list length and both purposes. The
+issuer, expiry, and credential commitment join has its own proof. The
+authority remains responsible for authenticating the signed feed and
+enforcing its durable rollback floor.
+
+The native API regression runs both claim families in both lanes. It
+checks original request and proof identities at each injected boundary,
+the order of calls, and the first rejection. The linked platform
+regression uses the pinned library and the reviewed SHA-256 artifacts.
+It generates five real proofs for each claim family and verifies rejection
+for a different trusted issuer, a changed root, and a mutation of each
+of the five proofs. The test supplies the current feed from its synthetic
+fixture. Deployments must obtain that feed from their authenticated status
+authority before it enters the platform request.
+
 ## Platform release-index admission
 
 Both platform context constructors require a canonical index whose bytes
@@ -2176,6 +2227,15 @@ each. Combining position selection and symbolic words in one harness
 hit its 90-second cap. The shared status-qualified credential join
 passed in about 10 seconds. The pinned common-root constraint gate
 passed all three tests in about 86 seconds, excluding compilation.
+
+The status-qualified acceptance call-order harness passed in 58 seconds
+after isolating the proved credential and feed checks. Combining it with
+the full comparisons and fixture erasure exceeded the local caps. The
+fifth-stage provider took about 30 seconds and the feed and time proofs
+took about 22 and 26 seconds. The linked SHA-256 regression generated both
+five-proof sets, exercised all proof rejection cases, and finished in
+about 22 seconds against the staged release index with SHA-256
+`9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7`.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

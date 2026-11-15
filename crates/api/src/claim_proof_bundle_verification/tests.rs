@@ -62,6 +62,13 @@ fn bundle_issuer() -> ZkIssuerPublicKey {
 }
 
 fn bundle_with_expiry(expiry_unix: u64) -> Result<ZkClaimProofBundle, ZkError> {
+    bundle_with_expiry_in_lane(expiry_unix, ZkCredentialHashAlgorithm::Sha256)
+}
+
+fn bundle_with_expiry_in_lane(
+    expiry_unix: u64,
+    lane: ZkCredentialHashAlgorithm,
+) -> Result<ZkClaimProofBundle, ZkError> {
     let bundle_kind = ZkClaimProofBundleKind::CredentialSubjectClaimV1;
     let session_binding = binding(11);
     let mut proofs = Vec::new();
@@ -69,7 +76,7 @@ fn bundle_with_expiry(expiry_unix: u64) -> Result<ZkClaimProofBundle, ZkError> {
         .try_reserve_exact(ZkClaimProofBundleStage::ALL.len())
         .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
     for stage in ZkClaimProofBundleStage::ALL {
-        let circuit_ref = bundle_kind.source_ref(ZkCredentialHashAlgorithm::Sha256, *stage);
+        let circuit_ref = bundle_kind.source_ref(lane, *stage);
         let public_inputs = public_inputs_for(circuit_ref, session_binding, expiry_unix)?;
         let proof = ZkProof::try_from_exact_parts(
             bundle_kind.circuit_id(),
@@ -104,6 +111,7 @@ fn private_persona_bundle(
         session_link_commitment,
         [14_u8; 32],
         expiry_unix,
+        ZkCredentialHashAlgorithm::Sha256,
     )
 }
 
@@ -114,6 +122,7 @@ fn private_persona_bundle_with_credential_binding(
     session_link_commitment: [u8; 32],
     credential_binding: [u8; 32],
     expiry_unix: u64,
+    lane: ZkCredentialHashAlgorithm,
 ) -> Result<ZkClaimProofBundle, ZkError> {
     let bundle_kind = ZkClaimProofBundleKind::PrivatePersonaClaimV1;
     let mut proofs = Vec::new();
@@ -121,7 +130,7 @@ fn private_persona_bundle_with_credential_binding(
         .try_reserve_exact(ZkClaimProofBundleStage::ALL.len())
         .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
     for stage in ZkClaimProofBundleStage::ALL {
-        let circuit_ref = bundle_kind.source_ref(ZkCredentialHashAlgorithm::Sha256, *stage);
+        let circuit_ref = bundle_kind.source_ref(lane, *stage);
         let public_inputs = private_persona_public_inputs_for(
             circuit_ref,
             session_binding,
@@ -552,6 +561,7 @@ fn complete_private_persona_bundles_can_reject_changed_credential_binding() -> R
         [90_u8; 32],
         [14_u8; 32],
         1_060,
+        ZkCredentialHashAlgorithm::Sha256,
     )?;
     let second_bundle = private_persona_bundle_with_credential_binding(
         session_binding,
@@ -560,6 +570,7 @@ fn complete_private_persona_bundles_can_reject_changed_credential_binding() -> R
         [90_u8; 32],
         [15_u8; 32],
         1_060,
+        ZkCredentialHashAlgorithm::Sha256,
     )?;
     let verifier = AcceptingBundleVerifier::new();
     let first = verify_presentation_bound_claim_bundle_with(
