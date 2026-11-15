@@ -12,6 +12,9 @@ use crate::{
 mod prove_request;
 pub use prove_request::{ZkClaimProofBundleProveRequest, ZkCompatibilitySuiteAcknowledgement};
 
+#[cfg(test)]
+mod join_tests;
+
 /// Claim-bundle kind exposed by platform providers.
 ///
 /// This is the stable bridge contract used by iOS, Kotlin/Android, WASM, and

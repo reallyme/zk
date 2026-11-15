@@ -481,6 +481,16 @@ production stage loop requires all four successful results and returns the
 first error. The model varies each stage label and outcome, with counts
 from zero through five to exercise both sides of the exact count check.
 
+The baseline join regression runs the real constructor and compact decoder
+for both baseline profiles and hash lanes. It changes one field at a time
+across every subset of stages and checks the joins for expiry, session,
+envelope, credential binding, and both issuer coordinates. A change is
+accepted at this boundary only if every stage that exposes the field still
+agrees. The composed Kani experiments reached their local time limits.
+Split the outstanding proof into field agreement and the constructor's
+stage-to-field mapping, using this regression to exercise the complete
+compact path.
+
 Other Kani harnesses check the configured profile, hash lane, and proof suite
 gate, exact selected manifest coordinates and typed identity, and the
 verification-key digest and kind checks. They also check compact input
