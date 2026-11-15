@@ -6,7 +6,10 @@
 
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 #[cfg(feature = "native")]
-use reallyme_zk_api::{circuits::ZkCredentialHashAlgorithm, claim_bundle::ZkClaimProofBundleKind};
+use reallyme_zk_api::{
+    circuits::{ZkCircuitRef, ZkCredentialHashAlgorithm},
+    claim_bundle::ZkClaimProofBundleKind,
+};
 use reallyme_zk_artifact_package::{ArtifactPackageError, ArtifactPackageErrorReason};
 use reallyme_zk_release_process::{ReleaseProcessError, ReleaseProcessErrorReason};
 use thiserror::Error;
@@ -34,6 +37,16 @@ pub enum ReleaseAssemblyErrorReason {
     QualificationFixtureInvalid,
     /// The key regenerated from the released program differs from the pinned key.
     RegeneratedVerificationKeyMismatch,
+    /// A foreign-lane compact proof failed to return the required rejection.
+    #[cfg(feature = "native")]
+    QualificationCompactLaneFailure {
+        /// Exact circuit whose admitted key received the other lane's proof.
+        circuit: ZkCircuitRef,
+        /// Expected typed rejection.
+        expected: ZkErrorReason,
+        /// Observed reason, absent if the verifier returned success.
+        observed: Option<ZkErrorReason>,
+    },
     /// A shipped vector set failed linked conformance.
     #[cfg(feature = "native")]
     QualificationVectorFailure {

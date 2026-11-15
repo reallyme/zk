@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
 | P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, and release indexes. Extend the generated-field proofs to nested owners and compose the prepared request and authentication handlers and merge-loop contracts with their canonical re-encoding gates. Check cross-version separation and account for intentionally shared transcripts. |
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
-| P1 | Hash-lane agreement | The baseline compact and nine-slot common-root presentations have paired compiled witnesses and reject foreign-lane stage admission. The common-root checks include linked cryptographic rejection. Extend the paired checks to prepared presentations and the linked substitution checks to baseline and prepared stages. |
+| P1 | Hash-lane agreement | The baseline compact and nine-slot common-root presentations have paired compiled witnesses and reject foreign-lane stage admission and linked proof substitution. Extend both checks to prepared presentations. |
 | P1 | Witness builders | Typed reference checks cover the baseline compact and four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend independent typed comparisons to the prepared issuer-envelope and claim-root stages. Retained fixtures also check witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
@@ -205,6 +205,15 @@ suite agree. Linked verification has its own release evidence.
 Sealed qualification requires paired evidence for all 16 baseline circuits.
 Each record must match the independent constraint record's source closure,
 dependency digest, program bytes, and pinned key for the same reviewed index.
+
+The linked qualification switches lanes at each of the four stages in both
+profiles and directions. It requires the destination manifest to reject the
+foreign key, and the native verifier to reject the foreign circuit reference
+and the foreign manifest identity separately. After selecting the destination
+reference and identity, it keeps the foreign proof and canonical public
+fields byte for byte. The native regression recorded six linked proof
+rejections and ten exact proof-length rejections across the 16 cases. The
+qualification publishes the linked records only after these checks pass.
 
 ## Initial circuit statement
 
