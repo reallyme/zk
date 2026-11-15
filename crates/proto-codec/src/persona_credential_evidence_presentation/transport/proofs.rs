@@ -169,20 +169,49 @@ fn request_must_be_present_and_byte_exact() {
 
 #[kani::proof]
 #[kani::unwind(258)]
-fn full_width_request_comparison_is_exact() {
+fn equal_lengths_compare_every_request_byte() {
     let expected: [u8; REQUEST_WIRE_LIMIT] = kani::any();
     let supplied: [u8; REQUEST_WIRE_LIMIT] = kani::any();
-    let result = require_exact_request(&expected, Some(&supplied)).map_err(|error| error.reason());
+    let length = usize::from(kani::any::<u16>());
+    kani::assume(length <= REQUEST_WIRE_LIMIT);
+    // State the specification over all positions in a fixed array. Indexing
+    // two variable-length slices again inside the oracle repeats the dynamic
+    // memory and loop checks that the comparison itself already performs.
+    let mut prefix_equal = true;
+    for (position, (left, right)) in expected.iter().zip(&supplied).enumerate() {
+        prefix_equal &= (length <= position) | (left == right);
+    }
+    let result = require_exact_request(&expected[..length], Some(&supplied[..length]))
+        .map_err(|error| error.reason());
     assert_eq!(
         result,
-        if supplied == expected {
+        if prefix_equal {
             Ok(())
         } else {
             Err(Reason::PolicyMismatch)
         }
     );
-    kani::cover!(result.is_ok());
-    kani::cover!(result.is_err());
+    kani::cover!(result.is_ok() && length == REQUEST_WIRE_LIMIT);
+    kani::cover!(result.is_err() && length == REQUEST_WIRE_LIMIT);
+    kani::cover!(result.is_ok() && length == 0);
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn foreign_request_lengths_are_rejected() {
+    let expected: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let supplied: [u8; REQUEST_WIRE_LIMIT + 1] = kani::any();
+    let expected_length = usize::from(kani::any::<u16>());
+    let supplied_length = usize::from(kani::any::<u16>());
+    kani::assume(expected_length <= REQUEST_WIRE_LIMIT);
+    kani::assume(supplied_length <= supplied.len());
+    kani::assume(expected_length != supplied_length);
+    let result = require_exact_request(
+        &expected[..expected_length],
+        Some(&supplied[..supplied_length]),
+    );
+    assert_eq!(result, Err(rejected(Reason::PolicyMismatch)));
+    kani::cover!(expected_length == REQUEST_WIRE_LIMIT && supplied_length == supplied.len());
 }
 
 fn request_fixture(tag: u8) -> Request {

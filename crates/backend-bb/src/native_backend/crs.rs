@@ -93,6 +93,15 @@ pub(super) fn lock_bbapi_process_state() -> Result<MutexGuard<'static, BbapiProc
         .map_err(|_| ZkError::new(ZkErrorReason::BackendFailure))
 }
 
+pub(super) fn lock_ready_verifier() -> Result<MutexGuard<'static, BbapiProcessState>, ZkError> {
+    let state = lock_bbapi_process_state()?;
+    match state.crs {
+        BbapiProcessCrsState::Ready(_) => Ok(state),
+        BbapiProcessCrsState::Uninitialized => Err(ZkError::new(ZkErrorReason::BackendUnavailable)),
+        BbapiProcessCrsState::Poisoned => Err(ZkError::new(ZkErrorReason::BackendFailure)),
+    }
+}
+
 /// Hash-pinned identity of the process-global verifier CRS admitted to BBAPI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarretenbergVerifierCrsIdentity {

@@ -16,6 +16,7 @@ mod compiled_program_json;
 mod message;
 mod pack;
 mod response;
+pub(crate) mod verifier;
 
 pub(crate) use command::{
     BbapiCircuitProveCommand, BbapiCircuitVerifyCommand, BbapiSrsInitCommand,

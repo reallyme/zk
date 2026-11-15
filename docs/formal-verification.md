@@ -13,8 +13,6 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. Use finite-field SMT for the underlying relations and check that the compiled instructions provide every lemma premise. Supply satisfiable reference witnesses at the accepted boundaries. |
-| P0 | Verifier composition | Extend the prepared request comparison proof to adversarial byte contents and lengths across the entire request limit. The checked transport, stage, holder-authentication, and replay boundaries are described below. |
-| P0 | Public-input admission | Connect the existing layout, field framing, key admission, and response decoding results to each reachable native verifier entry point. Establish that it transmits the exact authorized key, proof, and original admitted public fields in order, and returns success only for the same call's accepted response. Model the transport and retain an independent linked regression for each layout. |
 | P0 | Release evidence | Associate each statement result with its circuit identity, source and transitive dependencies, pinned compiler, compiled bytecode digest, and checked property. Compare this evidence with the sealed manifest. Verify the key's circuit and proof configuration with an independent linked vector tied to that artifact set. Check that a missing result or an artifact mismatch cannot satisfy the release evidence requirement. |
 | P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
@@ -346,6 +344,35 @@ and four-claim bundle descriptors. Kani quantifies over both compact
 families, both hash lanes, and every field position. Native regression tests
 decode each of those 20 circuit references against the same specification,
 including optional commitments, issuer coordinates, and scalar byte order.
+
+### Native verifier command and response handoff
+
+Staged bundle verification, exact compact verification, and the common-root
+and prepared raw entry points send their admitted command through the same
+native handoff. The compact admission harness checks proof and artifact
+identity, circuit, suite, and the session-binding result for session inputs
+in both hash lanes. The common-root harness checks circuit, suite and
+artifact identity for a public session in both lanes. They use tagged
+inputs at the layout and command encoders and check that the encoder receives
+the original proof and public-input bytes and the key from the admitted
+artifacts. The prepared command harness checks all six source stages in both
+lanes. Provider harnesses separately check exact key resolution and stage
+dispatch for the required slots.
+
+The shared handoff harness models CRS readiness and the FFI call. It checks
+that a rejected command never acquires the process lock, an unavailable or
+poisoned state never calls transport, and a ready state passes the exact
+command allocation to the transport while holding the guard. The production
+response decoder runs on that call's response. Transport errors, an explicit
+false result, malformed responses, and truncation all prevent success.
+The mutex implementation, FFI, and proof system remain outside this model.
+
+Linked regressions use independently generated valid and tampered proof
+vectors. The compact session test checks its original transaction and
+modified public inputs. The common-root public-session test calls the raw
+native verifier on the linked proof and cross-checks it with the pinned
+Barretenberg CLI. The prepared regression exercises every required stage
+through linked native verification and mobile FFI in both lanes and modes.
 
 ### Common credential root raw ABI
 
@@ -810,10 +837,12 @@ the mode, lane, and suite for arbitrary protobuf enum values. With modeled
 protobuf decode and encode, the canonicality harness requires a current
 request, forwards the original input to decoding, compares the serialized
 bytes to the input, and returns the same decoded owner. The production
-request comparison is checked with independent short lengths, including a
-missing request, and with arbitrary contents in two 256-byte buffers at
-the request limit. The harnesses assume correct protobuf serialization
-and use the actual constant-time slice comparison.
+request comparison is checked for all equal lengths through the 256-byte
+limit and arbitrary bytes in both buffers. A separate harness rejects
+independent unequal lengths through the first oversized supplied length.
+The short-input harness also checks a missing request. The harnesses assume
+correct protobuf serialization and use the actual constant-time slice
+comparison.
 
 The stage handoff harness uses symbolic labeled packages and models
 serialization, conversion, proof verification, and the final authentication
@@ -1002,9 +1031,10 @@ compose those proofs with the generated protobuf type and all five proof
 package conversions hit a six-minute local cap, including after splitting
 the transport and stage obligations. With the generated wire codec behind
 its typed boundary, transport admission checks took under two seconds and
-the stage handoff took 28–35 seconds. The fixed-length 256-byte request
-comparison took 18–31 seconds. A harness making both request lengths
-and all contents symbolic up to 256 bytes hit a four-minute local cap.
+the stage handoff took 28–35 seconds. Splitting the variable-length request
+comparison into equal and unequal lengths took about 289 seconds and under
+one second respectively. The native compact and common-root admission and
+transport handoff harnesses took about 161, 29, and 82 seconds.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.

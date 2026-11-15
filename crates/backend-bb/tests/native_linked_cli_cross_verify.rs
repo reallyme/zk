@@ -21,7 +21,8 @@ use reallyme_zk_api::{
     proofs::ZkProofSuite,
 };
 use reallyme_zk_backend_bb::{
-    BarretenbergProverCrs, BbCommonCredentialRootRawProveRequest, NativeBarretenbergBackend,
+    BarretenbergProverCrs, BbCommonCredentialRootRawProveRequest,
+    BbCommonCredentialRootRawVerifyRequest, NativeBarretenbergBackend,
 };
 
 const OUTPUT_DIR_ENV: &str = "REALLYME_LINKED_CLI_CROSS_VERIFY_OUTPUT_DIR";
@@ -71,6 +72,19 @@ fn linked_generated_common_credential_root_public_session_triplet_is_exported_fo
     if public_inputs != evidence.public_inputs {
         return Err(MatrixError::EvidenceMismatch);
     }
+
+    // Exercise the public verifier path as well as the verification of the
+    // prover's result while the prover already holds the process lock.
+    backend.verify_common_credential_root_raw_exact_circuit(
+        BbCommonCredentialRootRawVerifyRequest {
+            circuit_ref: evidence.circuit_ref,
+            proof_suite: ZkProofSuite::PRODUCTION,
+            artifact_identity: evidence.artifact_identity.into(),
+            artifacts: &evidence.artifacts,
+            proof_bytes: &proof_bytes,
+            public_inputs: &public_inputs,
+        },
+    )?;
 
     write_output_file(&output_dir, "proof", proof_bytes.as_bytes())?;
     write_output_file(&output_dir, "public_inputs", public_inputs.as_bytes())?;

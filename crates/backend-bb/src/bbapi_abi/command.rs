@@ -279,6 +279,15 @@ impl BbapiCircuitVerifyCommand {
 
 mod raw_verify;
 
+#[cfg(kani)]
+impl BbapiCircuitVerifyCommand {
+    pub(super) fn modeled(encoded: Vec<u8>) -> Self {
+        Self {
+            encoded: Zeroizing::new(encoded),
+        }
+    }
+}
+
 #[cfg(test)]
 mod proof_len_tests;
 

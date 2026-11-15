@@ -23,7 +23,7 @@ pub use crs::{
 use crate::{
     bbapi_abi::{
         decode_circuit_prove_response, decode_circuit_verify_response, decode_srs_init_response,
-        validate_message_length, BbapiCircuitProveCommand, BbapiCircuitVerifyCommand,
+        validate_message_length, verifier, BbapiCircuitProveCommand, BbapiCircuitVerifyCommand,
         BbapiSrsInitCommand,
     },
     BbStageProveRequest, BbStageProveResponse, BbStageVerifyRequest, LinkedBarretenbergBackend,
@@ -60,6 +60,12 @@ impl BarretenbergBbapiResponse {
 
     fn as_bytes(&self) -> &[u8] {
         self.bytes.as_slice()
+    }
+}
+
+impl AsRef<[u8]> for BarretenbergBbapiResponse {
+    fn as_ref(&self) -> &[u8] {
+        self.as_bytes()
     }
 }
 
@@ -319,44 +325,7 @@ impl LinkedBarretenbergBackend for NativeBarretenbergBackend {
     }
 
     fn verify_stage(&self, request: BbStageVerifyRequest<'_>) -> Result<(), ZkError> {
-        if request.proof_suite != ZkProofSuite::PRODUCTION
-            || request.proof.proof_suite() != ZkProofSuite::PRODUCTION
-            || request.artifacts.manifest().proof_suite() != ZkProofSuite::PRODUCTION
-        {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        if request.proof.circuit_ref() != request.circuit_ref
-            || request.artifacts.manifest().bundle_kind() != request.bundle_kind
-            || request.artifacts.manifest().stage() != request.stage
-            || request.artifacts.manifest().circuit_ref() != request.circuit_ref
-        {
-            return Err(ZkError::new(ZkErrorReason::StageMismatch));
-        }
-        if request.proof.artifact_identity()
-            != request.artifacts.manifest().manifest_sha256().into()
-        {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        request
-            .expected_binding
-            .decode_and_validate(request.circuit_ref, request.proof.public_inputs())?;
-
-        let command = BbapiCircuitVerifyCommand::try_new(
-            request.artifacts.verification_key(),
-            request.proof,
-        )?;
-        let state = lock_bbapi_process_state()?;
-        match state.crs {
-            BbapiProcessCrsState::Ready(_) => {}
-            BbapiProcessCrsState::Uninitialized => {
-                return Err(ZkError::new(ZkErrorReason::BackendUnavailable));
-            }
-            BbapiProcessCrsState::Poisoned => {
-                return Err(ZkError::new(ZkErrorReason::BackendFailure));
-            }
-        }
-        let response = self.transport.call(command.as_bytes())?;
-        decode_circuit_verify_response(response.as_bytes())
+        self.verify_command(verifier::admit_stage(request))
     }
 
     fn verify_common_credential_root_raw(
@@ -368,6 +337,15 @@ impl LinkedBarretenbergBackend for NativeBarretenbergBackend {
 }
 
 impl NativeBarretenbergBackend {
+    fn verify_command(
+        &self,
+        command: Result<BbapiCircuitVerifyCommand, ZkError>,
+    ) -> Result<(), ZkError> {
+        verifier::verify_command(command, crs::lock_ready_verifier, |bytes| {
+            self.transport.call(bytes)
+        })
+    }
+
     fn verify_proved_stage_response(
         &self,
         request: BbStageProveRequest<'_>,

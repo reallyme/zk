@@ -15,7 +15,8 @@ use crate::{
     bbapi_abi::{
         decode_circuit_prove_raw_common_credential_root_response,
         decode_circuit_prove_raw_prepared_response, decode_circuit_prove_response,
-        decode_circuit_verify_response, BbapiCircuitProveCommand, BbapiCircuitVerifyCommand,
+        decode_circuit_verify_response, verifier, BbapiCircuitProveCommand,
+        BbapiCircuitVerifyCommand,
     },
     BbCommonCredentialRootRawProveRequest, BbCommonCredentialRootRawProveResponse,
     BbCommonCredentialRootRawVerifyRequest, BbExactCircuitProveRequest,
@@ -110,19 +111,9 @@ impl NativeBarretenbergBackend {
         proof: &ZkPersonaCredentialEvidenceStageProof,
         artifacts: &crate::BbExactCircuitArtifacts,
     ) -> Result<(), ZkError> {
-        let command = BbapiCircuitVerifyCommand::try_new_raw_prepared(artifacts, proof)?;
-        let state = lock_bbapi_process_state()?;
-        match state.crs {
-            BbapiProcessCrsState::Ready(_) => {}
-            BbapiProcessCrsState::Uninitialized => {
-                return Err(ZkError::new(ZkErrorReason::BackendUnavailable));
-            }
-            BbapiProcessCrsState::Poisoned => {
-                return Err(ZkError::new(ZkErrorReason::BackendFailure));
-            }
-        }
-        let response = self.transport.call(command.as_bytes())?;
-        decode_circuit_verify_response(response.as_bytes())
+        self.verify_command(BbapiCircuitVerifyCommand::try_new_raw_prepared(
+            artifacts, proof,
+        ))
     }
 
     /// Proves one exact imported source circuit with the linked BBAPI shim.
@@ -221,42 +212,7 @@ impl NativeBarretenbergBackend {
         &self,
         request: BbExactCircuitVerifyRequest<'_>,
     ) -> Result<(), ZkError> {
-        if request.proof_suite != ZkProofSuite::PRODUCTION
-            || request.proof.proof_suite() != ZkProofSuite::PRODUCTION
-        {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        if request.proof.circuit_ref() != request.circuit_ref
-            || request.artifacts.circuit_ref() != request.circuit_ref
-        {
-            return Err(ZkError::new(ZkErrorReason::StageMismatch));
-        }
-        if request.proof.artifact_identity() != request.artifact_identity {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        if request.artifacts.artifact_identity() != request.artifact_identity {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        request
-            .expected_binding
-            .decode_and_validate(request.circuit_ref, request.proof.public_inputs())?;
-
-        let command = BbapiCircuitVerifyCommand::try_new(
-            request.artifacts.verification_key(),
-            request.proof,
-        )?;
-        let state = lock_bbapi_process_state()?;
-        match state.crs {
-            BbapiProcessCrsState::Ready(_) => {}
-            BbapiProcessCrsState::Uninitialized => {
-                return Err(ZkError::new(ZkErrorReason::BackendUnavailable));
-            }
-            BbapiProcessCrsState::Poisoned => {
-                return Err(ZkError::new(ZkErrorReason::BackendFailure));
-            }
-        }
-        let response = self.transport.call(command.as_bytes())?;
-        decode_circuit_verify_response(response.as_bytes())
+        self.verify_command(verifier::admit_exact(request))
     }
 
     /// Verifies one common-credential-root raw source circuit with already initialized CRS.
@@ -264,37 +220,7 @@ impl NativeBarretenbergBackend {
         &self,
         request: BbCommonCredentialRootRawVerifyRequest<'_>,
     ) -> Result<(), ZkError> {
-        if request.proof_suite != ZkProofSuite::PRODUCTION {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        if request.artifacts.circuit_ref() != request.circuit_ref
-            || request.public_inputs.circuit_ref() != request.circuit_ref
-        {
-            return Err(ZkError::new(ZkErrorReason::StageMismatch));
-        }
-        if request.artifacts.artifact_identity() != request.artifact_identity {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-
-        let command = BbapiCircuitVerifyCommand::try_new_raw_common_credential_root(
-            request.artifacts.verification_key(),
-            request.circuit_ref,
-            request.proof_suite,
-            request.proof_bytes,
-            request.public_inputs,
-        )?;
-        let state = lock_bbapi_process_state()?;
-        match state.crs {
-            BbapiProcessCrsState::Ready(_) => {}
-            BbapiProcessCrsState::Uninitialized => {
-                return Err(ZkError::new(ZkErrorReason::BackendUnavailable));
-            }
-            BbapiProcessCrsState::Poisoned => {
-                return Err(ZkError::new(ZkErrorReason::BackendFailure));
-            }
-        }
-        let response = self.transport.call(command.as_bytes())?;
-        decode_circuit_verify_response(response.as_bytes())
+        self.verify_command(verifier::admit_common_root(request))
     }
 
     fn verify_proved_exact_response(
