@@ -1532,11 +1532,38 @@ contents. Equal lengths reject if any byte differs, including the last
 byte at the request limit. An isolated mutation that compared lengths
 alone failed the equal-length rejection assertion.
 
+The prepared decoders compare the generated encoding with the input as
+the encoder emits it. The reported size must equal the input length,
+each chunk must match the next bytes, and the writer must exhaust the
+input. Kani checks that a matching chunk advances to the original
+suffix, a changed byte or excess chunk makes the comparison fail, and
+later writes cannot restore a failed comparison. The chunk proofs cover
+the full request byte cap and arbitrary contents on both sides of a
+compared chunk. Native tests reject same-length field reordering for
+both codecs. An isolated mutation that accepted chunks by length failed
+that regression.
+
+The inverse typed projection proofs start from generated owners with
+arbitrary digest bytes, known field widths, empty unknown fields, and
+arbitrary raw enum ordinals. A supported owner can be reconstructed
+from the projected typed values with every original field, including
+both unsigned timestamps for a request. Unsupported ordinals fail.
+The exact-width conversion and zero unknown-field budget have separate
+proofs.
+
+These results give an admission implication. The comparison accepts only
+when the input equals the generated encoding of the owner returned by the
+parser. Reconstructing that owner from a successfully validated typed value
+therefore gives the same encoding. Request and holder signing use the
+admitted bytes under their respective domains. The argument applies to any
+input that reaches successful typed admission, including when the parser
+normalizes an input before the canonical comparison.
+
 Native tests check all 65 ordered pairs of timestamp widths and reject
 alternate wire encodings, unknown fields, and zero digests in each slot.
-The field-step and exact-byte gate properties have separate proof
-results. A single solver run from complete generated decoding through
-re-encoding and typed admission remains open.
+The parse steps, streaming comparison, and typed round trips have separate
+proof results. End-to-end execution of the complete generated parser and
+typed admission in a single solver run remains open.
 
 Replacing the verifier-request prefix with the holder-authentication prefix
 in an isolated build failed the framer's exact-byte assertion. Substituting
@@ -1949,6 +1976,12 @@ each passed in under 13 seconds.
 The holder boundary proof took 100 seconds. The request boundary proof
 passed in 213 seconds with an eight-bit cursor that covers all positions
 through the largest canonical request.
+
+The inverse typed projection proofs took about 48 and 180 seconds. The
+streaming comparison proofs took about 7 and 61 seconds. The attempt to
+execute both generated encoders inside the byte-admission proof hit the
+five-minute local cap. The parser, projection, and writer checks retain
+their separate bounds.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

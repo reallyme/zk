@@ -150,12 +150,12 @@ fn request_and_authentication_reject_equivalent_noncanonical_wire_bytes() {
     let request_wire = candidate.encode().unwrap();
     let (request_prefix, expiry) = request_wire.split_at(208);
     assert_eq!(expiry, &[0x50, 0x01]);
-    for tail in [
-        &[0x48, 0x00, 0x50, 0x01][..], // Explicit default for the omitted start.
-        &[0x50, 0x81, 0x00],           // Expiry encoded with an extra varint group.
-        &[0x50, 0x01, 0x50, 0x01],     // Duplicate expiry.
+    for wire in [
+        [request_prefix, &[0x48, 0x00, 0x50, 0x01]].concat(), // Explicit default.
+        [request_prefix, &[0x50, 0x81, 0x00]].concat(),       // Extra varint group.
+        [request_prefix, &[0x50, 0x01, 0x50, 0x01]].concat(), // Duplicate expiry.
+        [expiry, request_prefix].concat(),                    // Same-length reordering.
     ] {
-        let wire = [request_prefix, tail].concat();
         let failure = decode_persona_credential_evidence_verifier_request(&wire)
             .err()
             .unwrap();

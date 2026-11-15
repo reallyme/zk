@@ -27,6 +27,9 @@ mod parse_primitives;
 #[path = "wire_proofs/merge_step.rs"]
 mod merge_step;
 
+#[path = "wire_proofs/owner.rs"]
+mod owner;
+
 #[cfg(any(feature = "native", feature = "wasm"))]
 #[path = "wire_proofs/admitted.rs"]
 mod admitted;

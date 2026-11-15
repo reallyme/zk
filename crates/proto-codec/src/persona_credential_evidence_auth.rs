@@ -10,7 +10,6 @@
 //! codec so that a signature cannot acquire different meanings by transport.
 
 use buffa::Message;
-use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 pub use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceMode;
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
@@ -474,10 +473,8 @@ fn decode_canonical<Wire: Message>(
     encoded: &[u8],
     limit: usize,
 ) -> Result<Wire, ZkPersonaCredentialEvidenceAuthError> {
-    crate::canonical::decode_with_recursion_limit(encoded, limit, RECURSION_LIMIT, |wire: &Wire| {
-        encode_wire(wire, limit).map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))
-    })
-    .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))
+    crate::canonical::decode_generated(encoded, limit, RECURSION_LIMIT)
+        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))
 }
 
 fn signing_digest(

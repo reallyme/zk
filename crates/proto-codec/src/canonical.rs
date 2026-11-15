@@ -5,6 +5,8 @@
 use buffa::{DecodeOptions, Message};
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 
+mod matching;
+
 const EXACT_MESSAGE_RECURSION_LIMIT: u32 = 16;
 const EXACT_MESSAGE_UNKNOWN_FIELD_LIMIT: usize = 0;
 
@@ -14,19 +16,10 @@ pub(crate) fn decode<M: Message, B: AsRef<[u8]>>(
     maximum: usize,
     encode: impl FnOnce(&M) -> Result<B, ZkError>,
 ) -> Result<M, ZkError> {
-    decode_with_recursion_limit(bytes, maximum, EXACT_MESSAGE_RECURSION_LIMIT, encode)
-}
-
-pub(crate) fn decode_with_recursion_limit<M: Message, B: AsRef<[u8]>>(
-    bytes: &[u8],
-    maximum: usize,
-    recursion_limit: u32,
-    encode: impl FnOnce(&M) -> Result<B, ZkError>,
-) -> Result<M, ZkError> {
     admit(
         bytes,
         maximum,
-        |original| parse(original, maximum, recursion_limit),
+        |original| parse(original, maximum, EXACT_MESSAGE_RECURSION_LIMIT),
         encode,
     )
 }
@@ -51,12 +44,44 @@ fn admit<M, B: AsRef<[u8]>>(
     parse: impl FnOnce(&[u8]) -> Result<M, ZkError>,
     encode: impl FnOnce(&M) -> Result<B, ZkError>,
 ) -> Result<M, ZkError> {
+    admit_if(bytes, maximum, parse, |message| {
+        Ok(encode(message)?.as_ref() == bytes)
+    })
+}
+
+/// Decode a bounded transcript and compare its generated encoding in place.
+pub(crate) fn decode_generated<M: Message>(
+    bytes: &[u8],
+    maximum: usize,
+    recursion_limit: u32,
+) -> Result<M, ZkError> {
+    admit_generated(bytes, maximum, |original| {
+        parse(original, maximum, recursion_limit)
+    })
+}
+
+fn admit_generated<M: Message>(
+    bytes: &[u8],
+    maximum: usize,
+    parse: impl FnOnce(&[u8]) -> Result<M, ZkError>,
+) -> Result<M, ZkError> {
+    admit_if(bytes, maximum, parse, |message| {
+        Ok(matching::matches(message, bytes))
+    })
+}
+
+fn admit_if<M>(
+    bytes: &[u8],
+    maximum: usize,
+    parse: impl FnOnce(&[u8]) -> Result<M, ZkError>,
+    canonical: impl FnOnce(&M) -> Result<bool, ZkError>,
+) -> Result<M, ZkError> {
     check_size(bytes.len(), maximum)?;
     let message = parse(bytes)?;
 
     // Protobuf can merge or normalize distinct wire encodings into one owner.
     // Require equality here, before the caller interprets any proof metadata.
-    if encode(&message)?.as_ref() != bytes {
+    if !canonical(&message)? {
         return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
     }
     Ok(message)
