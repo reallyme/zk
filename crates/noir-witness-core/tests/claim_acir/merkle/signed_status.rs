@@ -31,7 +31,7 @@ pub(super) const MAX_STATUS_LENGTH: u64 = 1_000_000;
 pub(crate) struct SignedStatusInputs {
     pub(crate) envelope: u32,
     pub(crate) root: u32,
-    pub(crate) signature: u32,
+    pub(crate) issuer: Signer,
     pub(crate) valid_from: Witness,
     pub(crate) valid_until: Witness,
     pub(crate) status_index: Witness,
@@ -44,7 +44,47 @@ pub(crate) struct SignedStatusInputs {
 #[derive(Clone, Copy)]
 pub(crate) enum StatusScope {
     SignedValidity,
-    CurrentState { length: Witness },
+    CurrentState {
+        length: Witness,
+    },
+    IssuerStatus {
+        length: Witness,
+        now: Witness,
+        expires: Witness,
+    },
+}
+
+struct StatusWindow {
+    start: Witness,
+    end: Witness,
+    strict_order: bool,
+    strict_end: bool,
+}
+
+impl StatusScope {
+    fn window(self) -> StatusWindow {
+        match self {
+            Self::IssuerStatus { now, expires, .. } => StatusWindow {
+                start: now,
+                end: expires,
+                strict_order: false,
+                strict_end: true,
+            },
+            Self::SignedValidity | Self::CurrentState { .. } => StatusWindow {
+                start: PREPARED_FROM,
+                end: PREPARED_UNTIL,
+                strict_order: true,
+                strict_end: false,
+            },
+        }
+    }
+
+    fn list_length(self) -> Option<Witness> {
+        match self {
+            Self::SignedValidity => None,
+            Self::CurrentState { length } | Self::IssuerStatus { length, .. } => Some(length),
+        }
+    }
 }
 
 pub(crate) fn prove(
@@ -55,17 +95,9 @@ pub(crate) fn prove(
         return Err(ClaimAcirError(ClaimAcirErrorReason::UnsupportedField));
     }
     let equations = Equations::new(opcodes);
-    let (_, _, expected_digest) = required_signature(
-        opcodes,
-        &equations,
-        Signer {
-            x: 0,
-            y: 32,
-            signature: inputs.signature,
-        },
-    )
-    .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::InvalidPreparedStatusSignature))?;
-    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidPreparedStatusBinding);
+    let (_, _, expected_digest) = required_signature(opcodes, &equations, inputs.issuer)
+        .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::InvalidSignedStatusSignature))?;
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidSignedStatusBinding);
     let stage =
         find_sha_digest(opcodes, &equations, &expected_digest, SHA_BLOCKS).map_err(|_| invalid)?;
     let before = opcodes.get(..stage.end).ok_or(invalid)?;
@@ -112,6 +144,7 @@ fn prove_intervals(
     equations: &Equations<'_>,
     inputs: SignedStatusInputs,
 ) -> Result<(), ClaimAcirError> {
+    let window = inputs.scope.window();
     for (lower, upper, strict, missing) in [
         (
             inputs.valid_from,
@@ -120,22 +153,22 @@ fn prove_intervals(
             ClaimAcirErrorReason::MissingIssuerIntervalOrder,
         ),
         (
-            PREPARED_FROM,
-            PREPARED_UNTIL,
-            true,
-            ClaimAcirErrorReason::MissingPreparedIntervalOrder,
+            window.start,
+            window.end,
+            window.strict_order,
+            ClaimAcirErrorReason::MissingStatusWindowOrder,
         ),
         (
             inputs.valid_from,
-            PREPARED_FROM,
+            window.start,
             false,
-            ClaimAcirErrorReason::MissingPreparedStartContainment,
+            ClaimAcirErrorReason::MissingStatusStartContainment,
         ),
         (
-            PREPARED_UNTIL,
+            window.end,
             inputs.valid_until,
-            false,
-            ClaimAcirErrorReason::MissingPreparedEndContainment,
+            window.strict_end,
+            ClaimAcirErrorReason::MissingStatusEndContainment,
         ),
     ] {
         comparison_constraint(
@@ -155,9 +188,9 @@ fn prove_status_index(
     equations: &Equations<'_>,
     inputs: SignedStatusInputs,
 ) -> Result<(), ClaimAcirError> {
-    let list_bound = match inputs.scope {
-        StatusScope::SignedValidity => Operand::Literal(MAX_STATUS_LENGTH),
-        StatusScope::CurrentState { length } => {
+    let list_bound = match inputs.scope.list_length() {
+        None => Operand::Literal(MAX_STATUS_LENGTH),
+        Some(length) => {
             let bounded = comparison_constraint(
                 opcodes,
                 equations,
@@ -177,7 +210,7 @@ fn prove_status_index(
                 .is_some();
             if !bounded || !positive {
                 return Err(ClaimAcirError(
-                    ClaimAcirErrorReason::MissingPreparedStatusListBounds,
+                    ClaimAcirErrorReason::MissingSignedStatusListBounds,
                 ));
             }
             Operand::Witness(length)
@@ -191,7 +224,7 @@ fn prove_status_index(
         true,
     )
     .ok_or(ClaimAcirError(
-        ClaimAcirErrorReason::MissingPreparedStatusIndexBound,
+        ClaimAcirErrorReason::MissingSignedStatusIndexBound,
     ))?;
     Ok(())
 }
@@ -295,26 +328,22 @@ pub(crate) fn check_mutations(
     inputs: SignedStatusInputs,
 ) -> Result<(), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidMutation);
-    let (position, _, _) = required_signature(
-        opcodes,
-        &Equations::new(opcodes),
-        Signer {
-            x: 0,
-            y: 32,
-            signature: inputs.signature,
-        },
-    )?;
+    let (position, _, _) = required_signature(opcodes, &Equations::new(opcodes), inputs.issuer)?;
     let mut wrong_issuer = opcodes.to_vec();
     let Some(Opcode::BlackBoxFuncCall(BlackBoxFuncCall::EcdsaSecp256r1 { public_key_x, .. })) =
         wrong_issuer.get_mut(position)
     else {
         return Err(invalid);
     };
-    *public_key_x.first_mut().ok_or(invalid)? = FunctionInput::Witness(Witness(64));
+    let wrong_key = match inputs.scope {
+        StatusScope::IssuerStatus { .. } => inputs.list_id,
+        _ => 64,
+    };
+    *public_key_x.first_mut().ok_or(invalid)? = FunctionInput::Witness(Witness(wrong_key));
     assert_eq!(
         prove(&wrong_issuer, inputs),
         Err(ClaimAcirError(
-            ClaimAcirErrorReason::InvalidPreparedStatusSignature
+            ClaimAcirErrorReason::InvalidSignedStatusSignature
         )),
     );
 
@@ -328,7 +357,7 @@ pub(crate) fn check_mutations(
     assert_eq!(
         prove(opcodes, swapped),
         Err(ClaimAcirError(
-            ClaimAcirErrorReason::InvalidPreparedStatusBinding
+            ClaimAcirErrorReason::InvalidSignedStatusBinding
         ))
     );
 
@@ -336,7 +365,7 @@ pub(crate) fn check_mutations(
         opcodes,
         &Equations::new(opcodes),
         Operand::Witness(inputs.valid_from),
-        Operand::Witness(PREPARED_FROM),
+        Operand::Witness(inputs.scope.window().start),
         false,
     )
     .ok_or(invalid)?;
@@ -345,13 +374,13 @@ pub(crate) fn check_mutations(
     assert_eq!(
         prove(&wrong_window, inputs),
         Err(ClaimAcirError(
-            ClaimAcirErrorReason::MissingPreparedStartContainment
+            ClaimAcirErrorReason::MissingStatusStartContainment
         )),
     );
-    let upper = match inputs.scope {
-        StatusScope::SignedValidity => Operand::Literal(MAX_STATUS_LENGTH),
-        StatusScope::CurrentState { length } => Operand::Witness(length),
-    };
+    let upper = inputs
+        .scope
+        .list_length()
+        .map_or(Operand::Literal(MAX_STATUS_LENGTH), Operand::Witness);
     let index_bound = comparison_constraint(
         opcodes,
         &Equations::new(opcodes),
@@ -365,7 +394,7 @@ pub(crate) fn check_mutations(
     assert_eq!(
         prove(&unbounded_index, inputs),
         Err(ClaimAcirError(
-            ClaimAcirErrorReason::MissingPreparedStatusIndexBound
+            ClaimAcirErrorReason::MissingSignedStatusIndexBound
         )),
     );
     Ok(())

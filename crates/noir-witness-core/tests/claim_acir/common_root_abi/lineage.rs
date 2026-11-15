@@ -4,19 +4,22 @@
 
 use acir::{circuit::Circuit, native_types::Witness, FieldElement};
 use noirc_abi::{Abi, AbiType};
+use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm as Lane;
 
 use crate::{
     layout::{DIGEST_BYTES, SIGNATURE_BYTES},
     merkle::{
+        common_credential_binding,
         common_root_joins::{self, RootJoinInputs},
         common_root_subject_join::{self, SubjectJoinInputs},
     },
     ClaimAcirError,
 };
 
-use super::{invalid_abi, Field, Probe, Width};
+use super::{hash_lane, invalid_abi, Field, Probe, Width};
 
-pub(super) fn check_joins(
+pub(super) fn check_bindings(
+    lane: Lane,
     abi: &Abi,
     circuit: &Circuit<FieldElement>,
     public_count: u32,
@@ -53,8 +56,8 @@ pub(super) fn check_joins(
         cursor = cursor.checked_add(bytes).ok_or(invalid_abi())?;
         Ok(start)
     };
-    take_bytes(0, "envelope_hash", DIGEST_BYTES)?;
-    take_bytes(1, "merkle_root", DIGEST_BYTES)?;
+    let envelope = take_bytes(0, "envelope_hash", DIGEST_BYTES)?;
+    let root = take_bytes(1, "merkle_root", DIGEST_BYTES)?;
     take_bytes(2, "issuer_root_bind_sig", SIGNATURE_BYTES)?;
     let subject = [
         take_bytes(3, "subject_x", DIGEST_BYTES)?,
@@ -88,6 +91,20 @@ pub(super) fn check_joins(
             join_salt,
             request,
         },
+    )?;
+    common_credential_binding::check(
+        hash_lane(lane)?,
+        &circuit.opcodes,
+        common_credential_binding::Inputs {
+            issuer: [
+                public.witness_start("issuer_x")?,
+                public.witness_start("issuer_y")?,
+            ],
+            envelope,
+            root,
+            request,
+            expiry: Witness(public.witness_start("expiry_unix")?),
+            public_binding: public.witness_start("credential_binding")?,
+        },
     )
-    .map(|_| ())
 }

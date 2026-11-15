@@ -15,8 +15,9 @@ use super::{
     common_root_joins, digest_range,
     equations::{Equations, DIVISION_BOUND_BITS},
     prepared_authorization::{required_signature, Signer},
-    prepared_status::{comparison_constraint, Operand},
-    sha, ClaimAcirError, ClaimAcirErrorReason, Stage, BYTE_BITS,
+    sha,
+    signed_status::{comparison_constraint, Operand},
+    ClaimAcirError, ClaimAcirErrorReason, Stage, BYTE_BITS,
 };
 
 const ROOT_TAG: &[u8] = b"RMROOT1";

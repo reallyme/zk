@@ -25,7 +25,7 @@ use super::{
         inner::{status_bit, status_depth, status_tree},
         prepared_authorization, prepared_binding,
         prepared_signatures::{self, Edge},
-        prepared_status, HashLane,
+        signed_status, HashLane,
     },
     ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
@@ -127,12 +127,12 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                     .filter(|witness| (private_end..status_end).contains(&witness.0))
                     .eq((private_end..status_end).map(Witness)));
                 assert_eq!(
-                    prepared_status::prove(&circuit.opcodes, status),
+                    signed_status::prove(&circuit.opcodes, status),
                     Ok(()),
                     "{lane:?} {stage:?} signed status binding"
                 );
-                prepared_status::check_mutations(&circuit.opcodes, status)?;
-                if let prepared_status::StatusScope::CurrentState { length } = status.scope {
+                signed_status::check_mutations(&circuit.opcodes, status)?;
+                if let signed_status::StatusScope::CurrentState { length } = status.scope {
                     let (chunk_end, path_start, path_end) = status_path(&artifact.abi, status_end)?;
                     assert!(circuit
                         .private_parameters
@@ -462,20 +462,20 @@ fn signed_status_inputs(
     stage: Stage,
     [envelope, root, ..]: [u32; 4],
     signature: u32,
-) -> Result<(prepared_status::SignedStatusInputs, u32), ClaimAcirError> {
+) -> Result<(signed_status::SignedStatusInputs, u32), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
     let (list_id, url_hash, purpose, scope) = match stage {
         Stage::SignedValidity => (
             194,
             226,
             Witness(258),
-            prepared_status::StatusScope::SignedValidity,
+            signed_status::StatusScope::SignedValidity,
         ),
         Stage::CurrentState => (
             227,
             259,
             Witness(291),
-            prepared_status::StatusScope::CurrentState {
+            signed_status::StatusScope::CurrentState {
                 length: Witness(226),
             },
         ),
@@ -511,10 +511,14 @@ fn signed_status_inputs(
     let status_index = valid_until.checked_add(1).ok_or(invalid)?;
     let end = status_index.checked_add(1).ok_or(invalid)?;
     Ok((
-        prepared_status::SignedStatusInputs {
+        signed_status::SignedStatusInputs {
             envelope,
             root,
-            signature,
+            issuer: prepared_authorization::Signer {
+                x: 0,
+                y: DIGEST_BYTES,
+                signature,
+            },
             valid_from: Witness(valid_from),
             valid_until: Witness(valid_until),
             status_index: Witness(status_index),

@@ -22,6 +22,8 @@ pub(crate) mod mutations;
 pub(crate) mod status_bit;
 #[path = "inner/status_depth.rs"]
 pub(crate) mod status_depth;
+#[path = "inner/status_purpose.rs"]
+pub(crate) mod status_purpose;
 #[path = "inner/status_tree.rs"]
 pub(crate) mod status_tree;
 use inference::{Inference, Program};

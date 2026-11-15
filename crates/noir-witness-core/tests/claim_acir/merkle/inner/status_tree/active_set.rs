@@ -10,7 +10,7 @@ use acir::{
 
 use crate::merkle::{
     equations::DIVISION_BOUND_BITS,
-    prepared_status::{unsigned_comparison, Operand},
+    signed_status::{unsigned_comparison, Operand},
 };
 
 use super::{

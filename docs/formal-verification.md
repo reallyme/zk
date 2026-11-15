@@ -31,7 +31,7 @@ linked regressions provide evidence at different boundaries.
 | Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
 | Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
-| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers claim membership, subject and root joins with lineage, the root-attestation signature and time window, and membership of that attestation in the active set. Verify the remaining lineage, issuer-status, claim authorization and credential-binding, and session statements. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. All source layouts are checked against the compiled raw ABIs. The compiled checker covers claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. Verify lineage derivation and membership and the remaining claim and session authorization statements. |
 
 ### Applicability
 
@@ -278,6 +278,32 @@ private root, using the same join salt and request fields as their
 `RMSJOIN1` commitment. The Rust verifier compares the root join across
 root attestation, root status, and lineage. The active-set root is
 authenticated separately by the verifier's signed snapshot policy.
+
+### Common credential root issuer status and credential binding
+
+Both compiled issuer-status circuits require P-256 verification under the
+public issuer key over the exact `BINDVLD1` transcript. It includes the
+hidden envelope and claim root, validity endpoints, status URL hash and
+list ID, private index, and status purpose. Only purpose bytes 1 and 2
+satisfy the constraints. The checked window is
+`valid_from <= verifier_now <= presentation_expiry < valid_until`.
+
+The emitter constrains the public list length to 1 through 1,000,000 and the
+signed index below that length. The checker follows that index to its
+chunk and byte, requires the selected bit to be zero, verifies the
+canonical path depth, and reconstructs the public root with the same
+`RMCSL1`, `RMCSN1`, and `RMCSR1` checks as prepared current state. It
+also checks that unused direction bits and siblings are zero.
+
+The compiled public and private claim, lineage, and issuer-status circuits
+all publish the lane hash of
+`CREDB1 || issuer_x || issuer_y || envelope_hash || claims_root ||
+challenge || audience_hash || transaction_data_hash || u64_be(expiry)`.
+The checker verifies the entire transcript and digest equality, including
+canonical digest bytes in the Poseidon2 lane. Swapping the envelope and
+root fails the check. Under collision resistance, the Rust credential
+join links the authenticated status data to the same issuer credential
+used by the claim and lineage proofs.
 
 ## Rust claim bundle verifier
 

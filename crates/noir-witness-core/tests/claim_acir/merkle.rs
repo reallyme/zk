@@ -15,6 +15,8 @@ mod affine;
 pub(super) mod bindings;
 #[path = "merkle/canonical.rs"]
 mod canonical;
+#[path = "merkle/common_credential_binding.rs"]
+pub(super) mod common_credential_binding;
 #[path = "merkle/common_root_attestation.rs"]
 pub(super) mod common_root_attestation;
 #[path = "merkle/common_root_joins.rs"]
@@ -35,10 +37,10 @@ pub(super) mod prepared_authorization;
 pub(super) mod prepared_binding;
 #[path = "merkle/prepared_signatures.rs"]
 pub(super) mod prepared_signatures;
-#[path = "merkle/prepared_status.rs"]
-pub(super) mod prepared_status;
 #[path = "merkle/sha.rs"]
 mod sha;
+#[path = "merkle/signed_status.rs"]
+pub(super) mod signed_status;
 
 use affine::{Affine, Values};
 use equations::Equations;

@@ -4,18 +4,16 @@
 
 use acir::{circuit::Circuit, native_types::Witness, FieldElement};
 use noirc_abi::Abi;
-use reallyme_zk_api::circuits::{
-    ZkCircuitRef, ZkCircuitStage as Stage, ZkCredentialHashAlgorithm as Lane,
-};
+use reallyme_zk_api::circuits::{ZkCircuitRef, ZkCircuitStage as Stage};
 
 use crate::{
     check_membership,
     layout::{ClaimMembershipInputs, SIGNATURE_BYTES},
-    merkle::{common_root_subject_join, HashLane},
+    merkle::{common_credential_binding, common_root_subject_join},
     ClaimAcirError,
 };
 
-use super::{invalid_abi, Field, Probe, Width};
+use super::{hash_lane, invalid_abi, Field, Probe, Width};
 
 pub(super) fn check(
     source: ZkCircuitRef,
@@ -41,7 +39,7 @@ pub(super) fn check(
             .ok_or(invalid_abi())?;
         Ok(start)
     };
-    take(Field::digest("envelope_hash"))?;
+    let envelope = take(Field::digest("envelope_hash"))?;
     let root = take(Field::digest("merkle_root"))?;
     take(Field {
         name: "issuer_subject_bind_sig",
@@ -86,10 +84,21 @@ pub(super) fn check(
         request: public.request()?,
     };
     let membership = common_root_subject_join::check(&circuit.opcodes, join)?;
-    let lane = match source.credential_hash_algorithm {
-        Lane::Sha256 => HashLane::Sha256,
-        Lane::Poseidon2 => HashLane::Poseidon2,
-        _ => return Err(invalid_abi()),
-    };
+    let lane = hash_lane(source.credential_hash_algorithm)?;
+    common_credential_binding::check(
+        lane,
+        &circuit.opcodes,
+        common_credential_binding::Inputs {
+            issuer: [
+                public.witness_start("pk_issuer_x")?,
+                public.witness_start("pk_issuer_y")?,
+            ],
+            envelope,
+            root,
+            request: join.request,
+            expiry: Witness(public.witness_start("expiry_unix")?),
+            public_binding: public.witness_start("credential_binding")?,
+        },
+    )?;
     check_membership(lane, membership, &inputs)
 }

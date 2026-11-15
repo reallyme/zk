@@ -18,13 +18,16 @@ use reallyme_zk_api::{
 };
 
 use super::{
-    claim_circuit, load_artifact, ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
+    claim_circuit, load_artifact, merkle::HashLane, ClaimAcirError, ClaimAcirErrorReason,
+    CIRCUITS_ROOT_ENV,
 };
 
 #[path = "common_root_abi/attestation.rs"]
 mod attestation;
 #[path = "common_root_abi/claim.rs"]
 mod claim;
+#[path = "common_root_abi/issuer_status.rs"]
+mod issuer_status;
 #[path = "common_root_abi/lineage.rs"]
 mod lineage;
 
@@ -149,6 +152,13 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                     "{source:?} active-set membership and joins"
                 );
             }
+            if stage == Stage::IssuerCredentialStatus {
+                assert_eq!(
+                    issuer_status::check(lane, &artifact.abi, circuit, count, &fields),
+                    Ok(()),
+                    "{source:?} issuer-status signature, membership, and credential binding"
+                );
+            }
             if matches!(
                 stage,
                 Stage::PublicPersonaClaim | Stage::PrivatePersonaClaim
@@ -161,9 +171,9 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
             }
             if stage == Stage::Lineage {
                 assert_eq!(
-                    lineage::check_joins(&artifact.abi, circuit, count, &fields),
+                    lineage::check_bindings(lane, &artifact.abi, circuit, count, &fields),
                     Ok(()),
-                    "{source:?} lineage root and subject joins"
+                    "{source:?} lineage root, subject, and credential bindings"
                 );
             }
             fields.check(source)?;
@@ -184,6 +194,14 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
 
 fn invalid_abi() -> ClaimAcirError {
     ClaimAcirError(ClaimAcirErrorReason::InvalidAbi)
+}
+
+fn hash_lane(lane: Lane) -> Result<HashLane, ClaimAcirError> {
+    match lane {
+        Lane::Sha256 => Ok(HashLane::Sha256),
+        Lane::Poseidon2 => Ok(HashLane::Poseidon2),
+        _ => Err(invalid_abi()),
+    }
 }
 
 #[derive(Clone, Copy)]

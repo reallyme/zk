@@ -13,8 +13,7 @@ use super::{
     Affine, ClaimAcirError, ClaimAcirErrorReason, Equations, Values,
 };
 use crate::merkle::{
-    affine::solve_single_unknown, equations::DIVISION_BOUND_BITS,
-    prepared_status::MAX_STATUS_LENGTH,
+    affine::solve_single_unknown, equations::DIVISION_BOUND_BITS, signed_status::MAX_STATUS_LENGTH,
 };
 
 const CHUNK_BITS: u64 = 256;
