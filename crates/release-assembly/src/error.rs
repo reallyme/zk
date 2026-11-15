@@ -26,6 +26,8 @@ pub enum ReleaseAssemblyErrorReason {
     ArtifactPackage(ArtifactPackageErrorReason),
     /// A bounded count, size, or offset calculation overflowed.
     LengthOverflow,
+    /// A checked circuit has missing or inconsistent release evidence.
+    ConstraintEvidenceMismatch,
 }
 
 /// Typed, path-free release-assembly error.

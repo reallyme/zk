@@ -107,10 +107,20 @@ process.stdout.write(expected);
 actual_digest="$(shasum -a 256 < "$nargo")" || fail 'cannot hash Nargo'
 [[ "${actual_digest%% *}" == "$expected_digest" ]] || fail 'Nargo hash differs from lock'
 
+mode=compiled
+if [[ -n "${REALLYME_ZK_ACIR_RELEASE_ROOT:-}${REALLYME_ZK_ACIR_RELEASE_VERSION:-}${REALLYME_ZK_ACIR_INDEX_SHA256:-}" ]]; then
+  [[ -n "${REALLYME_ZK_ACIR_RELEASE_ROOT:-}" && -n "${REALLYME_ZK_ACIR_RELEASE_VERSION:-}" &&
+    -n "${REALLYME_ZK_ACIR_INDEX_SHA256:-}" ]] || fail 'provide the complete reviewed release tuple'
+  mode=sealed
+fi
+
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/reallyme-claim-acir.XXXXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/home" "$scratch/cache" "$scratch/circuits/vendor"
-cp -R "$root/circuits/vendor/poseidon-v0.2.0" "$scratch/circuits/vendor/"
+cp -R "$root/circuits/vendor/." "$scratch/circuits/vendor/"
+cp "$root/circuits/modern-circuit-source-lock.tsv" "$scratch/circuits/"
+source_paths=()
+circuit_refs=()
 
 # Compile only the checked-in program and vendored dependencies. A private
 # output directory prevents stale artifacts and concurrent builds from
@@ -118,6 +128,8 @@ cp -R "$root/circuits/vendor/poseidon-v0.2.0" "$scratch/circuits/vendor/"
 for lane in poseidon2 sha256; do
   for circuit in "${circuits[@]}"; do
     relative="$lane/families/$circuit"
+    source_paths+=("$relative")
+    circuit_refs+=("$lane:${circuit/\//:}:v1")
     destination="$scratch/circuits/$relative"
     mkdir -p "$destination"
     cp "$root/circuits/$relative/Nargo.toml" "$destination/"
@@ -130,6 +142,18 @@ for lane in poseidon2 sha256; do
 done
 
 cd "$root"
+if [[ "$mode" == sealed || "${REALLYME_ZK_ACIR_EVIDENCE:-}" == 1 ]]; then
+  node scripts/check-modern-circuit-source-lock.mjs --scope "$scratch/circuits" "${source_paths[@]}"
+  evidence_args=("$mode" "$scratch" "$scope" "$expected_digest")
+  if [[ "$mode" == sealed ]]; then
+    evidence_args+=("$REALLYME_ZK_ACIR_RELEASE_ROOT" "$REALLYME_ZK_ACIR_RELEASE_VERSION" "$REALLYME_ZK_ACIR_INDEX_SHA256")
+  fi
+  cargo run --quiet --locked --offline -p reallyme-zk-release-assembly --bin prepare-acir-evidence -- \
+    "${evidence_args[@]}" "${circuit_refs[@]}" \
+    > "$scratch/acir-evidence.tsv"
+  observed_rows="$(awk -F '\t' -v scope="$scope" '$1 == "acir-staged-v1" && $2 == scope && NF == 9 { count++ } END { print count + 0 }' "$scratch/acir-evidence.tsv")"
+  [[ "$observed_rows" == "${#circuit_refs[@]}" ]] || fail 'compiled evidence does not cover every selected circuit'
+fi
 REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT="$scratch/circuits" \
   cargo test --locked --offline -p reallyme-zk-noir-witness-core --test claim_acir \
   -- --ignored "$test_filter" | tee "$scratch/test.log"
@@ -137,3 +161,9 @@ REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT="$scratch/circuits" \
 # libtest can succeed with zero matches when a selected test is renamed.
 grep -Fq "test result: ok. ${expected_tests} passed; 0 failed;" "$scratch/test.log" ||
   fail "expected ${expected_tests} compiled constraint tests for ${scope}"
+
+# Prepare records before checking the exact normalized program bytes, then
+# expose them only if the complete scope actually passed.
+if [[ -f "$scratch/acir-evidence.tsv" ]]; then
+  sed 's/^acir-staged-v1/acir-v1/' "$scratch/acir-evidence.tsv"
+fi

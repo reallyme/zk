@@ -4,6 +4,7 @@
 
 //! Resumable assembly of real ZK proving vectors and stage artifact packages.
 
+pub mod acir_evidence;
 mod assembly;
 mod error;
 mod source_attestation;

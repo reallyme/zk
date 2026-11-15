@@ -702,6 +702,7 @@ test("Rust CI proves the hash-pinned toolchain and Noir regressions", () => {
 
 test("CI schedules compiled constraint checks for every Noir circuit in both hash lanes", () => {
   const production = jobSource(readWorkflow("rust-ci.yml"), "production-circuits");
+  assert.match(production, /REALLYME_ZK_ACIR_EVIDENCE: "1"/u);
   const commands = [...production.matchAll(/^        run: scripts\/check-claim-acir[.]sh "\$NARGO"(?: ([a-z-]+))?$/gmu)];
   const covered = new Set();
   for (const [, scope] of commands) {

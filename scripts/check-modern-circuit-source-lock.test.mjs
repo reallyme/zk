@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   readFileSync,
@@ -39,6 +40,16 @@ test("modern circuit source lock admits the canonical common-credential-root and
       registryPaths,
     }),
   );
+});
+
+test("scoped source checks reject repeated or unregistered coordinates", () => {
+  const selected = PERSONA_CREDENTIAL_EVIDENCE_SOURCE_PATHS[0];
+  const validate = (...paths) => spawnSync(process.execPath, [
+    "scripts/check-modern-circuit-source-lock.mjs", "--scope", circuitsRoot, ...paths,
+  ], { encoding: "utf8" });
+  assert.equal(validate(selected).status, 0);
+  assert.match(validate(selected, selected).stderr, /INVALID_SOURCE_SCOPE/u);
+  assert.match(validate("poseidon2/families/test_v1/unknown").stderr, /SOURCE_LOCK_MISSING_ROW/u);
 });
 
 test("modern circuit source lock rejects a substituted prepared source path", () => {

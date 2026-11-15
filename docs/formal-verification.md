@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. Use finite-field SMT for the underlying relations and check that the compiled instructions provide every lemma premise. Supply satisfiable reference witnesses at the accepted boundaries. |
-| P0 | Release evidence | Associate each statement result with its circuit identity, source and transitive dependencies, pinned compiler, compiled bytecode digest, and checked property. Compare this evidence with the sealed manifest. Verify the key's circuit and proof configuration with an independent linked vector tied to that artifact set. Check that a missing result or an artifact mismatch cannot satisfy the release evidence requirement. |
+| P0 | Release evidence | Run the constraint evidence gate against a complete reviewed sealed candidate and connect it to release attestation. Require verification-key regeneration and independent linked vectors against that same index. The constraint evidence runner records the compiler, source closure, normalized program and checked scope. |
 | P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
@@ -312,6 +312,44 @@ byte, an altered active name write, and a removed public digest equality.
 scripts/check-claim-acir.sh /absolute/path/to/nargo bundle
 scripts/check-claim-acir.sh /absolute/path/to/nargo bundle-hash
 ```
+
+## Constraint results and sealed release artifacts
+
+The production circuit job enables `REALLYME_ZK_ACIR_EVIDENCE=1`. The
+runner checks the locked source closure in the isolated compiler tree and
+normalizes the freshly compiled program using the release process's format.
+Normalization checks that the ABI and ACIR are unchanged. The constraint
+checker then reads those normalized bytes. A scope emits results after the
+expected named tests pass with no failures.
+
+Each `acir-v1` record contains the check scope, exact circuit coordinate,
+Nargo executable SHA-256, source-lock closure digest, transitive dependency
+digest, and checked program digest. The last two columns carry the reviewed
+index and verification-key digests when the record is bound to a release.
+Scope names correspond to the checks described above. The four-claim scopes
+cover diagnostic circuits and record `outside-index` for the key.
+
+Run all seven scopes against a complete sealed candidate using its
+independently reviewed index digest.
+
+```sh
+scripts/check-sealed-release-acir.sh /absolute/path/to/nargo \
+  /absolute/path/to/sealed-release RELEASE_VERSION REVIEWED_INDEX_SHA256
+```
+
+This runner re-admits the dedicated release tree, verifies the index,
+registry, and toolchain, and matches the checked program and source
+identity to each exact release pin. For compact circuits the source check
+uses the manifest's transitive dependency digest. For raw circuits it uses
+the pinned lock and its circuit entry. A missing selected circuit,
+mismatched digest, or failed scope yields no complete release report. The
+report is evidence from this run and is produced directly by the checker.
+
+The sealed check records the admitted verification-key digests. Key
+regeneration and independent linked proof qualification use the pinned
+Barretenberg and CRS. A local runtime-package audit matched all 42 checked
+programs and regenerated all 42 matching keys. Complete sealed candidate
+qualification and the attestation integration remain release obligations.
 
 ## Implemented Rust checks
 

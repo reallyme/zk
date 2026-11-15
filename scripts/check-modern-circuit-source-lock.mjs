@@ -125,28 +125,43 @@ export function validateModernCircuitSourceLock({
   }
 
   for (const sourcePath of registry) {
-    const row = rows.get(sourcePath);
-    if (row === undefined) {
-      throw new ModernSourceLockError("SOURCE_LOCK_MISSING_ROW");
-    }
-    const manifestPath = join(circuitsRoot, sourcePath, "Nargo.toml");
-    if (!existsSync(manifestPath)) {
-      throw new ModernSourceLockError("SOURCE_DIRECTORY_MISSING");
-    }
-    const packageName = readNargoPackageName(manifestPath);
-    if (row.packageName !== packageName) {
-      throw new ModernSourceLockError("SOURCE_LOCK_PACKAGE_MISMATCH");
-    }
-    const digest = sourceClosureSha256(circuitsRoot, sourcePath);
-    if (row.sourceClosureSha256 !== digest) {
-      throw new ModernSourceLockError("SOURCE_LOCK_STALE_DIGEST");
-    }
+    validateLockedSource(circuitsRoot, sourcePath, rows.get(sourcePath));
   }
 
   for (const sourcePath of rows.keys()) {
     if (!registry.includes(sourcePath)) {
       throw new ModernSourceLockError("SOURCE_LOCK_UNKNOWN_ROW");
     }
+  }
+}
+
+function validateLockedSource(circuitsRoot, sourcePath, row) {
+  if (row === undefined) {
+    throw new ModernSourceLockError("SOURCE_LOCK_MISSING_ROW");
+  }
+  const manifestPath = join(circuitsRoot, sourcePath, "Nargo.toml");
+  if (!existsSync(manifestPath)) {
+    throw new ModernSourceLockError("SOURCE_DIRECTORY_MISSING");
+  }
+  if (row.packageName !== readNargoPackageName(manifestPath)) {
+    throw new ModernSourceLockError("SOURCE_LOCK_PACKAGE_MISMATCH");
+  }
+  if (row.sourceClosureSha256 !== sourceClosureSha256(circuitsRoot, sourcePath)) {
+    throw new ModernSourceLockError("SOURCE_LOCK_STALE_DIGEST");
+  }
+}
+
+function validateScope(circuitsRoot, sourcePaths) {
+  const rows = readSourceLock(join(circuitsRoot, "modern-circuit-source-lock.tsv"));
+  if (sourcePaths.length === 0 || sourcePaths.length > EXPECTED_CIRCUIT_COUNT ||
+      new Set(sourcePaths).size !== sourcePaths.length) {
+    throw new ModernSourceLockError("INVALID_SOURCE_SCOPE");
+  }
+  for (const sourcePath of sourcePaths) {
+    if (!/^(?:sha256|poseidon2)\/families\/[a-z0-9_]+\/[a-z0-9_]+$/u.test(sourcePath)) {
+      throw new ModernSourceLockError("INVALID_SOURCE_SCOPE");
+    }
+    validateLockedSource(circuitsRoot, sourcePath, rows.get(sourcePath));
   }
 }
 
@@ -211,8 +226,15 @@ function sha256File(path) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    validateModernCircuitSourceLock();
-    console.log("modern circuit source lock ok");
+    const [, , mode, scopeRoot, ...scopePaths] = process.argv;
+    if (mode === "--scope" && scopeRoot !== undefined) {
+      validateScope(scopeRoot, scopePaths);
+    } else if (mode === undefined) {
+      validateModernCircuitSourceLock();
+      console.log("modern circuit source lock ok");
+    } else {
+      throw new ModernSourceLockError("INVALID_SOURCE_SCOPE");
+    }
   } catch (error) {
     if (error instanceof ModernSourceLockError) {
       console.error(`modern circuit source lock failed: ${error.code}`);
