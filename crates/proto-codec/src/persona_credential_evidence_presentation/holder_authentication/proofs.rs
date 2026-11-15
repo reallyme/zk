@@ -251,8 +251,9 @@ fn model_canonical_request(request: &Request) -> Result<Zeroizing<Vec<u8>>, Auth
 }
 
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
-fn model_live_signature(
-    auth: &AdmittedHolderAuthentication,
+// Keep the lifetime early-bound to match the modeled receiver's impl.
+fn model_live_signature<'a: 'a>(
+    auth: &AdmittedHolderAuthentication<'a>,
     holder_x: &[u8; HASH_BYTES],
     holder_y: &[u8; HASH_BYTES],
     raw: &[u8; HOLDER_SIGNATURE_BYTES],

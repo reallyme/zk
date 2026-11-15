@@ -2,20 +2,22 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{DecodeOptions, EnumValue, Message};
-use reallyme_zk_api::proofs::ZkProofSuite;
-use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
-use subtle::ConstantTimeEq;
-use zeroize::Zeroizing;
-
 use crate::{
+    canonical,
     domain::{credential_hash_algorithm_from_proto, proof_suite_from_proto},
     persona_credential_evidence_auth::CanonicalPreparedRequest,
 };
+use buffa::EnumValue;
+use reallyme_zk_api::proofs::ZkProofSuite;
+use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
+use subtle::ConstantTimeEq;
 
 use super::{
-    evidence_rejected, rejected, request_rejected, ZkCredentialHashAlgorithm,
-    ZkPersonaCredentialEvidenceMode, ZkPersonaCredentialEvidencePresentationError as Error,
+    evidence_rejected, rejected, request_rejected,
+    stages::Stages,
+    transcript::{Fields, Package},
+    ZkCredentialHashAlgorithm, ZkPersonaCredentialEvidenceMode,
+    ZkPersonaCredentialEvidencePresentationError as Error,
     ZkPersonaCredentialEvidencePresentationPolicy as Policy,
     ZkPersonaCredentialEvidencePresentationReason as Reason,
     ZkPersonaCredentialEvidenceVerifierRequest, MAX_PREPARED_PRESENTATION_BYTES,
@@ -33,12 +35,21 @@ pub(super) struct Header {
     pub(super) proof_suite: ZkProofSuite,
 }
 
-pub(super) fn admit<'a>(
-    bytes: &[u8],
-    request: &'a ZkPersonaCredentialEvidenceVerifierRequest,
+pub(super) fn admit<'wire, 'request>(
+    bytes: &'wire [u8],
+    request: &'request ZkPersonaCredentialEvidenceVerifierRequest,
     policy: &Policy<'_>,
-) -> Result<(Wire, Header, CanonicalPreparedRequest<'a>), Error> {
-    let mut wire = decode_canonical(bytes, request, policy.now_unix, decode, encode)?;
+) -> Result<Admitted<'wire, 'request>, Error> {
+    let mut wire = decode_canonical(
+        bytes,
+        request,
+        policy.now_unix,
+        |original| {
+            canonical::parse::<Wire>(original, MAX_PREPARED_PRESENTATION_BYTES, RECURSION_LIMIT)
+                .map_err(|_| rejected(Reason::InvalidEncoding))
+        },
+        canonical::matches_generated,
+    )?;
     let header = admit_header(
         wire.mode,
         wire.credential_hash_algorithm,
@@ -46,16 +57,30 @@ pub(super) fn admit<'a>(
         policy.mode,
         policy.credential_hash_algorithm,
     )?;
-    let supplied_request = wire
-        .verifier_request
-        .take()
-        .map(|wire| encode(&wire))
-        .transpose()?;
-    let admitted = bind_exact_request(
+    let fields = Fields::locate(bytes)?;
+    let request = bind_exact_request(request, fields.request)?;
+    let packages = fields.pair(Stages {
+        issuer_envelope: wire.issuer_envelope.take(),
+        claim_root: wire.claim_root.take(),
+        signed_validity: wire.signed_validity.take(),
+        selected_claim: wire.selected_claim.take(),
+        current_state: wire.current_state.take(),
+    })?;
+    Ok(Admitted {
+        packages,
+        header,
         request,
-        supplied_request.as_ref().map(|bytes| bytes.as_slice()),
-    )?;
-    Ok((wire, header, admitted))
+        auth: fields.auth,
+        holder_signature: fields.signature.unwrap_or_default(),
+    })
+}
+
+pub(super) struct Admitted<'wire, 'request> {
+    pub(super) packages: Stages<Option<Package<'wire>>>,
+    pub(super) header: Header,
+    pub(super) request: CanonicalPreparedRequest<'request>,
+    pub(super) auth: Option<&'wire [u8]>,
+    pub(super) holder_signature: &'wire [u8],
 }
 
 // Use the decoded owner for both the canonicality check and subsequent field
@@ -65,22 +90,15 @@ fn decode_canonical<W>(
     request: &ZkPersonaCredentialEvidenceVerifierRequest,
     now_unix: u64,
     decode: impl FnOnce(&[u8]) -> Result<W, Error>,
-    encode: impl FnOnce(&W) -> Result<Zeroizing<Vec<u8>>, Error>,
+    matches: impl FnOnce(&W, &[u8]) -> bool,
 ) -> Result<W, Error> {
     request.validate_at(now_unix).map_err(request_rejected)?;
     require_bounded_size(bytes.len())?;
     let wire = decode(bytes)?;
-    if encode(&wire)?.as_slice() != bytes {
+    if !matches(&wire, bytes) {
         return Err(rejected(Reason::InvalidEncoding));
     }
     Ok(wire)
-}
-
-fn encode(wire: &impl Message) -> Result<Zeroizing<Vec<u8>>, Error> {
-    // The canonicality copy contains private-mode token proofs.
-    wire.try_encode_to_vec()
-        .map(Zeroizing::new)
-        .map_err(|_| rejected(Reason::InvalidEncoding))
 }
 
 fn bind_exact_request<'a>(
@@ -97,16 +115,6 @@ fn require_bounded_size(length: usize) -> Result<(), Error> {
         return Err(rejected(Reason::InvalidEncoding));
     }
     Ok(())
-}
-
-fn decode(bytes: &[u8]) -> Result<Wire, Error> {
-    DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_unknown_field_limit(0)
-        .with_element_memory_limit(MAX_PREPARED_PRESENTATION_BYTES)
-        .with_max_message_size(MAX_PREPARED_PRESENTATION_BYTES)
-        .decode_from_slice::<Wire>(bytes)
-        .map_err(|_| rejected(Reason::InvalidEncoding))
 }
 
 fn admit_header(

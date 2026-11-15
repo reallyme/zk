@@ -184,11 +184,11 @@ fn set_request(presentation: &mut pb::ZkPersonaCredentialEvidencePresentation, b
     );
 }
 
-fn digest(domain: &[u8], encoded: &[u8]) -> Digest32 {
+pub(super) fn digest(domain: &[u8], encoded: &[u8]) -> Digest32 {
     Digest32::sha256(&Zeroizing::new([domain, encoded].concat()))
 }
 
-fn append_field(bytes: &mut Vec<u8>, field: u8, contents: &[u8]) {
+pub(super) fn append_field(bytes: &mut Vec<u8>, field: u8, contents: &[u8]) {
     bytes.push((field << 3) | 2);
     encode_varint(
         u64::try_from(contents.len()).expect("fixture field fits"),

@@ -8,7 +8,6 @@ use buffa::MessageField;
 use crypto_p256::P256Sha256Digest;
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
-use zeroize::Zeroizing;
 
 use super::super::{AdmittedHolderAuthentication, ZkPersonaCredentialEvidenceAuthError as Error};
 use super::{
@@ -84,8 +83,10 @@ fn holder_wire_drives_prehash() {
     CHECKS.store(0, Relaxed);
     let signature_succeeds: bool = kani::any();
     ACCEPT_SIGNATURE.store(signature_succeeds, Relaxed);
-    let input = Zeroizing::new(payload.to_vec());
-    let admitted = AdmittedHolderAuthentication::decode(input);
+    let admitted = AdmittedHolderAuthentication::decode(&payload);
+    if let Ok(auth) = &admitted {
+        assert!(core::ptr::eq(auth.encoded, payload.as_slice()));
+    }
     let rejected = payload[0] == 0;
     let result =
         admitted.and_then(|auth| auth.verify_holder_signature(&HOLDER_X, &HOLDER_Y, &SIGNATURE));

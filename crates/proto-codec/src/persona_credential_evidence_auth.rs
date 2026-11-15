@@ -363,20 +363,18 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
     }
 }
 
-// Retain the canonical bytes alongside the owner parsed from them. The
-// verifier compares the typed bindings and hashes the admitted byte stream.
+// Borrow the canonical bytes alongside the owner parsed from them. The
+// verifier compares the typed bindings and hashes the original byte stream.
 #[cfg(any(feature = "native", feature = "wasm"))]
-pub(crate) struct AdmittedHolderAuthentication {
+pub(crate) struct AdmittedHolderAuthentication<'a> {
     decoded: ZkPersonaCredentialEvidencePresentationAuth,
-    encoded: Zeroizing<Vec<u8>>,
+    encoded: &'a [u8],
 }
 
 #[cfg(any(feature = "native", feature = "wasm"))]
-impl AdmittedHolderAuthentication {
-    pub(crate) fn decode(
-        encoded: Zeroizing<Vec<u8>>,
-    ) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
-        let decoded = decode_persona_credential_evidence_presentation_auth(&encoded)?;
+impl<'a> AdmittedHolderAuthentication<'a> {
+    pub(crate) fn decode(encoded: &'a [u8]) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
+        let decoded = decode_persona_credential_evidence_presentation_auth(encoded)?;
         Ok(Self { decoded, encoded })
     }
 
@@ -391,7 +389,7 @@ impl AdmittedHolderAuthentication {
         signature_raw: &[u8; crypto_p256::P256_ECDSA_JOSE_SIGNATURE_LEN],
     ) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
         verify_holder_digest(holder_x, holder_y, signature_raw, || {
-            signing_digest(AUTH_DOMAIN, &self.encoded)
+            signing_digest(AUTH_DOMAIN, self.encoded)
         })
     }
 
@@ -399,7 +397,7 @@ impl AdmittedHolderAuthentication {
     pub(crate) fn modeled(decoded: ZkPersonaCredentialEvidencePresentationAuth) -> Self {
         Self {
             decoded,
-            encoded: Zeroizing::new(Vec::new()),
+            encoded: &[],
         }
     }
 }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use core::cell::Cell;
+use zeroize::Zeroizing;
 
 use crate::persona_credential_evidence_auth::{
     ZkPersonaCredentialEvidenceAuthError as AuthError, ZkPersonaCredentialEvidenceAuthReason,
@@ -13,8 +14,8 @@ use crate::persona_credential_evidence_auth::{
 
 use super::{
     admit_header, decode_canonical, pb, rejected, require_bounded_size, require_exact_request,
-    EnumValue, Reason, Zeroizing, ZkCredentialHashAlgorithm as Lane,
-    ZkPersonaCredentialEvidenceMode as Mode, ZkProofSuite, MAX_PREPARED_PRESENTATION_BYTES,
+    EnumValue, Reason, ZkCredentialHashAlgorithm as Lane, ZkPersonaCredentialEvidenceMode as Mode,
+    ZkProofSuite, MAX_PREPARED_PRESENTATION_BYTES,
 };
 
 const FIELD_WIDTH: usize = 4;
@@ -69,15 +70,12 @@ fn canonical_decode_returns_same_owner() {
                 Err(rejected(Reason::InvalidEncoding))
             }
         },
-        |owner| {
+        |owner, input| {
             assert!(decoded.get());
             assert!(!encoded.replace(true));
             assert_eq!(*owner, (tag, canonical));
-            if model_encodes {
-                Ok(Zeroizing::new(owner.1.to_vec()))
-            } else {
-                Err(rejected(Reason::InvalidEncoding))
-            }
+            assert!(core::ptr::eq(input, received.as_slice()));
+            model_encodes && owner.1 == input
         },
     )
     .map_err(|error| error.reason());

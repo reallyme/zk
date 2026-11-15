@@ -77,6 +77,7 @@ fn exact_packages_precede_authenticated_acceptance() {
         current_state: package(STATUS_POSITION),
     };
     let backend_accepts: bool = kani::any();
+    let transcript_capacity: bool = kani::any();
     let auth: Authentication = kani::any();
     let holder: u8 = kani::any();
     let receipt_code: u8 = kani::any();
@@ -99,7 +100,10 @@ fn exact_packages_precede_authenticated_acceptance() {
                     [*issuer, *root, *validity, *claim],
                     wire[..CREDENTIAL_STAGES]
                 );
-                [Some(*issuer), Some(*root), Some(*validity), Some(*claim)]
+                if !transcript_capacity {
+                    return Err(ZkError::new(ZkErrorReason::ResourceExhausted));
+                }
+                Ok([Some(*issuer), Some(*root), Some(*validity), Some(*claim)])
             },
             |status| {
                 assert!(!status_encoded.replace(true));
@@ -147,7 +151,8 @@ fn exact_packages_precede_authenticated_acceptance() {
         .map_err(|error| error.reason());
 
     let has_credentials = present[..CREDENTIAL_STAGES].iter().all(|value| *value);
-    let credentials_converted = convertible[..CREDENTIAL_STAGES].iter().all(|value| *value);
+    let credentials_converted =
+        transcript_capacity && convertible[..CREDENTIAL_STAGES].iter().all(|value| *value);
     let has_status = has_credentials && credentials_converted && present[STATUS_POSITION];
     let can_verify = has_status && convertible[STATUS_POSITION];
     let can_authenticate = can_verify && backend_accepts;
@@ -169,6 +174,7 @@ fn exact_packages_precede_authenticated_acceptance() {
     assert_eq!(verified.get(), can_verify);
     assert_eq!(authenticated.get(), can_authenticate);
     kani::cover!(result.is_ok());
+    kani::cover!(has_credentials && !transcript_capacity && !verified.get());
     kani::cover!(has_credentials && !credentials_converted);
     kani::cover!(has_credentials && credentials_converted && !has_status);
     kani::cover!(has_status && !can_verify);

@@ -24,13 +24,13 @@ impl<W> Stages<Option<W>> {
     /// The objects produced by decoding the signed packages are the only
     /// inputs to stage verification. The same verified result is passed
     /// to holder authentication and returned after replay consumption.
-    pub(super) fn verify_and_authenticate<D, C, V>(
+    pub(super) fn verify_and_authenticate<D, C, S, V>(
         self,
-        encode_credential: impl FnOnce(&W, &W, &W, &W) -> C,
-        encode_status: impl FnOnce(&W) -> C,
+        encode_credential: impl FnOnce(&W, &W, &W, &W) -> Result<C, ZkError>,
+        status_bytes: impl FnOnce(&W) -> S,
         mut convert: impl FnMut(W) -> Result<D, ZkError>,
         verify: impl FnOnce(Stages<D>) -> Result<V, ZkError>,
-        authenticate: impl FnOnce(&V, &C, &C) -> Result<(), Error>,
+        authenticate: impl FnOnce(&V, &C, &S) -> Result<(), Error>,
     ) -> Result<V, Error> {
         let issuer_envelope = required(self.issuer_envelope)?;
         let claim_root = required(self.claim_root)?;
@@ -43,13 +43,14 @@ impl<W> Stages<Option<W>> {
             &claim_root,
             &signed_validity,
             &selected_claim,
-        );
+        )
+        .map_err(evidence_rejected)?;
         let issuer_envelope = convert(issuer_envelope).map_err(evidence_rejected)?;
         let claim_root = convert(claim_root).map_err(evidence_rejected)?;
         let signed_validity = convert(signed_validity).map_err(evidence_rejected)?;
         let selected_claim = convert(selected_claim).map_err(evidence_rejected)?;
         let current_state = required(self.current_state)?;
-        let status = encode_status(&current_state);
+        let status = status_bytes(&current_state);
         let current_state = convert(current_state).map_err(evidence_rejected)?;
         let verified = verify(Stages {
             issuer_envelope,

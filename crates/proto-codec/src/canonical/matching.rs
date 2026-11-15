@@ -6,7 +6,7 @@ use buffa::{EncodeSink, Message, SizeCache};
 
 /// Check both the generated size and every emitted byte without copying the
 /// transcript into a second owned buffer.
-pub(super) fn matches(message: &impl Message, original: &[u8]) -> bool {
+pub(crate) fn matches(message: &impl Message, original: &[u8]) -> bool {
     let mut sizes = SizeCache::new();
     if usize::try_from(message.compute_size(&mut sizes)).ok() != Some(original.len()) {
         return false;

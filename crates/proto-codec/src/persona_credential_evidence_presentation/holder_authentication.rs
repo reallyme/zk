@@ -36,7 +36,7 @@ pub(super) struct VerifiedPackages<'a> {
 impl VerifiedPackages<'_> {
     pub(super) fn authenticate_and_consume(
         self,
-        auth: &AdmittedHolderAuthentication,
+        auth: &AdmittedHolderAuthentication<'_>,
         signature: &[u8],
         nonce_consumer: &dyn ZkPersonaCredentialEvidenceReplayStore,
         now_unix: u64,

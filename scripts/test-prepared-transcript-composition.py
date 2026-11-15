@@ -16,6 +16,7 @@ from formal_smt import Lemma, check_lemmas
 
 MODEL = runpy.run_path(str(Path(__file__).with_name("check-prepared-transcript-composition.py")))
 transcript_lemma = MODEL["transcript_lemma"]
+proof_envelopes_lemma = MODEL["proof_envelopes_lemma"]
 
 
 class TranscriptCompositionTests(unittest.TestCase):
@@ -43,6 +44,10 @@ class TranscriptCompositionTests(unittest.TestCase):
                 self.assert_counterexample(replace(lemma, premises=(
                     *lemma.premises, "(> trailing 0)",
                 )))
+
+    def test_swapping_envelopes_or_signing_a_status_length_changes_the_transcript(self) -> None:
+        self.assert_counterexample(proof_envelopes_lemma(credential_order=(1, 3, 2, 4)))
+        self.assert_counterexample(proof_envelopes_lemma(include_status_length=True))
 
 
 if __name__ == "__main__":

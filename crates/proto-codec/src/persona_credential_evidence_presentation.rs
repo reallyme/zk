@@ -10,8 +10,6 @@
 //! and status fields never become authorities by themselves.
 
 #[cfg(any(feature = "native", feature = "wasm"))]
-use buffa::Message;
-#[cfg(any(feature = "native", feature = "wasm"))]
 use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceReplayStore;
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm,
@@ -30,8 +28,6 @@ use reallyme_zk_api::{
     proofs::MAX_PROOF_BYTES,
 };
 use thiserror::Error;
-#[cfg(any(feature = "native", feature = "wasm"))]
-use zeroize::Zeroizing;
 
 #[cfg(any(feature = "native", feature = "wasm"))]
 mod build;
@@ -39,6 +35,8 @@ mod build;
 mod holder_authentication;
 #[cfg(any(feature = "native", feature = "wasm"))]
 mod stages;
+#[cfg(any(feature = "native", feature = "wasm"))]
+mod transcript;
 #[cfg(any(feature = "native", feature = "wasm"))]
 mod transport;
 #[cfg(any(feature = "native", feature = "wasm"))]
@@ -188,19 +186,17 @@ pub fn verify_persona_credential_evidence_presentation_with(
     AcceptedPersonaCredentialEvidencePresentation,
     ZkPersonaCredentialEvidencePresentationError,
 > {
-    let (mut wire, header, request) =
-        transport::admit(presentation_bytes, authenticated_request, &policy)?;
-    let packages = stages::Stages {
-        issuer_envelope: wire.issuer_envelope.take(),
-        claim_root: wire.claim_root.take(),
-        signed_validity: wire.signed_validity.take(),
-        selected_claim: wire.selected_claim.take(),
-        current_state: wire.current_state.take(),
-    };
+    let transport::Admitted {
+        packages,
+        header,
+        request,
+        auth,
+        holder_signature,
+    } = transport::admit(presentation_bytes, authenticated_request, &policy)?;
     let verified = packages.verify_and_authenticate(
-        canonical_credential_evidence_bytes,
-        |status| Zeroizing::new(status.encode_to_vec()),
-        persona_credential_evidence_stage_proof_from_proto,
+        transcript::credential_bytes,
+        transcript::Package::payload,
+        |package| persona_credential_evidence_stage_proof_from_proto(package.wire),
         |proofs| {
             let request = ZkPersonaCredentialEvidenceVerifyRequest::try_new(
                 header.mode,
@@ -220,13 +216,10 @@ pub fn verify_persona_credential_evidence_presentation_with(
             verify_persona_credential_evidence_with(verifier, request)
         },
         |verified, evidence, current_state| {
-            let auth_wire = wire.auth.take().ok_or_else(|| {
+            let auth_bytes = auth.ok_or_else(|| {
                 rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)
             })?;
-            let auth_canonical = Zeroizing::new(auth_wire.try_encode_to_vec().map_err(|_| {
-                rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)
-            })?);
-            let auth = AdmittedHolderAuthentication::decode(auth_canonical)
+            let auth = AdmittedHolderAuthentication::decode(auth_bytes)
                 .map_err(authentication_rejected)?;
             holder_authentication::VerifiedPackages {
                 mode: header.mode,
@@ -237,7 +230,7 @@ pub fn verify_persona_credential_evidence_presentation_with(
             }
             .authenticate_and_consume(
                 &auth,
-                &wire.holder_signature_p256_raw,
+                holder_signature,
                 nonce_consumer,
                 policy.now_unix,
             )

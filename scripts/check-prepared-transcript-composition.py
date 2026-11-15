@@ -247,9 +247,72 @@ def transcript_lemma(
     )
 
 
+def proof_envelopes_lemma(
+    *,
+    credential_order: tuple[int, ...] = (1, 2, 3, 4),
+    include_status_length: bool = False,
+) -> Lemma:
+    stages = range(1, 6)
+    lengths = [f"length{stage}" for stage in stages]
+    premises = [
+        "(<= 0 first_stage)",
+        *(f"(<= 1 {length} {MAX_U64})" for length in lengths),
+        "(and (<= 0 status_position) (< status_position length5))",
+        "(and (<= 0 position) (< position (- outer5 first_stage)))",
+    ]
+    definitions = [
+        "(declare-fun original_byte (Int) Int)",
+        "(define-fun outer1 () Int first_stage)",
+        "(define-fun output1 () Int 0)",
+    ]
+    for stage, length in zip(stages, lengths, strict=True):
+        # The tag contributes one byte. The rest is the minimal length
+        # varint followed by the retained, otherwise opaque envelope.
+        definitions.extend((
+            f"(define-fun header{stage} () Int {varint_span(length)})",
+            f"(define-fun outer{stage + 1} () Int (+ outer{stage} header{stage} {length}))",
+        ))
+
+    output = []
+    for slot, source in enumerate(credential_order, 1):
+        definitions.append(
+            f"(define-fun output{slot + 1} () Int (+ output{slot} header{source} length{source}))"
+        )
+        output.append((
+            f"(and (<= output{slot} position) (< position output{slot + 1}))",
+            f"(ite (= position output{slot}) {slot * 8 + 2}"
+            f" (original_byte (+ outer{source} (- position output{slot}))))",
+        ))
+
+    # The specification takes the original range of four complete fields.
+    # It changes each outer tag to its credential-proof-set counterpart.
+    changed_tags = [
+        (f"(= (+ first_stage position) outer{stage})", str(stage * 8 + 2))
+        for stage in range(1, 5)
+    ]
+    expected = cases(changed_tags, "(original_byte (+ first_stage position))")
+    actual = cases(output, "0")
+    status_source = "(+ outer5 1)" if include_status_length else "(+ outer5 header5)"
+    return Lemma(
+        "prepared proof envelopes preserve their exact signed bytes",
+        ("first_stage", "position", "status_position", *lengths),
+        tuple(premises),
+        f"(or (distinct output5 (- outer5 first_stage))"
+        f" (distinct {actual} {expected})"
+        f" (distinct (+ {status_source} status_position) (+ outer5 header5 status_position))"
+        f" (>= (+ {status_source} status_position) outer6))",
+        (
+            "(and (= length1 127) (= length2 128) (= length3 16383) (= length4 16384))",
+            "(and (> first_stage 0) (= position (- outer5 first_stage 1)))",
+            "(= status_position (- length5 1))",
+        ),
+        definitions=tuple(definitions),
+    )
+
+
 def main() -> int:
     return check_lemmas(
-        [transcript_lemma(request=False), transcript_lemma(request=True)],
+        [transcript_lemma(request=False), transcript_lemma(request=True), proof_envelopes_lemma()],
         label="Prepared transcript",
         description="prepared transcript composition lemmas",
     )

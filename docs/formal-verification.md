@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend the prepared transcript composition to the enclosing presentation, including exact canonical admission of the proof envelopes and their association with the fields used for authentication. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend concrete parser and metadata proofs for the remaining exported protobuf codecs. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -1340,20 +1340,24 @@ by the verifier. The request encoding that passed this comparison stays
 with the authenticated request through the remaining steps. The verifier
 hashes those bytes under the request domain for the holder binding, and
 the same authenticated request supplies the nonce, audience, and expiry
-to the replay store. The four credential packages and the status package are
-serialized for holder authentication from the same messages converted for
-proof verification. The verified claim supplies the only holder key used
-by the live signature check. The admitted authentication owner retains the
-encoded nested message it validated. The verifier compares the decoded
-bindings and hashes the retained bytes under `RMPAUTH1`. The outer
-canonicality check and nested writer determine how those bytes correspond
-to the received presentation.
+to the replay store. The verified claim supplies the only holder key used
+by the live signature check.
+
+The verifier compares the complete generated presentation encoding with
+the original input as the encoder writes it. After this comparison, it
+locates the five original proof-envelope spans and pairs each span with
+its decoded owner inside transport admission. The credential proof set
+uses tags 1 through 4 followed by each original envelope's length prefix
+and payload, in outer field order. The status digest uses the fifth
+envelope's original payload bytes. The request comparison, holder
+authentication digest under `RMPAUTH1`, and signature check also use
+slices of the original presentation.
 
 The transport harnesses check the byte limit for arbitrary lengths and
 the mode, lane, and suite for arbitrary protobuf enum values. With modeled
-protobuf decode and encode, the canonicality harness requires a current
-request, forwards the original input to decoding, compares the serialized
-bytes to the input, and returns the same decoded owner. The production
+decoding and matching, the canonicality harness requires a current
+request, forwards the original input to both operations, and returns the
+same decoded owner only when the encoding matches. The production
 request comparison is checked for all equal lengths through the 256-byte
 limit and arbitrary bytes in both buffers. A separate harness rejects
 independent unequal lengths through the first oversized supplied length.
@@ -1373,13 +1377,36 @@ mutation that re-encoded the typed request during signing failed the
 single-encoding assertion on a matching request.
 
 The stage handoff harness uses symbolic labeled packages and models
-serialization, conversion, proof verification, and the final authentication
+transcript assembly, conversion, proof verification, and the final authentication
 boundary. It covers arbitrary combinations of missing packages and conversion
-failures across all five slots. The four credential packages and current
+failures across all five slots, plus failure to allocate the credential
+transcript. The four credential packages and current
 status package sent for authentication come from the owners converted for
 verification. The exact verified result reaches authentication and is
 returned only after that call succeeds. An isolated swap of the issuer and
 claim-root packages in the authentication transcript failed the harness.
+
+Kani checks the frame reader against original prefix, payload, and suffix
+pointers. The length is arbitrary across `u64`, with a bounded physical
+buffer. Truncation leaves the input cursor unchanged. The outer routing
+check reads five distinct envelope positions through the real extractor.
+The pairing harness models the generated owners with arbitrary labels
+and checks their association with the original bytes and matching
+presence. A separate harness checks the actual transcript assembler.
+Z3 composes the span constraints
+for arbitrary positive envelope lengths, including the length-varint
+boundaries. Reordering credential envelopes or including the status length
+prefix produces a counterexample.
+
+An independent native fixture builds and signs the exact outer envelopes
+with P-256. In both persona modes and both hash lanes, the observing
+verifier receives the original proof, public inputs, circuit, and artifact
+identity for each role. The fixture includes a presentation with five
+maximum-size proof buffers. Changing any envelope while retaining the
+original signature fails holder authentication. A noncanonical encoding
+that merges into the original owner fails before proof verification.
+A mutation that used signed-validity bytes for the claim root failed
+the fixture's positive signature case.
 
 Kani checks all six required request digests, protocol and response-mode
 compatibility, and the inclusive issue time and exclusive expiry for an

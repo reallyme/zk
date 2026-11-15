@@ -7,5 +7,8 @@
 include!("tests/fixture.rs");
 include!("tests/cases.rs");
 
+#[path = "tests/proof_transcript.rs"]
+mod proof_transcript;
+
 #[path = "tests/request_transcript.rs"]
 mod request_transcript;
