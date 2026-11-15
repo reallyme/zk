@@ -10,17 +10,16 @@ use reallyme_zk_noir_witness_core::circuits::{
 use toml::Value;
 
 use super::{
-    fixture_error, hash, prepared::Program, value, ClaimAcirError, DigestBytes, HashLane, Reason,
-    DIGEST_BYTES,
+    fixture_error, hash,
+    prepared::Program,
+    status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH},
+    value, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES,
 };
 
 use fixture::{current, reference_input, IssuerFixture};
-use tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH};
 
 #[path = "prepared_status/fixture.rs"]
 mod fixture;
-#[path = "prepared_status/tree.rs"]
-mod tree;
 
 const MAX_STATUS_LENGTH: u64 = 1_000_000;
 const REVOCATION: u8 = 1;

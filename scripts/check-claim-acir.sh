@@ -73,8 +73,8 @@ case "$scope" in
       common_credential_root_v1/public_session
       private_persona_claim_v1/session
     )
-    test_filter=common_root_acir_matches_raw_public_input_layouts
-    expected_tests=1
+    test_filter=common_root_acir_
+    expected_tests=2
     ;;
   *) fail 'scope must be claim, split-authorization, private-claim, bundle, bundle-hash, prepared, or common-root' ;;
 esac

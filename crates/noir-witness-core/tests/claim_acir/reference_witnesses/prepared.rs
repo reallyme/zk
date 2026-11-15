@@ -4,7 +4,10 @@
 
 use noirc_artifacts::program::ProgramArtifact;
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
-use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceSourceStage as Stage;
+use reallyme_zk_api::{
+    circuits::{ZkCircuitStage, ZkCredentialHashAlgorithm},
+    persona_evidence::ZkPersonaCredentialEvidenceSourceStage as Stage,
+};
 use reallyme_zk_noir_witness_core::{
     generate_witness_from_artifact_json_and_toml, CompiledProgramArtifactJson,
     SerializedWitnessStack, WitnessError, WitnessErrorReason,
@@ -26,7 +29,7 @@ pub(super) type Window = [u64; 2];
 pub(super) struct Program {
     artifact: ProgramArtifact,
     bytes: Vec<u8>,
-    stage: Stage,
+    stage: ZkCircuitStage,
     lane: HashLane,
 }
 
@@ -42,7 +45,23 @@ impl Program {
             "target/credential_{FAMILY}_{directory}_{}.json",
             lane.directory()
         );
-        let bytes = read_artifact(&circuit_directory(lane, &relative)?.join(compiled))?;
+        Self::load_compiled(
+            lane,
+            stage.source_ref(algorithm(lane)).stage,
+            &relative,
+            &compiled,
+            public_names,
+        )
+    }
+
+    pub(super) fn load_compiled(
+        lane: HashLane,
+        stage: ZkCircuitStage,
+        directory: &str,
+        compiled: &str,
+        public_names: &[&str],
+    ) -> Result<Self, ClaimAcirError> {
+        let bytes = read_artifact(&circuit_directory(lane, directory)?.join(compiled))?;
         let artifact = parse_artifact(&bytes)?;
         let public = artifact
             .abi
@@ -73,7 +92,7 @@ impl Program {
         index: u64,
     ) -> Result<(), ClaimAcirError> {
         let witness = generated.map_err(|error| {
-            ClaimAcirError(Reason::PreparedReferenceRejected {
+            ClaimAcirError(Reason::CircuitReferenceRejected {
                 lane: self.lane,
                 stage: self.stage,
                 index,
@@ -99,6 +118,13 @@ impl Program {
             self.stage
         );
         Ok(())
+    }
+}
+
+pub(super) fn algorithm(lane: HashLane) -> ZkCredentialHashAlgorithm {
+    match lane {
+        HashLane::Sha256 => ZkCredentialHashAlgorithm::Sha256,
+        HashLane::Poseidon2 => ZkCredentialHashAlgorithm::Poseidon2,
     }
 }
 

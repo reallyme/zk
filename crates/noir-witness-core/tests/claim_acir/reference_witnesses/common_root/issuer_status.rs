@@ -1,0 +1,332 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use reallyme_zk_api::circuits::ZkCircuitStage;
+use reallyme_zk_noir_witness_core::{
+    circuits::common_credential_root_v1_issuer_credential_status::{
+        generate_witness_from_artifact_json as generate,
+        CommonCredentialRootV1IssuerCredentialStatusInputs as Inputs,
+        CommonCredentialRootV1IssuerCredentialStatusPrivate as Private,
+        CommonCredentialRootV1IssuerCredentialStatusPublic as Public,
+    },
+    SecretInputs,
+};
+use toml::{Table, Value};
+
+use super::super::status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH};
+use super::{
+    fixture_error, hash, program, replace, request_table, section, sign, uint, value,
+    ClaimAcirError, Credential, DigestBytes, HashLane, Program, Reason, AUDIENCE, BASE_EXPIRY,
+    CHALLENGE, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES, TRANSACTION,
+};
+
+const PUBLIC_NAMES: [&str; 4] = [
+    "challenge",
+    "audience_hash",
+    "transaction_data_hash",
+    "slot",
+];
+const MAX_LENGTH: u64 = 1_000_000;
+const LIST_ID: DigestBytes = [0xd1; DIGEST_BYTES];
+const LIST_URL: DigestBytes = [0xd2; DIGEST_BYTES];
+const REVOCATION: u8 = 1;
+const SUSPENSION: u8 = 2;
+
+#[derive(Clone, Copy)]
+struct Session {
+    valid_from: u64,
+    valid_until: u64,
+    verifier_now: u64,
+    expiry: u64,
+}
+
+const BASE: Session = Session {
+    valid_from: 100,
+    valid_until: 201,
+    verifier_now: 100,
+    expiry: BASE_EXPIRY,
+};
+
+pub(super) fn check(lane: HashLane, credential: &Credential<'_>) -> Result<(), ClaimAcirError> {
+    let program = program(
+        lane,
+        ZkCircuitStage::IssuerCredentialStatus,
+        "issuer_credential_status",
+        "issuer_credential_status",
+        &PUBLIC_NAMES,
+    )?;
+    let fixed = Source {
+        lane,
+        credential,
+        program: &program,
+    };
+    fixed.accept(
+        Session {
+            valid_from: 0,
+            valid_until: 1,
+            verifier_now: 0,
+            expiry: 0,
+        },
+        1,
+        0,
+        0,
+        REVOCATION,
+    )?;
+    for depth in 0..MAX_DEPTH {
+        let depth = u32::try_from(depth).map_err(|_| fixture_error())?;
+        let before = CHUNK_BITS.checked_shl(depth).ok_or_else(fixture_error)?;
+        let after = before.checked_add(1).ok_or_else(fixture_error)?;
+        let last = before.checked_sub(1).ok_or_else(fixture_error)?;
+        let next_depth = depth.checked_add(1).ok_or_else(fixture_error)?;
+        fixed.accept(BASE, before, last, depth, REVOCATION)?;
+        fixed.accept(BASE, after, before, next_depth, SUSPENSION)?;
+    }
+    for bit in 0..7 {
+        fixed.accept(BASE, CHUNK_BITS, bit, 0, SUSPENSION)?;
+    }
+    let last = MAX_LENGTH - 1;
+    fixed.accept(
+        Session {
+            valid_from: u64::MAX - 1,
+            valid_until: u64::MAX,
+            verifier_now: u64::MAX - 1,
+            expiry: u64::MAX - 1,
+        },
+        MAX_LENGTH,
+        last,
+        u32::try_from(MAX_DEPTH).map_err(|_| fixture_error())?,
+        SUSPENSION,
+    )?;
+    fixed.check_rejections()
+}
+
+struct Source<'a> {
+    lane: HashLane,
+    credential: &'a Credential<'a>,
+    program: &'a Program,
+}
+
+impl Source<'_> {
+    fn accept(
+        &self,
+        session: Session,
+        length: u64,
+        index: u64,
+        depth: u32,
+        purpose: u8,
+    ) -> Result<(), ClaimAcirError> {
+        let (opening, list) = StatusOpening::build(length, index, false)?;
+        if opening.depth != depth {
+            return Err(ClaimAcirError(Reason::CommonRootReferenceMismatch));
+        }
+        opening.compare_wallet(&list, length, index)?;
+        let statement = self.statement(session, length, index, purpose, &opening)?;
+        self.credential.compare_binding(
+            self.lane,
+            session.expiry,
+            statement.slot.credential_binding,
+        )?;
+        let table = statement.table()?;
+        self.program.check(
+            generate(self.program.json()?, &statement.into_inputs()),
+            &table,
+            index,
+        )
+    }
+
+    fn check_rejections(&self) -> Result<(), ClaimAcirError> {
+        let (single, _) = StatusOpening::build(1, 0, false)?;
+        for (label, session) in [
+            (
+                "before signed start",
+                Session {
+                    verifier_now: BASE.valid_from - 1,
+                    ..BASE
+                },
+            ),
+            (
+                "verifier time exceeds presentation expiry",
+                Session {
+                    verifier_now: BASE.expiry + 1,
+                    ..BASE
+                },
+            ),
+            (
+                "presentation expiry equals signed end",
+                Session {
+                    expiry: BASE.valid_until,
+                    ..BASE
+                },
+            ),
+            (
+                "empty signed interval",
+                Session {
+                    valid_until: BASE.valid_from,
+                    ..BASE
+                },
+            ),
+        ] {
+            // The altered session still carries its own correct credential
+            // binding and a signature over the exact configured issuer data.
+            let statement = self.statement(session, 1, 0, REVOCATION, &single)?;
+            self.program.reject(&statement.table()?, label)?;
+        }
+        let other_purpose = self.statement(BASE, 1, 0, 3, &single)?;
+        self.program
+            .reject(&other_purpose.table()?, "signed unsupported purpose")?;
+        let original = self.statement(BASE, 1, 0, REVOCATION, &single)?.table()?;
+        for (group, field, replacement) in [
+            ("slot", "status_list_id", value([0xd3_u8; DIGEST_BYTES])?),
+            ("slot", "status_url_hash", value([0xd4_u8; DIGEST_BYTES])?),
+            ("slot", "status_purpose", value(SUSPENSION)?),
+            ("slot", "credential_binding", value(DigestBytes::default())?),
+            (
+                "witness",
+                "issuer_validity_status_signature",
+                value([0_u8; SIGNATURE_BYTES].as_slice())?,
+            ),
+        ] {
+            let mut changed = original.clone();
+            replace(section(&mut changed, group)?, field, replacement)?;
+            self.program.reject(&changed, field)?;
+        }
+        let two_chunks = CHUNK_BITS.checked_add(1).ok_or_else(fixture_error)?;
+        let overlength = MAX_LENGTH.checked_add(1).ok_or_else(fixture_error)?;
+        for (label, length, index, inactive) in [
+            ("empty status list", 0, 0, false),
+            ("first overlength list", overlength, 0, false),
+            ("signed index at list length", two_chunks, two_chunks, false),
+            ("selected status bit set", two_chunks, CHUNK_BITS, true),
+        ] {
+            let (opening, _) = StatusOpening::build(length, index, inactive)?;
+            let statement = self.statement(BASE, length, index, REVOCATION, &opening)?;
+            self.program.reject(&statement.table()?, label)?;
+        }
+        let mut overlong = single.clone();
+        overlong.depth = 1;
+        overlong.root = commit(1, &node(&leaf(&overlong.chunk)?, &overlong.siblings[0])?)?;
+        let statement = self.statement(BASE, 1, 0, REVOCATION, &overlong)?;
+        self.program
+            .reject(&statement.table()?, "coherent noncanonical path depth")?;
+        let mut dirty = single;
+        dirty.siblings[MAX_DEPTH - 1][DIGEST_BYTES - 1] = 1;
+        let statement = self.statement(BASE, 1, 0, REVOCATION, &dirty)?;
+        self.program
+            .reject(&statement.table()?, "nonzero unused sibling")?;
+        let (mut reversed, _) = StatusOpening::build(two_chunks, CHUNK_BITS, false)?;
+        reversed.root = commit(
+            two_chunks,
+            &node(&leaf(&reversed.chunk)?, &reversed.siblings[0])?,
+        )?;
+        let statement = self.statement(BASE, two_chunks, CHUNK_BITS, REVOCATION, &reversed)?;
+        self.program
+            .reject(&statement.table()?, "root for the opposite child order")
+    }
+
+    fn statement(
+        &self,
+        session: Session,
+        length: u64,
+        index: u64,
+        purpose: u8,
+        opening: &StatusOpening,
+    ) -> Result<Statement, ClaimAcirError> {
+        let [issuer_x, issuer_y] = self.credential.coordinates;
+        let signature_digest = hash(
+            HashLane::Sha256,
+            &[
+                b"BINDVLD1",
+                &ENVELOPE,
+                &self.credential.claims_root,
+                &session.valid_from.to_be_bytes(),
+                &session.valid_until.to_be_bytes(),
+                &LIST_URL,
+                &LIST_ID,
+                &index.to_be_bytes(),
+                &[purpose],
+            ],
+        )?;
+        Ok(Statement {
+            slot: Public {
+                challenge: CHALLENGE,
+                audience_hash: AUDIENCE,
+                transaction_data_hash: TRANSACTION,
+                issuer_x,
+                issuer_y,
+                presentation_expiry: session.expiry,
+                credential_binding: self.credential.binding(self.lane, session.expiry)?,
+                status_root: opening.root,
+                status_length: length,
+                status_list_id: LIST_ID,
+                status_url_hash: LIST_URL,
+                status_purpose: purpose,
+                verifier_now: session.verifier_now,
+            },
+            witness: Private {
+                envelope_hash: ENVELOPE,
+                claims_root: self.credential.claims_root,
+                issuer_validity_status_signature: sign(self.credential.issuer, &signature_digest)?,
+                valid_from: session.valid_from,
+                valid_until: session.valid_until,
+                status_index: index,
+                status_chunk: opening.chunk,
+                path_length: opening.depth,
+                path: opening.siblings,
+            },
+        })
+    }
+}
+
+struct Statement {
+    slot: Public,
+    witness: Private,
+}
+
+impl Statement {
+    fn into_inputs(self) -> Inputs {
+        Inputs {
+            public_inputs: self.slot,
+            private_inputs: SecretInputs::new(self.witness),
+        }
+    }
+
+    fn table(&self) -> Result<Table, ClaimAcirError> {
+        let slot = [
+            ("issuer_x", value(self.slot.issuer_x)?),
+            ("issuer_y", value(self.slot.issuer_y)?),
+            ("presentation_expiry", uint(self.slot.presentation_expiry)),
+            ("credential_binding", value(self.slot.credential_binding)?),
+            ("status_root", value(self.slot.status_root)?),
+            ("status_length", uint(self.slot.status_length)),
+            ("status_list_id", value(self.slot.status_list_id)?),
+            ("status_url_hash", value(self.slot.status_url_hash)?),
+            ("status_purpose", value(self.slot.status_purpose)?),
+            ("verifier_now", uint(self.slot.verifier_now)),
+        ]
+        .into_iter()
+        .map(|(name, field)| (name.into(), field))
+        .collect();
+        let witness = [
+            ("envelope_hash", value(self.witness.envelope_hash)?),
+            ("claims_root", value(self.witness.claims_root)?),
+            (
+                "issuer_validity_status_signature",
+                value(self.witness.issuer_validity_status_signature.as_slice())?,
+            ),
+            ("valid_from", uint(self.witness.valid_from)),
+            ("valid_until", uint(self.witness.valid_until)),
+            ("status_index", uint(self.witness.status_index)),
+            ("status_chunk", value(self.witness.status_chunk)?),
+            ("path_len", value(self.witness.path_length)?),
+            ("path", value(self.witness.path)?),
+        ]
+        .into_iter()
+        .map(|(name, field)| (name.into(), field))
+        .collect();
+        let mut table = request_table()?;
+        table.insert("slot".into(), Value::Table(slot));
+        table.insert("witness".into(), Value::Table(witness));
+        Ok(table)
+    }
+}

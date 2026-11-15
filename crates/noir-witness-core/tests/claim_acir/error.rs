@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceSourceStage;
+use reallyme_zk_api::circuits::ZkCircuitStage;
 use reallyme_zk_noir_witness_core::WitnessErrorReason;
 use thiserror::Error;
 
@@ -32,15 +32,17 @@ pub(super) enum ClaimAcirErrorReason {
         lengths: [usize; 4],
         reason: WitnessErrorReason,
     },
-    PreparedReferenceRejected {
+    CircuitReferenceRejected {
         lane: HashLane,
-        stage: ZkPersonaCredentialEvidenceSourceStage,
+        stage: ZkCircuitStage,
         index: u64,
         reason: WitnessErrorReason,
     },
     PreparedReferencePublicProjectionMismatch,
     PreparedReferenceInputsMismatch,
     PreparedStatusReferenceMismatch,
+    StatusOpeningReferenceMismatch,
+    CommonRootReferenceMismatch,
     PublicInputDecoding,
     UnsupportedField,
     MissingByteRange,

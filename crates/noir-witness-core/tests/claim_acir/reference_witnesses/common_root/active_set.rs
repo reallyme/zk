@@ -1,0 +1,243 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use reallyme_zk_api::{circuits::ZkCircuitStage, common_root::ZkCommonCredentialRootActiveSet};
+use reallyme_zk_noir_witness_core::{
+    circuits::common_credential_root_v1_root_status::{
+        generate_witness_from_artifact_json as generate,
+        CommonCredentialRootV1RootStatusInputs as Inputs,
+        CommonCredentialRootV1RootStatusPrivateInputs as Private,
+        CommonCredentialRootV1RootStatusPublicInputs as Public,
+    },
+    ActiveStatusRoot, AttestationId, AttestationJoinHash, AudienceHash, ChallengeNonceHash,
+    CommonCredentialRootStatusIndex, CommonCredentialRootStatusPath,
+    CommonCredentialRootStatusPathLength, JoinSalt, MerkleSiblingHash, RootCommitment,
+    RootJoinHash, SecretInputs, TransactionDataHash,
+};
+use toml::Table;
+
+use super::{
+    fixture_error, hash, join, program, replace, request_table, value, ClaimAcirError, DigestBytes,
+    HashLane, Program, Reason, AUDIENCE, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT, TRANSACTION,
+};
+
+const MAX_DEPTH: usize = 20;
+const CAPACITY: u32 = 1 << MAX_DEPTH;
+const ATTESTATION: DigestBytes = [0xc1; DIGEST_BYTES];
+const EARLIER_ATTESTATION: DigestBytes = [0xc0; DIGEST_BYTES];
+const LATER_ATTESTATION: DigestBytes = [0xc2; DIGEST_BYTES];
+const PUBLIC_NAMES: [&str; 6] = [
+    "challenge",
+    "audience_hash",
+    "transaction_data_hash",
+    "active_status_root",
+    "root_join",
+    "attestation_join",
+];
+
+pub(super) fn check(lane: HashLane) -> Result<(), ClaimAcirError> {
+    let program = program(
+        lane,
+        ZkCircuitStage::RootStatus,
+        "root_status",
+        "status",
+        &PUBLIC_NAMES,
+    )?;
+    for (depth, index) in [
+        (0, 0),
+        (1, 0),
+        (1, 1),
+        (MAX_DEPTH - 1, CAPACITY / 2 - 1),
+        (MAX_DEPTH, 0),
+        (MAX_DEPTH, 0b1010_1010_1010_1010_1010),
+        (MAX_DEPTH, CAPACITY - 1),
+    ] {
+        let opening = Opening::build(depth, index)?;
+        let sorted_ids: &[DigestBytes] = match (depth, index) {
+            (0, 0) => &[ATTESTATION],
+            (1, 0) => &[ATTESTATION, LATER_ATTESTATION],
+            (1, 1) => &[EARLIER_ATTESTATION, ATTESTATION],
+            _ => &[],
+        };
+        if !sorted_ids.is_empty() {
+            let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
+            let published = ZkCommonCredentialRootActiveSet::try_from_sorted_ids(sorted_ids)
+                .map_err(|_| mismatch)?;
+            if published.root() != opening.status_root {
+                return Err(mismatch);
+            }
+        }
+        accept(&program, &opening)?;
+    }
+
+    let single = Opening::build(0, 0)?.table()?;
+    let max = Opening::build(MAX_DEPTH, CAPACITY - 1)?.table()?;
+    let right = Opening::build(1, 1)?;
+    let mut dirty = [DigestBytes::default(); MAX_DEPTH];
+    dirty[MAX_DEPTH - 1][DIGEST_BYTES - 1] = 1;
+    for (original, label, field, changed) in [
+        (
+            &single,
+            "unused index bit at depth zero",
+            "status_index",
+            value(1_u32)?,
+        ),
+        (
+            &max,
+            "first index above capacity",
+            "status_index",
+            value(CAPACITY)?,
+        ),
+        (
+            &max,
+            "first depth above capacity",
+            "status_path_len",
+            value(MAX_DEPTH + 1)?,
+        ),
+        (
+            &single,
+            "nonzero unused sibling",
+            "status_path",
+            value(dirty)?,
+        ),
+        (
+            &max,
+            "wrong attestation identifier",
+            "attestation_id",
+            value([0xc2_u8; DIGEST_BYTES])?,
+        ),
+        (
+            &max,
+            "wrong root join",
+            "root_join",
+            value(DigestBytes::default())?,
+        ),
+        (
+            &max,
+            "wrong attestation join",
+            "attestation_join",
+            value(DigestBytes::default())?,
+        ),
+    ] {
+        let mut invalid = original.clone();
+        replace(&mut invalid, field, changed)?;
+        program.reject(&invalid, label)?;
+    }
+    let mut reversed = right.table()?;
+    let wrong_root = branch(&attestation_leaf(&ATTESTATION)?, &right.siblings[0])?;
+    replace(&mut reversed, "active_status_root", value(wrong_root)?)?;
+    program.reject(&reversed, "root for the opposite child order")
+}
+
+fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {
+    let length =
+        CommonCredentialRootStatusPathLength::new(opening.depth).map_err(|_| fixture_error())?;
+    let inputs = Inputs {
+        public_inputs: Public {
+            challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+            audience_hash: AudienceHash::new(AUDIENCE),
+            transaction_data_hash: TransactionDataHash::new(TRANSACTION),
+            active_status_root: ActiveStatusRoot::new(opening.status_root),
+            root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
+            attestation_join_hash: AttestationJoinHash::new(join(b"RMATJOIN1", &[&ATTESTATION])?),
+        },
+        private_inputs: SecretInputs::new(Private {
+            root: RootCommitment::new(ROOT),
+            attestation_id: AttestationId::new(ATTESTATION),
+            join_salt: JoinSalt::new(JOIN_SALT),
+            status_index: CommonCredentialRootStatusIndex::new(opening.index),
+            status_path: CommonCredentialRootStatusPath::new(
+                opening.siblings.map(MerkleSiblingHash::new),
+                length,
+            ),
+        }),
+    };
+    program.check(
+        generate(program.json()?, &inputs),
+        &opening.table()?,
+        u64::from(opening.index),
+    )
+}
+
+struct Opening {
+    index: u32,
+    depth: u32,
+    status_root: DigestBytes,
+    siblings: [DigestBytes; MAX_DEPTH],
+}
+
+impl Opening {
+    fn build(depth: usize, index: u32) -> Result<Self, ClaimAcirError> {
+        let mut siblings = [DigestBytes::default(); MAX_DEPTH];
+        let active = siblings.get_mut(..depth).ok_or_else(fixture_error)?;
+        let mut status_root = attestation_leaf(&ATTESTATION)?;
+        let mut position = index;
+        for (level, sibling) in active.iter_mut().enumerate() {
+            let parent = position / 2;
+            let first_child = parent.checked_mul(2).ok_or_else(fixture_error)?;
+            let offset = position
+                .checked_sub(first_child)
+                .ok_or_else(fixture_error)?;
+            let child = usize::try_from(offset).map_err(|_| fixture_error())?;
+            let level = u32::try_from(level).map_err(|_| fixture_error())?;
+            // A synthetic commitment for each adjacent subtree suffices to
+            // construct a concrete opening even at the full 20-level depth.
+            *sibling = if depth == 1 {
+                attestation_leaf(if position == 0 {
+                    &LATER_ATTESTATION
+                } else {
+                    &EARLIER_ATTESTATION
+                })?
+            } else {
+                let context = [level.to_be_bytes(), position.to_be_bytes()].concat();
+                hash(
+                    HashLane::Sha256,
+                    &[b"active-set reference sibling", &context],
+                )?
+            };
+            let mut children = [*sibling; 2];
+            *children.get_mut(child).ok_or_else(fixture_error)? = status_root;
+            status_root = branch(&children[0], &children[1])?;
+            position = parent;
+        }
+        if position != 0 {
+            return Err(fixture_error());
+        }
+        Ok(Self {
+            index,
+            depth: u32::try_from(depth).map_err(|_| fixture_error())?,
+            status_root,
+            siblings,
+        })
+    }
+
+    fn table(&self) -> Result<Table, ClaimAcirError> {
+        let mut input = request_table()?;
+        for (field, datum) in [
+            ("active_status_root", value(self.status_root)?),
+            ("root_join", value(join(b"RMRJOIN1", &[&ROOT])?)?),
+            (
+                "attestation_join",
+                value(join(b"RMATJOIN1", &[&ATTESTATION])?)?,
+            ),
+            ("root", value(ROOT)?),
+            ("attestation_id", value(ATTESTATION)?),
+            ("join_salt", value(JOIN_SALT)?),
+            ("status_index", value(self.index)?),
+            ("status_path_len", value(self.depth)?),
+            ("status_path", value(self.siblings)?),
+        ] {
+            input.insert(field.into(), datum);
+        }
+        Ok(input)
+    }
+}
+
+fn attestation_leaf(id: &DigestBytes) -> Result<DigestBytes, ClaimAcirError> {
+    hash(HashLane::Sha256, &[b"RMSTL2", id])
+}
+
+fn branch(left: &DigestBytes, right: &DigestBytes) -> Result<DigestBytes, ClaimAcirError> {
+    hash(HashLane::Sha256, &[b"RMSTN1", left, right])
+}

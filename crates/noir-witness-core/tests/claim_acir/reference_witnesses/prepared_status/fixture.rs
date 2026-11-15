@@ -20,10 +20,11 @@ use reallyme_zk_noir_witness_core::{
 };
 use toml::{Table, Value};
 
-use super::super::prepared::{coordinates, key, sign, uint, Binding, Coordinates};
-use super::{
-    hash, tree::StatusOpening, value, Case, ClaimAcirError, DigestBytes, HashLane, DIGEST_BYTES,
+use super::super::{
+    prepared::{coordinates, key, sign, uint, Binding, Coordinates},
+    status_tree::StatusOpening,
 };
+use super::{hash, value, Case, ClaimAcirError, DigestBytes, HashLane, DIGEST_BYTES};
 
 const ENVELOPE: DigestBytes = [0x81; DIGEST_BYTES];
 const CLAIM_ROOT: DigestBytes = [0x82; DIGEST_BYTES];

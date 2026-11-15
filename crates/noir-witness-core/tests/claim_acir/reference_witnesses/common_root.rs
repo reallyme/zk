@@ -1,0 +1,166 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use p256::ecdsa::SigningKey;
+use reallyme_zk_api::{
+    circuits::ZkCircuitStage,
+    common_root::{
+        derive_common_credential_root_credential_binding,
+        ZkCommonCredentialRootCredentialBindingInputs, ZkCommonCredentialRootRequestJoinContext,
+    },
+    keys::ZkIssuerPublicKey,
+};
+use toml::{Table, Value};
+
+use super::{
+    fixture_error, hash,
+    prepared::{algorithm, coordinates, key, sign, uint, Coordinates, Program, SIGNATURE_BYTES},
+    value, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES,
+};
+
+#[path = "common_root/active_set.rs"]
+mod active_set;
+#[path = "common_root/issuer_status.rs"]
+mod issuer_status;
+#[path = "common_root/lineage.rs"]
+mod lineage;
+
+const FAMILY: &str = "common_credential_root_v1";
+const ROOT: DigestBytes = [0xa1; DIGEST_BYTES];
+const JOIN_SALT: DigestBytes = [0xa2; DIGEST_BYTES];
+const CHALLENGE: DigestBytes = [0xa3; DIGEST_BYTES];
+const AUDIENCE: DigestBytes = [0xa4; DIGEST_BYTES];
+const TRANSACTION: DigestBytes = [0xa5; DIGEST_BYTES];
+const ENVELOPE: DigestBytes = [0xa6; DIGEST_BYTES];
+const BASE_EXPIRY: u64 = 200;
+
+#[test]
+#[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with common-root"]
+fn common_root_acir_accepts_lineage_and_status_reference_witnesses() -> Result<(), ClaimAcirError> {
+    let issuer = key(11)?;
+    let subject = coordinates(&key(13)?)?;
+    for lane in [HashLane::Sha256, HashLane::Poseidon2] {
+        let credential = lineage::check(lane, &issuer, &subject)?;
+        active_set::check(lane)?;
+        issuer_status::check(lane, &credential)?;
+    }
+    Ok(())
+}
+
+fn program(
+    lane: HashLane,
+    stage: ZkCircuitStage,
+    directory: &str,
+    stem: &str,
+    public_names: &[&str],
+) -> Result<Program, ClaimAcirError> {
+    Program::load_compiled(
+        lane,
+        stage,
+        &format!("families/{FAMILY}/{directory}"),
+        &format!(
+            "target/credential_{FAMILY}_{stem}_{}.json",
+            lane.directory()
+        ),
+        public_names,
+    )
+}
+
+struct Credential<'a> {
+    issuer: &'a SigningKey,
+    coordinates: Coordinates,
+    claims_root: DigestBytes,
+}
+
+impl<'a> Credential<'a> {
+    fn new(issuer: &'a SigningKey, claims_root: DigestBytes) -> Result<Self, ClaimAcirError> {
+        Ok(Self {
+            issuer,
+            coordinates: coordinates(issuer)?,
+            claims_root,
+        })
+    }
+
+    fn binding(&self, lane: HashLane, expiry: u64) -> Result<DigestBytes, ClaimAcirError> {
+        hash(
+            lane,
+            &[
+                b"CREDB1",
+                &self.coordinates[0],
+                &self.coordinates[1],
+                &ENVELOPE,
+                &self.claims_root,
+                &CHALLENGE,
+                &AUDIENCE,
+                &TRANSACTION,
+                &expiry.to_be_bytes(),
+            ],
+        )
+    }
+
+    fn compare_binding(
+        &self,
+        lane: HashLane,
+        expiry: u64,
+        reference: DigestBytes,
+    ) -> Result<(), ClaimAcirError> {
+        let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
+        let [x, y] = self.coordinates;
+        let wallet = derive_common_credential_root_credential_binding(
+            algorithm(lane),
+            ZkCommonCredentialRootCredentialBindingInputs {
+                issuer_key: ZkIssuerPublicKey { x, y },
+                envelope_hash: ENVELOPE,
+                claims_root: self.claims_root,
+                request: ZkCommonCredentialRootRequestJoinContext {
+                    challenge: CHALLENGE,
+                    audience_hash: AUDIENCE,
+                    transaction_data_hash: TRANSACTION,
+                },
+                expiry_unix: expiry,
+            },
+        )
+        .map_err(|_| mismatch)?;
+        if wallet != reference {
+            return Err(mismatch);
+        }
+        Ok(())
+    }
+}
+
+fn join(domain: &[u8], identity: &[&DigestBytes]) -> Result<DigestBytes, ClaimAcirError> {
+    let mut fields = Vec::<&[u8]>::with_capacity(7);
+    fields.push(domain);
+    fields.extend(identity.iter().map(|bytes| bytes.as_slice()));
+    fields.extend([
+        JOIN_SALT.as_slice(),
+        CHALLENGE.as_slice(),
+        AUDIENCE.as_slice(),
+        TRANSACTION.as_slice(),
+    ]);
+    hash(HashLane::Sha256, &fields)
+}
+
+fn request_table() -> Result<Table, ClaimAcirError> {
+    [
+        ("challenge", CHALLENGE),
+        ("audience_hash", AUDIENCE),
+        ("transaction_data_hash", TRANSACTION),
+    ]
+    .into_iter()
+    .map(|(name, field)| Ok((name.into(), value(field)?)))
+    .collect()
+}
+
+fn replace(input: &mut Table, field: &str, replacement: Value) -> Result<(), ClaimAcirError> {
+    *input.get_mut(field).ok_or_else(fixture_error)? = replacement;
+    Ok(())
+}
+
+fn section<'a>(input: &'a mut Table, key: &str) -> Result<&'a mut Table, ClaimAcirError> {
+    input
+        .get_mut(key)
+        .and_then(Value::as_table_mut)
+        .ok_or_else(fixture_error)
+}

@@ -111,7 +111,7 @@ impl StatusOpening {
         length: u64,
         index: u64,
     ) -> Result<(), ClaimAcirError> {
-        let mismatch = ClaimAcirError(Reason::PreparedStatusReferenceMismatch);
+        let mismatch = ClaimAcirError(Reason::StatusOpeningReferenceMismatch);
         let active_depth = usize::try_from(self.depth).map_err(|_| mismatch)?;
         let reference_path = self.siblings.get(..active_depth).ok_or(mismatch)?;
         let (root, opening) = common_credential_root_issuer_status_opening(encoded, length, index)
