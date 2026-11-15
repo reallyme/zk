@@ -362,5 +362,9 @@ fn fixture_error() -> ClaimAcirError {
 }
 #[path = "reference_witnesses/bundle.rs"]
 mod bundle;
+#[path = "reference_witnesses/prepared.rs"]
+mod prepared;
+#[path = "reference_witnesses/prepared_claim.rs"]
+mod prepared_claim;
 #[path = "reference_witnesses/prepared_status.rs"]
 mod prepared_status;

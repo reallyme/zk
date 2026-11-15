@@ -32,12 +32,14 @@ pub(super) enum ClaimAcirErrorReason {
         lengths: [usize; 4],
         reason: WitnessErrorReason,
     },
-    PreparedStatusReferenceRejected {
+    PreparedReferenceRejected {
         lane: HashLane,
         stage: ZkPersonaCredentialEvidenceSourceStage,
         index: u64,
         reason: WitnessErrorReason,
     },
+    PreparedReferencePublicProjectionMismatch,
+    PreparedReferenceInputsMismatch,
     PreparedStatusReferenceMismatch,
     PublicInputDecoding,
     UnsupportedField,

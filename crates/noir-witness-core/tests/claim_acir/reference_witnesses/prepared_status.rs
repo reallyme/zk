@@ -2,21 +2,16 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use noirc_artifacts::program::ProgramArtifact;
 use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceSourceStage as Stage;
-use reallyme_zk_noir_witness_core::{
-    circuits::{
-        persona_credential_evidence_v1_current_state::generate_witness_from_artifact_json as generate_current,
-        persona_credential_evidence_v1_signed_validity::generate_witness_from_artifact_json as generate_validity,
-    },
-    generate_witness_from_artifact_json_and_toml, CompiledProgramArtifactJson,
-    SerializedWitnessStack, WitnessError, WitnessErrorReason,
+use reallyme_zk_noir_witness_core::circuits::{
+    persona_credential_evidence_v1_current_state::generate_witness_from_artifact_json as generate_current,
+    persona_credential_evidence_v1_signed_validity::generate_witness_from_artifact_json as generate_validity,
 };
-use toml::{Table, Value};
+use toml::Value;
 
 use super::{
-    check_witness_inputs, circuit_directory, fixture_error, hash, parse_artifact, read_artifact,
-    value, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES,
+    fixture_error, hash, prepared::Program, value, ClaimAcirError, DigestBytes, HashLane, Reason,
+    DIGEST_BYTES,
 };
 
 use fixture::{current, reference_input, IssuerFixture};
@@ -27,7 +22,6 @@ mod fixture;
 #[path = "prepared_status/tree.rs"]
 mod tree;
 
-const FAMILY: &str = "persona_credential_evidence_v1";
 const MAX_STATUS_LENGTH: u64 = 1_000_000;
 const REVOCATION: u8 = 1;
 const SUSPENSION: u8 = 2;
@@ -69,8 +63,8 @@ impl Case {
 fn prepared_evidence_acir_accepts_status_reference_witnesses() -> Result<(), ClaimAcirError> {
     let issuer = IssuerFixture::new()?;
     for lane in [HashLane::Sha256, HashLane::Poseidon2] {
-        let validity = Program::load(lane, Stage::SignedValidity, "signed_validity")?;
-        let status = Program::load(lane, Stage::CurrentState, "current_state")?;
+        let validity = Program::load(lane, Stage::SignedValidity, "signed_validity", &["slot"])?;
+        let status = Program::load(lane, Stage::CurrentState, "current_state", &["slot"])?;
         let programs = Programs {
             validity,
             status,
@@ -339,78 +333,5 @@ impl Programs {
             &expected_status,
             case.index,
         )
-    }
-}
-
-struct Program {
-    artifact: ProgramArtifact,
-    bytes: Vec<u8>,
-    stage: Stage,
-    lane: HashLane,
-}
-
-impl Program {
-    fn load(lane: HashLane, stage: Stage, directory: &str) -> Result<Self, ClaimAcirError> {
-        let relative = format!("families/{FAMILY}/{directory}");
-        let compiled = format!(
-            "target/credential_{FAMILY}_{directory}_{}.json",
-            lane.directory()
-        );
-        let bytes = read_artifact(&circuit_directory(lane, &relative)?.join(compiled))?;
-        let artifact = parse_artifact(&bytes)?;
-        if !artifact
-            .abi
-            .parameters
-            .iter()
-            .map(|parameter| (parameter.name.as_str(), parameter.is_public()))
-            .eq([("slot", true), ("witness", false)])
-        {
-            return Err(ClaimAcirError(Reason::InvalidAbi));
-        }
-        Ok(Self {
-            artifact,
-            bytes,
-            stage,
-            lane,
-        })
-    }
-
-    fn json(&self) -> Result<CompiledProgramArtifactJson<'_>, ClaimAcirError> {
-        CompiledProgramArtifactJson::try_from_bytes(&self.bytes)
-            .map_err(|_| ClaimAcirError(Reason::InvalidArtifact))
-    }
-
-    fn check(
-        &self,
-        generated: Result<SerializedWitnessStack, WitnessError>,
-        expected: &Table,
-        index: u64,
-    ) -> Result<(), ClaimAcirError> {
-        let witness = generated.map_err(|error| {
-            ClaimAcirError(Reason::PreparedStatusReferenceRejected {
-                lane: self.lane,
-                stage: self.stage,
-                index,
-                reason: error.reason,
-            })
-        })?;
-        check_witness_inputs(&self.artifact.abi, &witness, expected, &["slot", "witness"])
-    }
-
-    fn reject(&self, input: &Table, label: &str) -> Result<(), ClaimAcirError> {
-        // The generic executor bypasses typed admission so a Rust-side
-        // rejection cannot conceal a circuit that accepts the witness.
-        let source = toml::to_string(input).map_err(|_| fixture_error())?;
-        let outcome = generate_witness_from_artifact_json_and_toml(self.json()?, &source)
-            .map(|_| ())
-            .map_err(|error| error.reason);
-        assert_eq!(
-            outcome,
-            Err(WitnessErrorReason::CircuitExecutionFailed),
-            "{:?} {:?} {label}",
-            self.lane,
-            self.stage
-        );
-        Ok(())
     }
 }

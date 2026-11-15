@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
+use p256::ecdsa::SigningKey;
 use reallyme_zk_noir_witness_core::{
     circuits::{
         persona_credential_evidence_v1_current_state::{
@@ -20,9 +20,9 @@ use reallyme_zk_noir_witness_core::{
 };
 use toml::{Table, Value};
 
+use super::super::prepared::{coordinates, key, sign, uint, Binding, Coordinates};
 use super::{
-    fixture_error, hash, tree::StatusOpening, value, Case, ClaimAcirError, DigestBytes, HashLane,
-    DIGEST_BYTES,
+    hash, tree::StatusOpening, value, Case, ClaimAcirError, DigestBytes, HashLane, DIGEST_BYTES,
 };
 
 const ENVELOPE: DigestBytes = [0x81; DIGEST_BYTES];
@@ -30,8 +30,6 @@ const CLAIM_ROOT: DigestBytes = [0x82; DIGEST_BYTES];
 const TOKEN_NONCE: DigestBytes = [0x83; DIGEST_BYTES];
 const LIST_ID: DigestBytes = [0x84; DIGEST_BYTES];
 const LIST_URL: DigestBytes = [0x85; DIGEST_BYTES];
-
-type Coordinates = [DigestBytes; 2];
 
 pub(super) struct SignedStatement {
     slot: ValidityPublic,
@@ -56,7 +54,6 @@ pub(super) struct IssuerFixture {
 
 impl IssuerFixture {
     pub(super) fn new() -> Result<Self, ClaimAcirError> {
-        // Small deterministic scalars are reserved for these synthetic tests.
         let issuer = key(11)?;
         Ok(Self {
             issuer_key: coordinates(&issuer)?,
@@ -74,23 +71,16 @@ impl IssuerFixture {
         let [issuer_x, issuer_y] = self.issuer_key;
         let [holder_x, holder_y] = self.holder_key;
         let [subject_x, subject_y] = self.subject_key;
-        let credential_binding = hash(
-            lane,
-            &[
-                b"PRECB2",
-                &issuer_x,
-                &issuer_y,
-                &ENVELOPE,
-                &CLAIM_ROOT,
-                &subject_x,
-                &subject_y,
-                &holder_x,
-                &holder_y,
-                &TOKEN_NONCE,
-                &case.prepared.from.to_be_bytes(),
-                &case.prepared.until.to_be_bytes(),
-            ],
-        )?;
+        let credential_binding = Binding {
+            issuer: &self.issuer_key,
+            envelope: &ENVELOPE,
+            root: &CLAIM_ROOT,
+            subject: &self.subject_key,
+            holder: &self.holder_key,
+            nonce: &TOKEN_NONCE,
+            window: [case.prepared.from, case.prepared.until],
+        }
+        .digest(lane)?;
         let signed_digest = hash(
             HashLane::Sha256,
             &[
@@ -105,11 +95,7 @@ impl IssuerFixture {
                 &[case.purpose],
             ],
         )?;
-        let signature: Signature = self
-            .issuer
-            .sign_prehash(&signed_digest)
-            .map_err(|_| fixture_error())?;
-        let issuer_validity_status_signature = signature.normalize_s().to_bytes().into();
+        let issuer_validity_status_signature = sign(&self.issuer, &signed_digest)?;
         Ok(SignedStatement {
             slot: ValidityPublic {
                 issuer_x,
@@ -231,21 +217,4 @@ pub(super) fn reference_input(
     ]
     .into_iter()
     .collect())
-}
-
-fn uint(number: u64) -> Value {
-    i64::try_from(number).map_or_else(|_| Value::String(number.to_string()), Value::Integer)
-}
-
-fn key(test_scalar: u8) -> Result<SigningKey, ClaimAcirError> {
-    let mut scalar = DigestBytes::default();
-    *scalar.last_mut().ok_or_else(fixture_error)? = test_scalar;
-    SigningKey::from_slice(&scalar).map_err(|_| fixture_error())
-}
-
-fn coordinates(key: &SigningKey) -> Result<Coordinates, ClaimAcirError> {
-    let point = key.verifying_key().to_sec1_point(false);
-    let x = point.x().ok_or_else(fixture_error)?;
-    let y = point.y().ok_or_else(fixture_error)?;
-    Ok([(*x).into(), (*y).into()])
 }

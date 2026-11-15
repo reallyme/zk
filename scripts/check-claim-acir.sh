@@ -60,7 +60,7 @@ case "$scope" in
       persona_credential_evidence_v1/current_state
     )
     test_filter=prepared_evidence_acir_
-    expected_tests=2
+    expected_tests=3
     ;;
   common-root)
     circuits=(

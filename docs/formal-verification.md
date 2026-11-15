@@ -12,11 +12,11 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Reference witnesses cover baseline claims and bundles, prepared signed validity, and prepared current state in both lanes. Extend these checks to prepared claims and common-root lineage and status. |
+| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Reference witnesses cover baseline claims and bundles, both prepared claim modes, prepared signed validity, and prepared current state in both lanes. Extend reference coverage to common-root lineage and status. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
-| P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
-| P1 | Witness builders | Both four-claim builders preserve independently generated inputs across every count and the transcript size limits. Prepared signed-validity and current-state builders preserve the reference issuer interval, status pointer, and opening at the status boundaries. Extend typed comparisons to the remaining stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
+| P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
+| P1 | Witness builders | Four-claim builders preserve independently generated inputs across every count and the transcript size limits. Prepared claim, signed-validity, and current-state builders preserve reference inputs at their tested boundaries. Extend typed comparisons to the remaining stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
@@ -883,6 +883,37 @@ The checker traces that digest and the public name through `LEAF1` and six
 index is below 64 and its bits select the child order from least to most
 significant. The baseline constraint mutations also run against all four
 prepared claim artifacts.
+
+### Prepared claim reference witnesses
+
+The prepared scope runs both claim modes in both lanes with independent
+leaf, Merkle path, and signature construction. The cases include value
+lengths 1 and 64, both sides of the SHA-256 claim padding transition, leaf
+indices 0 and 63, mixed directions, both compressed-key prefixes, and an
+interval ending at `u64::MAX`. The wallet's credential-binding and private
+token-authorization digests equal the reference digests. Each typed
+witness preserves all decoded inputs. The typed builder rejects using
+the other mode's artifact.
+
+The negative checks execute the exact compiled circuits. They cover claim
+framing, path bounds, signature checks, and credential binding. A shallow
+opening carries the corresponding root and credential binding. Private
+token substitutions carry a newly computed credential binding for the
+changed holder key, nonce, or endpoint while retaining the original token
+authorization signature.
+
+The two modes have the same eleven public arguments. For each hash lane,
+two accepted private witnesses preserve all eleven arguments while changing
+the hidden persona and the signatures that authorize it. This checks the
+public statement projected from the witness. Protocol unlinkability also
+depends on the disclosed values, token handling, and the observer's metadata.
+The public circuit distinguishes the linked holder from the subject. The
+private circuit distinguishes the hidden persona from the subject and the
+holder. The typed private builder also requires different subject and holder
+x-coordinates. The application privacy analysis must account for role
+separation and fresh one-time key selection.
+
+### Prepared status constraints
 
 The signed-validity and current-state circuits in both lanes require an
 issuer P-256 signature over the SHA-256 digest of `BINDVLD1`. The checker
