@@ -14,7 +14,6 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Compiled circuit statements | The independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and memory address separation. Complete the audit of abstract checker rules for guarded writes and alias tracking, and supply satisfiable end-to-end reference witnesses at the accepted boundaries. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
-| P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
@@ -993,6 +992,42 @@ publisher also requires a matching anchor for crash-recovery intents. The
 publisher's filesystem tests exercise restart, stale publication restoration,
 and recovery on disk. The external anchor provides durability and atomic
 compare-and-advance under its deployment contract.
+
+### Encrypted verifier status floors
+
+Identity's OpenID4VP product store checks a root snapshot by feed identifier
+and an issuer list by list identity. The corresponding floor records the
+authenticated sequence or issue time and its exact digest. The prepared
+status authority selects the single configured feed for the credential
+issuer and status purpose. Native tests cover its list identifier, URL
+hash and purpose checks, signature and freshness checks, and refusal to
+return a feed when the floor rejects admission.
+
+The Kani harnesses `zk_status_floor::proofs::exact_floor` and
+`zk_status_floor::proofs::uncertain_write` execute the production floor
+transition and the snapshot commit routine. They model two keys in each
+namespace and quantify over the selected observation and prior floor.
+An advance succeeds only after persistence of the exact observation.
+Replaying the same version and digest requires no write. A lower version
+fails, and a conflict at the same version rejects the observation and
+persists an equivocation marker with the original version and digest.
+The modeled updates preserve unrelated floors, including a floor with
+the same key bytes in the other namespace.
+
+On a failed replacement, the store returns an error and retains its
+in-memory snapshot. It rejects further status admissions and writes until
+restart.
+Kani considers both complete snapshots that may be recovered. A prior
+observation is rejected after reopening if the replacement containing a
+newer floor or an equivocation marker took effect. Native tests inject
+errors immediately before and after the filesystem rename and reopen
+the real encrypted state. The prepared-status test verifies the exact
+recovered issue time and signed-payload digest before using the feed.
+
+The model assumes exclusive store ownership and atomic replacement with
+the durability guarantees of the filesystem. The native tests exercise
+rename errors and reopen behavior. Their scope is process recovery on the
+supported store.
 
 ## Durable prepared-presentation nonce consumption
 
