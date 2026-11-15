@@ -15,8 +15,25 @@ use reallyme_zk_api::{
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 
-use super::{bind_exact_proof_source, exact_proof_circuit};
+use super::{bind_exact_proof_source, exact_proof_circuit, require_stage_count};
 use crate::domain::{circuit_id_from_proto, proof_suite_from_proto};
+
+#[kani::proof]
+fn compact_bundle_count_gate_accepts_only_four_stages() {
+    let count: usize = kani::any();
+    let result = require_stage_count(count);
+    assert_eq!(
+        result,
+        match count {
+            0..=3 => Err(ZkError::new(Reason::MissingStage)),
+            4 => Ok(()),
+            _ => Err(ZkError::new(Reason::InvalidClaimProofBundle)),
+        }
+    );
+    kani::cover!(count == 3);
+    kani::cover!(count == 4);
+    kani::cover!(count == 5);
+}
 
 const NAMES: [(Family, &str); 4] = [
     (

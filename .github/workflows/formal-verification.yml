@@ -27,6 +27,8 @@ on:
       - "scripts/test-protobuf-payload-copy.py"
       - "scripts/check-protobuf-stream-comparison.py"
       - "scripts/test-protobuf-stream-comparison.py"
+      - "scripts/check-protobuf-repeated-fields.py"
+      - "scripts/test-protobuf-repeated-fields.py"
       - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
@@ -53,6 +55,8 @@ on:
       - "scripts/test-protobuf-payload-copy.py"
       - "scripts/check-protobuf-stream-comparison.py"
       - "scripts/test-protobuf-stream-comparison.py"
+      - "scripts/check-protobuf-repeated-fields.py"
+      - "scripts/test-protobuf-repeated-fields.py"
       - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
@@ -95,6 +99,10 @@ jobs:
         run: python3 scripts/check-protobuf-stream-comparison.py
       - name: Check that broken stream comparisons yield counterexamples
         run: python3 scripts/test-protobuf-stream-comparison.py
+      - name: Compose the repeated protobuf proof fields
+        run: python3 scripts/check-protobuf-repeated-fields.py
+      - name: Check that broken repeated-field transitions yield counterexamples
+        run: python3 scripts/test-protobuf-repeated-fields.py
 
   kani-crate:
     name: Kani (${{ matrix.package }})

@@ -155,12 +155,7 @@ pub(crate) fn claim_proof_bundle_from_proto(
         credential_hash_algorithm_from_proto(bundle.credential_hash_algorithm)?;
     let proof_suite = proof_suite_from_proto(bundle.proof_suite)?;
     let session_binding = session_binding_from_proto_message(bundle.session_binding)?;
-    if bundle.stages.len() < ZkClaimProofBundleStage::ALL.len() {
-        return Err(ZkError::new(ZkErrorReason::MissingStage));
-    }
-    if bundle.stages.len() > ZkClaimProofBundleStage::ALL.len() {
-        return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
-    }
+    require_stage_count(bundle.stages.len())?;
     let mut stage_proofs = Vec::new();
     stage_proofs
         .try_reserve_exact(ZkClaimProofBundleStage::ALL.len())
@@ -175,6 +170,14 @@ pub(crate) fn claim_proof_bundle_from_proto(
     }
 
     ZkClaimProofBundle::try_from_stage_proofs(bundle_kind, session_binding, stage_proofs)
+}
+
+fn require_stage_count(count: usize) -> Result<(), ZkError> {
+    match count.cmp(&ZkClaimProofBundleStage::ALL.len()) {
+        core::cmp::Ordering::Less => Err(ZkError::new(ZkErrorReason::MissingStage)),
+        core::cmp::Ordering::Equal => Ok(()),
+        core::cmp::Ordering::Greater => Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle)),
+    }
 }
 
 fn stage_proof_from_proto(

@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the full-range framing, payload, and streaming comparison contracts with generated whole-message dispatch and repeated fields for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the checked outer dispatch and repeated-field contracts with every generated nested field across the full supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -666,6 +666,41 @@ or skip the size guards produce counterexamples. The argument assumes
 the generated writer is the canonical encoder of the parsed owner.
 Whole-message field routing and normalization retain their own
 obligations.
+
+### Repeated proof fields
+
+The repeated-field proof checks the complete generated size, write, and
+merge methods for the compact bundle, common-root presentation, and
+status-qualified envelope. It also checks the Rust types of the nested
+owners and repeated vectors. The recognized append arm requires the
+length-delimited wire type, charges the element budget, decodes a fresh
+child, and pushes it only on success. Other arms leave the repeated
+owner alone. Measurement and writing visit the same vectors in encounter
+order. The status wrapper dispatches its compact child and issuer
+credential status to their respective fields. Run
+`python3 scripts/check-protobuf-repeated-fields.py` with Z3 on `PATH`.
+
+Z3 composes the append step over arbitrary field extents and counts.
+Each successful step keeps the previous sequence, stores the child at
+the next index, advances to the frame end, and preserves a nonnegative
+budget. A failed step cannot publish an element. A separate lemma
+relates the resulting sequence to the wire occurrences at the typed
+role boundary. Kani checks both production count gates for arbitrary
+machine-length values, including four compact stages and nine
+common-root slots. The composition assumes each nested decoder
+establishes its framing and payload contract and the typed caller
+checks the expected roles. It relies on Rust `Vec` and Buffa's shared
+context and size-cache contracts.
+
+Native tests decode complete generated envelopes with maximum-size
+synthetic proof payloads. An equal-size alias moves a scalar after the
+first repeated item. The parser reconstructs the original owner with
+every repeated item in the same place, and canonical comparison rejects
+the reordered bytes. The same test runs with the compact bundle nested
+inside the status-qualified envelope. Direct Kani runs of the generated
+nested append paths reached the four-minute harness cap. The source
+check and compositional lemmas cover the outer transition, with
+exhaustive nested field routing still open.
 
 ### Standalone compact proof admission
 

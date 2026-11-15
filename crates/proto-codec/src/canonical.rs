@@ -114,3 +114,5 @@ fn check_size(length: usize, maximum: usize) -> Result<(), ZkError> {
 
 #[cfg(kani)]
 mod proofs;
+#[cfg(test)]
+mod repeated_tests;
