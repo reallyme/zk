@@ -63,6 +63,20 @@ pub(crate) fn decode_generated<M: Message>(
     })
 }
 
+/// Retain the encoded-size limit when replacing a bounded encoder with an
+/// in-place comparison. Normalization can expand a noncanonical message.
+pub(crate) fn decode_generated_bounded<M: Message>(
+    bytes: &[u8],
+    maximum: usize,
+) -> Result<M, ZkError> {
+    admit_if(
+        bytes,
+        maximum,
+        |original| parse(original, maximum, EXACT_MESSAGE_RECURSION_LIMIT),
+        |message| matching::matches_bounded(message, bytes, maximum),
+    )
+}
+
 fn admit_generated<M: Message>(
     bytes: &[u8],
     maximum: usize,

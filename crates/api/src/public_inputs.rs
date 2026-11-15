@@ -4,6 +4,8 @@
 
 //! Canonical, stage-specific public-input ABI for imported Noir circuits.
 
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
 use crate::{
     capabilities::circuit_ref_capabilities,
     circuits::ZkCircuitRef,
@@ -150,8 +152,13 @@ impl ZkPublicInputs {
 
     /// Applies coarse transport bounds before the exact circuit is known.
     pub fn try_from_bytes(bytes: Vec<u8>) -> Result<Self, ZkError> {
+        // The caller transfers ownership before validation. Rejected input
+        // must erase the compact claim material under the same owner policy.
+        let mut bytes = Zeroizing::new(bytes);
         Self::validate_length(bytes.len())?;
-        Ok(Self { bytes })
+        Ok(Self {
+            bytes: core::mem::take(&mut *bytes),
+        })
     }
 
     /// Checks a borrowed platform buffer before allocating its owned copy.
@@ -181,10 +188,11 @@ impl ZkPublicInputs {
 
 impl Drop for ZkPublicInputs {
     fn drop(&mut self) {
-        use zeroize::Zeroize;
         self.bytes.zeroize();
     }
 }
+
+impl ZeroizeOnDrop for ZkPublicInputs {}
 
 impl core::fmt::Debug for ZkPublicInputs {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

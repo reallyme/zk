@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::errors::ZkErrorReason;
+use crate::{
+    errors::ZkErrorReason,
+    proofs::{ZkPublicInputs, MAX_PUBLIC_INPUT_BYTES},
+};
 
 use super::{ZkProofBytes, MAX_PROOF_BYTES};
 
@@ -25,4 +28,21 @@ fn proof_length_gate_matches_the_inclusive_nonempty_range() {
     }
     kani::cover!(length == MAX_PROOF_BYTES && result.is_ok());
     kani::cover!(length == MAX_PROOF_BYTES + 1 && result.is_err());
+}
+
+#[kani::proof]
+fn compact_public_input_length_gate_matches_the_inclusive_nonempty_range() {
+    let length: usize = kani::any();
+    let result = ZkPublicInputs::validate_length(length);
+    let reason = result.err().map(|error| error.reason());
+    assert_eq!(
+        reason,
+        match length {
+            0 => Some(ZkErrorReason::EmptyInput),
+            1..=MAX_PUBLIC_INPUT_BYTES => None,
+            _ => Some(ZkErrorReason::PublicInputsTooLarge),
+        },
+    );
+    kani::cover!(length == MAX_PUBLIC_INPUT_BYTES && result.is_ok());
+    kani::cover!(length == MAX_PUBLIC_INPUT_BYTES + 1 && result.is_err());
 }

@@ -118,3 +118,6 @@ pub(crate) fn common_root_identity_from_proto(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+mod proofs;

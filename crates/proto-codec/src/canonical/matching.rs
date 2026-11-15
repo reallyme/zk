@@ -3,19 +3,33 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use buffa::{EncodeSink, Message, SizeCache};
+use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
+
+use super::check_size;
 
 /// Check both the generated size and every emitted byte without copying the
 /// transcript into a second owned buffer.
 pub(crate) fn matches(message: &impl Message, original: &[u8]) -> bool {
+    matches_bounded(message, original, usize::MAX).is_ok_and(core::convert::identity)
+}
+
+pub(super) fn matches_bounded(
+    message: &impl Message,
+    original: &[u8],
+    maximum: usize,
+) -> Result<bool, ZkError> {
     let mut sizes = SizeCache::new();
-    if usize::try_from(message.compute_size(&mut sizes)).ok() != Some(original.len()) {
-        return false;
+    let size = usize::try_from(message.compute_size(&mut sizes))
+        .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?;
+    check_size(size, maximum)?;
+    if size != original.len() {
+        return Ok(false);
     }
     let mut comparison = WireComparison {
         remaining: Some(original),
     };
     message.write_to(&mut sizes, &mut comparison);
-    comparison.is_exact()
+    Ok(comparison.is_exact())
 }
 
 struct WireComparison<'a> {

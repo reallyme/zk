@@ -6,7 +6,7 @@
 
 use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
-    circuits::ZkCredentialHashAlgorithm,
+    circuits::{ZkCircuitId, ZkCircuitRef, ZkCredentialHashAlgorithm},
     claim_bundle::{
         ZkClaimProofBundle, ZkClaimProofBundleKind, ZkClaimProofBundleStage,
         ZkClaimProofBundleStageProof,
@@ -40,8 +40,7 @@ pub fn encode_exact_proof(proof: &ZkProof) -> Result<Zeroizing<Vec<u8>>, ZkError
 
 /// Decodes one exact canonical proof package from an untrusted byte slice.
 pub fn decode_exact_proof(bytes: &[u8]) -> Result<ZkProof, ZkError> {
-    let proof =
-        crate::canonical::decode(bytes, MAX_ZK_PROOF_PACKAGE_BYTES, encode_canonical_proof)?;
+    let proof = crate::canonical::decode_generated_bounded(bytes, MAX_ZK_PROOF_PACKAGE_BYTES)?;
     exact_proof_from_proto(proof)
 }
 
@@ -222,16 +221,11 @@ fn proof_from_proto(
 pub(crate) fn exact_proof_from_proto(
     mut proof_package: pb::ZkProofPackage,
 ) -> Result<ZkProof, ZkError> {
-    let circuit_id = circuit_id_from_proto(proof_package.circuit_id)?;
-    if proof_package.circuit_id_string != circuit_id.as_str() {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
-
-    let circuit_ref =
-        circuit_ref_from_proto_message(core::mem::take(&mut proof_package.circuit_ref))?;
-    if circuit_ref.circuit_id() != circuit_id {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
+    let circuit_ref = exact_proof_circuit(
+        proof_package.circuit_id,
+        proof_package.circuit_id_string.as_bytes(),
+        || circuit_ref_from_proto_message(core::mem::take(&mut proof_package.circuit_ref)),
+    )?;
 
     let proof_suite = proof_suite_from_proto(proof_package.proof_suite)?;
     let artifact_identity = crate::artifact_identity::proof_identity_from_proto(
@@ -253,7 +247,7 @@ pub(crate) fn exact_proof_from_proto(
         ZkPublicInputs::try_from_bytes(core::mem::take(&mut public_inputs.encoded))?;
 
     ZkProof::try_from_exact_parts(
-        circuit_id,
+        circuit_ref.circuit_id(),
         circuit_ref,
         proof_suite,
         artifact_identity,
@@ -261,3 +255,32 @@ pub(crate) fn exact_proof_from_proto(
         public_inputs,
     )
 }
+
+fn exact_proof_circuit(
+    wire_id: EnumValue<pb::ZkCircuitId>,
+    wire_name: &[u8],
+    resolve: impl FnOnce() -> Result<ZkCircuitRef, ZkError>,
+) -> Result<ZkCircuitRef, ZkError> {
+    let circuit_id = circuit_id_from_proto(wire_id)?;
+    // A conflicting policy identifier is ineligible before artifact routing.
+    if wire_name != circuit_id.as_str().as_bytes() {
+        return Err(ZkError::new(ZkErrorReason::StageMismatch));
+    }
+    bind_exact_proof_source(circuit_id, resolve()?)
+}
+
+fn bind_exact_proof_source(
+    circuit_id: ZkCircuitId,
+    circuit_ref: ZkCircuitRef,
+) -> Result<ZkCircuitRef, ZkError> {
+    if circuit_ref.circuit_id() != circuit_id {
+        return Err(ZkError::new(ZkErrorReason::StageMismatch));
+    }
+    Ok(circuit_ref)
+}
+
+#[cfg(kani)]
+mod proofs;
+
+#[cfg(test)]
+mod tests;
