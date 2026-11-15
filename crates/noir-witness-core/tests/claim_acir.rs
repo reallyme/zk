@@ -32,6 +32,8 @@ mod mutations;
 mod prepared_abi;
 #[path = "claim_acir/private_claim.rs"]
 mod private_claim;
+#[path = "claim_acir/reference_witnesses.rs"]
+mod reference_witnesses;
 #[path = "claim_acir/split_authorization.rs"]
 mod split_authorization;
 
@@ -90,15 +92,14 @@ fn check_membership(
 }
 
 fn load_lane(lane: merkle::HashLane) -> Result<ProgramArtifact, ClaimAcirError> {
+    load_artifact(&circuit_directory(lane, CLAIM_V1)?.join(COMPILED_CLAIM))
+}
+
+fn circuit_directory(lane: merkle::HashLane, relative: &str) -> Result<PathBuf, ClaimAcirError> {
     let root = env::var_os(CIRCUITS_ROOT_ENV)
         .map(PathBuf::from)
         .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
-    load_artifact(
-        &root
-            .join(lane.directory())
-            .join(CLAIM_V1)
-            .join(COMPILED_CLAIM),
-    )
+    Ok(root.join(lane.directory()).join(relative))
 }
 
 fn claim_circuit(
@@ -114,6 +115,10 @@ fn claim_circuit(
 }
 
 fn load_artifact(path: &Path) -> Result<ProgramArtifact, ClaimAcirError> {
+    parse_artifact(&read_artifact(path)?)
+}
+
+fn read_artifact(path: &Path) -> Result<Vec<u8>, ClaimAcirError> {
     let artifact =
         File::open(path).map_err(|_| ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
     let limit = MAX_COMPILED_PROGRAM_ARTIFACT_JSON_BYTES
@@ -129,9 +134,12 @@ fn load_artifact(path: &Path) -> Result<ProgramArtifact, ClaimAcirError> {
         return Err(ClaimAcirError(ClaimAcirErrorReason::ArtifactTooLarge));
     }
 
-    // The runner compiles from local source with the pinned executable. This
-    // path only reads its build artifacts and never opens witness files.
-    let artifact: ProgramArtifact = serde_json::from_slice(&bytes)
+    Ok(bytes)
+}
+
+fn parse_artifact(bytes: &[u8]) -> Result<ProgramArtifact, ClaimAcirError> {
+    // The runner compiles from local source with the pinned executable.
+    let artifact: ProgramArtifact = serde_json::from_slice(bytes)
         .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::InvalidArtifact))?;
     if artifact.noir_version != PINNED_NOIR_VERSION {
         return Err(ClaimAcirError(ClaimAcirErrorReason::InvalidArtifact));

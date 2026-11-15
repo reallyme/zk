@@ -97,7 +97,7 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   const workflow = readWorkflow("formal-verification.yml");
   const matrix = jobSource(workflow, "kani-crate");
   const rows = [...matrix.matchAll(
-    /^          - package: (\S+)\n(?: {12}[^\n]*\n)*? {12}harness_timeout: (\d+)m\n {12}job_minutes: (\d+)$/gmu,
+    /^          - package: (\S+)\n(?: {12}[^\n]*\n)*? {12}harness_timeout: (\d+)m\n {12}suite_minutes: (\d+)\n {12}job_minutes: (\d+)$/gmu,
   )];
   const cratesWithHarnesses = readdirSync("crates").flatMap((directory) => {
     const crate = `crates/${directory}`;
@@ -114,15 +114,21 @@ test("formal verification runs every crate's full proof suite under bounded jobs
     return [name];
   });
   assert.deepEqual(rows.map((row) => row[1]).sort(), cratesWithHarnesses.sort());
-  for (const [, packageName, harness, job] of rows) {
-    assert.ok(Number(harness) > 0 && Number(job) > Number(harness), packageName);
+  const setup = /name: Prepare the locked Rust and Kani toolchains and dependencies\n {8}timeout-minutes: (\d+)/u.exec(matrix);
+  assert.ok(setup);
+  for (const [, packageName, harness, suite, job] of rows) {
+    assert.ok(Number(harness) > 0 && Number(suite) > Number(harness), packageName);
+    assert.ok(Number(job) >= Number(setup[1]) + Number(suite) + 5, packageName);
   }
   assert.match(matrix, /timeout-minutes: \$\{\{ matrix[.]job_minutes \}\}/u);
   assert.match(matrix, /fail-fast: false/u);
   assert.match(matrix, /--harness-timeout "\$KANI_HARNESS_TIMEOUT"/u);
   assert.doesNotMatch(matrix, /--harness\s|continue-on-error|--fail-fast/u);
   assert.match(matrix, /set -euo pipefail/u);
-  assert.match(matrix, /time cargo kani [^\n]+\| tee "\$RUNNER_TEMP\/kani-\$KANI_PACKAGE\.log"/u);
+  assert.match(matrix, /KANI_SUITE_MINUTES: \$\{\{ matrix[.]suite_minutes \}\}/u);
+  assert.match(matrix, /time timeout --kill-after=15s "\$\{KANI_SUITE_MINUTES\}m" cargo kani "\$\{options\[@\]\}"/u);
+  assert.match(matrix, /exit "\$status"/u);
+  assert.match(matrix, /\| tee "\$RUNNER_TEMP\/kani-\$KANI_PACKAGE\.log"/u);
   assert.match(matrix, /always\(\) && steps[.]proofs[.]outcome != 'skipped'/u);
   assert.match(matrix, /if-no-files-found: error/u);
   const gate = jobSource(workflow, "kani");

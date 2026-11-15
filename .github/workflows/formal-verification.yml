@@ -81,44 +81,48 @@ jobs:
             stubbing: true
             jobs: 2
             harness_timeout: 30m
+            suite_minutes: 55
             job_minutes: 75
           - package: reallyme-zk-backend-bb
             features: ""
             stubbing: true
             jobs: 2
             harness_timeout: 25m
+            suite_minutes: 35
             job_minutes: 55
           - package: reallyme-zk-platform-ffi
             features: ""
             stubbing: true
             jobs: 2
             harness_timeout: 25m
+            suite_minutes: 30
             job_minutes: 50
           - package: reallyme-zk-proto-codec
             features: native
             stubbing: true
             jobs: 2
             harness_timeout: 12m
+            suite_minutes: 15
             job_minutes: 35
           - package: reallyme-zk-root-status-authority
             features: ""
             stubbing: false
             jobs: 1
             harness_timeout: 12m
-            job_minutes: 25
+            suite_minutes: 15
+            job_minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the workspace Rust toolchain
-        run: rustup show active-toolchain
-      - name: Install Kani and its verification toolchain
+      - name: Prepare the locked Rust and Kani toolchains and dependencies
+        timeout-minutes: 15
         run: |
+          rustup show active-toolchain
           cargo install --locked kani-verifier@0.68.0
           cargo kani setup
-      - name: Fetch workspace dependencies
-        run: cargo fetch --locked --target x86_64-unknown-linux-gnu
+          cargo fetch --locked --target x86_64-unknown-linux-gnu
       - name: Run all library proof harnesses
         id: proofs
         shell: bash
@@ -129,6 +133,7 @@ jobs:
           KANI_STUBBING: ${{ matrix.stubbing }}
           KANI_JOBS: ${{ matrix.jobs }}
           KANI_HARNESS_TIMEOUT: ${{ matrix.harness_timeout }}
+          KANI_SUITE_MINUTES: ${{ matrix.suite_minutes }}
         run: |
           set -euo pipefail
           options=(
@@ -143,7 +148,19 @@ jobs:
             options+=(-Z stubbing)
           fi
           TIMEFORMAT='Kani suite elapsed: %3R seconds'
-          { time cargo kani "${options[@]}"; } 2>&1 | tee "$RUNNER_TEMP/kani-$KANI_PACKAGE.log"
+          {
+            # End the suite as a failed step while the job can still retain its log.
+            if time timeout --kill-after=15s "${KANI_SUITE_MINUTES}m" cargo kani "${options[@]}"; then
+              exit 0
+            else
+              status=$?
+              if [[ "$status" == 124 || "$status" == 137 ]]; then
+                printf '::error::Kani suite interrupted (exit %s, suite limit %s minutes). Any missing proof result is unverified.\n' \
+                  "$status" "$KANI_SUITE_MINUTES"
+              fi
+              exit "$status"
+            fi
+          } 2>&1 | tee "$RUNNER_TEMP/kani-$KANI_PACKAGE.log"
       - name: Retain proof outcomes and timings
         if: ${{ always() && steps.proofs.outcome != 'skipped' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -18,8 +18,8 @@ fail() {
 case "$scope" in
   claim)
     circuits=(credential_subject_claim_v1/claim)
-    test_filter=credential_subject_claim_v1_acir_enforces_
-    expected_tests=2
+    test_filter=credential_subject_claim_v1_acir_
+    expected_tests=3
     ;;
   split-authorization)
     circuits=(
@@ -34,8 +34,8 @@ case "$scope" in
     ;;
   private-claim)
     circuits=(private_persona_claim_v1/claim)
-    test_filter=private_persona_acir_enforces_single_claim_authorization
-    expected_tests=1
+    test_filter=private_persona_acir_
+    expected_tests=2
     ;;
   bundle|bundle-hash)
     circuits=(
@@ -134,6 +134,9 @@ for lane in poseidon2 sha256; do
     mkdir -p "$destination"
     cp "$root/circuits/$relative/Nargo.toml" "$destination/"
     cp -R "$root/circuits/$relative/src" "$destination/"
+    if [[ "$scope" == claim || "$scope" == private-claim ]]; then
+      cp "$root/circuits/$relative/Prover.toml" "$destination/"
+    fi
     (
       cd "$destination"
       HOME="$scratch/home" XDG_CACHE_HOME="$scratch/cache" "$nargo" compile --force --deny-warnings

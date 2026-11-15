@@ -25,6 +25,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
+sha2.workspace = true
 toml.workspace = true
 
 [lints]

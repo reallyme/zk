@@ -67,7 +67,7 @@ const HASH_COUNT: usize = LEVEL_COUNT + 1;
 
 type Digest = [Witness; DIGEST_LEN];
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum HashLane {
     Poseidon2,
     Sha256,

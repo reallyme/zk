@@ -12,13 +12,22 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Supply satisfiable end-to-end reference witnesses at the accepted boundaries across the checked circuit families. |
+| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Both baseline single-claim families have satisfiable reference witnesses at the value and tree boundaries in both lanes. Extend these checks to bundled claims, prepared status and claims, and common-root lineage and status. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
 | P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
+
+### Evidence by method
+
+| Method | Repository boundary | Scope of the result |
+| --- | --- | --- |
+| Compiled ACIR constraint analysis and independent SMT | Every registered source circuit and shared arithmetic and memory lemmas | The reviewed equations and bounds establish specific statement implications. A separate satisfiability check executes independent witness inputs against the exact compiled artifact. |
+| Bounded Kani model checking | Rust verifier and transport admission, release pins, proof joins, and verifier-store transitions | Harnesses quantify over their stated domains and model linked proof verification, signature primitives, and durable storage where appropriate. Reachability and mutation checks exercise the assertions. |
+| Native failure injection and cross-implementation conformance | Encrypted verifier store, linked proof backend, and SDK boundaries | Exact compiled bytes, real verification results, persistence, and ownership behavior can be checked outside the solver model. |
+| Fuzzing and mutation checks | Input parsing, proof contracts, and rejection paths | Executable regressions exercise malformed inputs and identify whether particular checks are sensitive to semantic drift. |
 
 ### Circuit family coverage
 
@@ -134,6 +143,25 @@ deployment also supplies trusted release-index and issuer roots, a verifier
 clock, and the durability guarantees of the supported store. The local
 proofs can establish that configured inputs are honored and that failures
 are propagated.
+
+### Baseline single-claim reference witnesses
+
+The `claim` and `private-claim` scopes each execute six independently
+constructed inputs per hash lane. They cover lengths 1 and 64 at leaf
+indices 0 and 63, and mixed directions at indices 21 and 42 with preimages
+on both sides of the first SHA-256 padding transition. The reference packs
+the claim length in big-endian order, hashes the value prefix and salt, and
+constructs the complete tree by hashing adjacent pairs in tree order. It
+derives the credential binding from the resulting root and reuses the
+synthetic issuer-subject and subject-persona authorization fixtures.
+
+The tests solve against the exact staged artifact and compare the decoded
+public inputs with the independently constructed values. They also require a
+circuit rejection for changed prefixes, dirty padding, changed and zero
+salts, a changed direction, shortened paths, lengths 0 and 65, index 64, and
+a mismatched credential binding. The reference uses SHA-256 and the pinned
+Poseidon2 permutation. The fixture path exercises the generic witness
+executor. Production typed witness builders have their own parity checks.
 
 ## Initial circuit statement
 
@@ -1135,17 +1163,20 @@ The workflow policy test checks the matrix against proof annotations in
 the source crates and fails if a crate with harnesses is missing. Each
 proof job streams Kani's harness outcomes and timings to its log and
 retains the suite log as a run artifact after the proof step, including
-when Kani reports a failure. The suite elapsed time includes the proof
-build and execution. The hosted job timing also includes installation
-and dependency fetch. An outer job cancellation can prevent the upload.
+when Kani reports a failure. A separate suite deadline covers the proof
+build and all harnesses and exits the proof step with a failure and a
+timing record. Toolchain setup and dependency fetch have a 15-minute
+step limit. The outer job limit reserves another five minutes for
+checkout, termination, log retention, and runner overhead. A job that
+the runner cancels externally can still lose the artifact.
 
-| Crate | Harness limit | Job limit |
-| --- | ---: | ---: |
-| API | 30 minutes | 75 minutes |
-| Barretenberg adapter | 25 minutes | 55 minutes |
-| Platform FFI | 25 minutes | 50 minutes |
-| Protobuf codec | 12 minutes | 35 minutes |
-| Root-status authority | 12 minutes | 25 minutes |
+| Crate | Harness limit | Suite limit | Job limit |
+| --- | ---: | ---: | ---: |
+| API | 30 minutes | 55 minutes | 75 minutes |
+| Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes |
+| Platform FFI | 25 minutes | 30 minutes | 50 minutes |
+| Protobuf codec | 12 minutes | 15 minutes | 35 minutes |
+| Root-status authority | 12 minutes | 15 minutes | 35 minutes |
 
 All 47 harnesses then present passed in a local macOS run of the four suites.
 The longest individual proofs in that run took about 11 minutes for API,

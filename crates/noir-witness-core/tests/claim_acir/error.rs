@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use reallyme_zk_noir_witness_core::WitnessErrorReason;
 use thiserror::Error;
+
+use super::merkle::HashLane;
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 #[error("compiled Noir check failed: {0:?}")]
@@ -15,6 +18,14 @@ pub(super) enum ClaimAcirErrorReason {
     InvalidArtifact,
     InvalidCircuit,
     InvalidAbi,
+    InvalidReferenceFixture,
+    ReferenceWitnessRejected {
+        lane: HashLane,
+        length: usize,
+        index: usize,
+        reason: WitnessErrorReason,
+    },
+    ReferencePublicInputsMismatch,
     PublicInputDecoding,
     UnsupportedField,
     MissingByteRange,
