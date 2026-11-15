@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend concrete parser and metadata proofs for the remaining exported protobuf codecs, including raw common-root inputs and status-qualified presentations. Complete the generated-parser composition proofs for the compact proof package. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Prove that the generated parsers and byte-admission gates compose over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -616,6 +616,38 @@ The proof-set decoder rejects duplicate and swapped slots, empty input,
 and oversized input. The compiled input layouts and cryptographic joins
 retain their own evidence.
 
+### Common-root and status-qualified transport admission
+
+Both standalone decoders compare the generated encoding in place. The
+original wire cap, measured encoding cap, and parser budgets remain in
+force. The generated message erases untransferred raw fields. The typed
+owner takes the original allocation and validates the circuit ABI under
+erasure.
+
+Kani checks every wire mode and slot number against the v1 source map.
+Circuit resolution is modeled as a registered reference or a typed error.
+Bad mode or slot values stop resolution. A second proof compares all
+individually valid outer and nested sources. It requires equal modes,
+exact role slots, and equal circuit references in both hash lanes.
+Shared circuits in different roles or modes still require equal wrapper
+declarations. The status-qualified decoder uses the same predicate for its
+fixed issuer-status role. The generated raw-fields handler preserves the
+payload and original suffix for all lengths through eight bytes.
+
+Native tests exercise all 36 mode, slot, and lane combinations in the
+standalone raw-input and presentation codecs, with maximum-size proof
+payloads in the presentation. They reject nested mode, role, and lane
+substitution even when each nested package is independently admissible.
+Status-qualified tests preserve all five original proof and input payloads
+for both claim families and both hash lanes. That decoder rejects duplicate
+status packages and the same nested-source substitutions.
+
+The status-qualified credential join uses one predicate in transport
+admission and live verification. Kani checks it over arbitrary issuer key
+coordinates, expiry times, and credential commitments. These checks concern
+the typed public statements. Proof validity and issuer status feed
+authentication remain separate conditions for verifier acceptance.
+
 ## Canonical field decoding
 
 Kani checks that the Barretenberg decoder takes exactly one complete 32-byte
@@ -681,6 +713,15 @@ order, and consecutive ACIR public witness indexes. Independently encoded
 fields must survive Rust admission unchanged. Every field rejects nonzero
 padding, and every stream rejects a missing or excess field. The claim
 length is checked at 0, 1, 64, and 65.
+
+Three Kani proofs check the Rust admission used by those compiled vectors.
+The first relates every registered circuit and arbitrary revision to the
+eight compiler-order field counts. The second proves the scalar kind at
+every position in those layouts in both hash lanes. The third checks every
+256-bit word against an independent pair of big-endian limbs. Byte fields
+fit in eight bits, time and list-size fields fit in 64 bits, and the claim
+length is in 1 through 64. Exact stream length and the field loop apply
+these predicates before the owner can enter proof verification.
 
 The same test checks that the public Rust readers find the challenge,
 audience, and transaction in every ABI. It also checks claim name and
@@ -2127,6 +2168,14 @@ about 15 seconds. Combining the wire identifier, name, and full registry
 in one harness, and broadening the nested-field heap proof to variable
 lengths, hit their local limits. The remaining full parser composition
 requires separate evidence.
+
+The common-root source checks took under two seconds each, and the
+generated raw-fields handler took about 11 seconds. The Rust ABI
+length, position, and word-range checks took about four to six seconds
+each. Combining position selection and symbolic words in one harness
+hit its 90-second cap. The shared status-qualified credential join
+passed in about 10 seconds. The pinned common-root constraint gate
+passed all three tests in about 86 seconds, excluding compilation.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

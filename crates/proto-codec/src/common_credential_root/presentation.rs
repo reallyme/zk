@@ -35,8 +35,8 @@ use crate::domain::{
 use super::{
     common_credential_root_persona_mode_from_proto, common_credential_root_persona_mode_to_proto,
     common_credential_root_raw_public_inputs_from_proto,
-    common_credential_root_raw_public_inputs_to_proto, common_credential_root_slot_from_proto,
-    common_credential_root_slot_to_proto,
+    common_credential_root_raw_public_inputs_to_proto, common_credential_root_slot_to_proto,
+    RawProofSource,
 };
 
 /// Decoded raw proof package for one common-credential-root slot.
@@ -344,12 +344,9 @@ mod resource_proofs;
 pub(crate) fn common_credential_root_raw_proof_package_from_proto(
     mut package: pb::ZkCommonCredentialRootRawProofPackage,
 ) -> Result<ZkCommonCredentialRootRawProofPackage, ZkError> {
-    let persona_mode = common_credential_root_persona_mode_from_proto(package.persona_mode)?;
-    let slot = common_credential_root_slot_from_proto(package.slot)?;
-    let circuit_ref = circuit_ref_from_proto_message(core::mem::take(&mut package.circuit_ref))?;
-    if persona_mode.source_ref(circuit_ref.credential_hash_algorithm, slot) != circuit_ref {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
+    let source = RawProofSource::from_proto(package.persona_mode, package.slot, || {
+        circuit_ref_from_proto_message(core::mem::take(&mut package.circuit_ref))
+    })?;
     let proof_suite = proof_suite_from_proto(package.proof_suite)?;
     let artifact_identity = crate::artifact_identity::common_root_identity_from_proto(
         package.artifact_identity.take(),
@@ -359,16 +356,11 @@ pub(crate) fn common_credential_root_raw_proof_package_from_proto(
         .take()
         .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
     let public_inputs = common_credential_root_raw_public_inputs_from_proto(public_inputs)?;
-    if public_inputs.persona_mode() != persona_mode
-        || public_inputs.slot() != slot
-        || public_inputs.public_inputs().circuit_ref() != circuit_ref
-    {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
+    source.require_same_as(public_inputs.source())?;
     let proof_bytes = ZkProofBytes::try_from_bytes(core::mem::take(&mut package.proof))?;
     Ok(ZkCommonCredentialRootRawProofPackage {
-        persona_mode,
-        slot,
+        persona_mode: source.persona_mode,
+        slot: source.slot,
         proof_suite,
         artifact_identity,
         proof_bytes,

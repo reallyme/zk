@@ -5,7 +5,7 @@
 //! Canonical protobuf boundary for a direct/private claim and its issuer
 //! validity/current-status proof.
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
     claim_bundle::ZkStatusQualifiedClaimProofBundle,
     common_root::{ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootProofSlot},
@@ -26,7 +26,6 @@ use crate::proof::{claim_proof_bundle_from_proto, claim_proof_bundle_to_proto};
 
 const MAX_STATUS_QUALIFIED_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
 const STATUS_QUALIFIED_RECURSION_LIMIT: u32 = 16;
-const STATUS_QUALIFIED_UNKNOWN_FIELD_LIMIT: usize = 0;
 const STATUS_SLOT: ZkCommonCredentialRootProofSlot =
     ZkCommonCredentialRootProofSlot::IssuerCredentialStatus0;
 const STATUS_PROFILE: ZkCommonCredentialRootPersonaMode =
@@ -69,20 +68,11 @@ pub fn encode_status_qualified_claim_proof_bundle(
 pub fn decode_status_qualified_claim_proof_bundle(
     bytes: &[u8],
 ) -> Result<ZkStatusQualifiedClaimProofBundle, ZkError> {
-    if bytes.len() > MAX_STATUS_QUALIFIED_MESSAGE_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let message = DecodeOptions::new()
-        .with_recursion_limit(STATUS_QUALIFIED_RECURSION_LIMIT)
-        .with_unknown_field_limit(STATUS_QUALIFIED_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(MAX_STATUS_QUALIFIED_MESSAGE_BYTES)
-        .with_max_message_size(MAX_STATUS_QUALIFIED_MESSAGE_BYTES)
-        .decode_from_slice::<pb::ZkStatusQualifiedClaimProofBundle>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    let canonical = encode_canonical(&message)?;
-    if canonical.as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let message = crate::canonical::decode_generated_bounded(
+        bytes,
+        MAX_STATUS_QUALIFIED_MESSAGE_BYTES,
+        STATUS_QUALIFIED_RECURSION_LIMIT,
+    )?;
     status_qualified_claim_proof_bundle_from_proto(message)
 }
 
@@ -112,12 +102,7 @@ pub(crate) fn status_qualified_claim_proof_bundle_from_proto(
             .take()
             .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?,
     )?;
-    if raw_inputs.persona_mode() != STATUS_PROFILE
-        || raw_inputs.slot() != STATUS_SLOT
-        || raw_inputs.public_inputs().circuit_ref() != circuit_ref
-    {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
+    raw_inputs.require_source(STATUS_PROFILE, STATUS_SLOT, circuit_ref)?;
     let proof = ZkIssuerCredentialStatusProof::try_from_parts(
         proof_suite,
         artifact_set_identity_sha256,

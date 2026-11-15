@@ -12,7 +12,7 @@ use crate::{
     proofs::{ZkSessionBinding, ABSENT_TRANSACTION_DATA_HASH},
 };
 use subtle::ConstantTimeEq;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 mod validation;
 
@@ -326,6 +326,8 @@ impl Drop for ZkCommonCredentialRootRawPublicInputs {
         self.bytes.zeroize();
     }
 }
+
+impl ZeroizeOnDrop for ZkCommonCredentialRootRawPublicInputs {}
 
 impl core::fmt::Debug for ZkCommonCredentialRootRawPublicInputs {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

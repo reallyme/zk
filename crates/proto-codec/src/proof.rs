@@ -40,7 +40,11 @@ pub fn encode_exact_proof(proof: &ZkProof) -> Result<Zeroizing<Vec<u8>>, ZkError
 
 /// Decodes one exact canonical proof package from an untrusted byte slice.
 pub fn decode_exact_proof(bytes: &[u8]) -> Result<ZkProof, ZkError> {
-    let proof = crate::canonical::decode_generated_bounded(bytes, MAX_ZK_PROOF_PACKAGE_BYTES)?;
+    let proof = crate::canonical::decode_generated_bounded(
+        bytes,
+        MAX_ZK_PROOF_PACKAGE_BYTES,
+        crate::canonical::EXACT_MESSAGE_RECURSION_LIMIT,
+    )?;
     exact_proof_from_proto(proof)
 }
 

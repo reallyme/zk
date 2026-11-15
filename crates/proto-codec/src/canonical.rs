@@ -10,7 +10,7 @@ mod matching;
 #[cfg(any(feature = "native", feature = "wasm"))]
 pub(crate) use matching::matches as matches_generated;
 
-const EXACT_MESSAGE_RECURSION_LIMIT: u32 = 16;
+pub(crate) const EXACT_MESSAGE_RECURSION_LIMIT: u32 = 16;
 const EXACT_MESSAGE_UNKNOWN_FIELD_LIMIT: usize = 0;
 
 /// Admits only the encoder's exact representation of the decoded owner.
@@ -68,11 +68,12 @@ pub(crate) fn decode_generated<M: Message>(
 pub(crate) fn decode_generated_bounded<M: Message>(
     bytes: &[u8],
     maximum: usize,
+    recursion_limit: u32,
 ) -> Result<M, ZkError> {
     admit_if(
         bytes,
         maximum,
-        |original| parse(original, maximum, EXACT_MESSAGE_RECURSION_LIMIT),
+        |original| parse(original, maximum, recursion_limit),
         |message| matching::matches_bounded(message, bytes, maximum),
     )
 }

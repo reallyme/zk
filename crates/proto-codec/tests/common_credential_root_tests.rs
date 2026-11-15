@@ -6,6 +6,7 @@
 
 use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
+    artifacts::{ZkArtifactIdentity, ZkArtifactSetIdentity},
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm},
     common_root::{
         ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootProofSlot,
@@ -29,6 +30,8 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
     ZkP256PublicKey as ProtoIssuerPublicKey, ZkProofSuite as ProtoProofSuite,
     ZkSessionBinding as ProtoSessionBinding,
 };
+use zeroize::Zeroizing;
+
 use reallyme_zk_proto_codec::common_credential_root::{
     common_credential_root_witness_plan, common_credential_root_witness_plan_for_circuit,
     decode_common_credential_root_raw_public_inputs,
@@ -233,6 +236,18 @@ fn status_url_hash(slot: ZkCommonCredentialRootProofSlot) -> [u8; 32] {
     }
 }
 
+fn proto_lane(lane: ZkCredentialHashAlgorithm) -> ProtoCredentialHashAlgorithm {
+    match lane {
+        ZkCredentialHashAlgorithm::Sha256 => {
+            ProtoCredentialHashAlgorithm::ZK_CREDENTIAL_HASH_ALGORITHM_SHA256
+        }
+        ZkCredentialHashAlgorithm::Poseidon2 => {
+            ProtoCredentialHashAlgorithm::ZK_CREDENTIAL_HASH_ALGORITHM_POSEIDON2
+        }
+        _ => ProtoCredentialHashAlgorithm::ZK_CREDENTIAL_HASH_ALGORITHM_UNSPECIFIED,
+    }
+}
+
 fn proto_ref(circuit_ref: ZkCircuitRef) -> ProtoCircuitRef {
     let family = match circuit_ref.family {
         ZkCircuitFamily::PrivatePersonaClaimV1 => {
@@ -262,12 +277,12 @@ fn proto_ref(circuit_ref: ZkCircuitRef) -> ProtoCircuitRef {
     };
 
     ProtoCircuitRef {
-        credential_hash_algorithm: EnumValue::from(
-            ProtoCredentialHashAlgorithm::ZK_CREDENTIAL_HASH_ALGORITHM_POSEIDON2,
-        ),
+        credential_hash_algorithm: EnumValue::from(proto_lane(
+            circuit_ref.credential_hash_algorithm,
+        )),
         family: EnumValue::from(family),
         stage: EnumValue::from(stage),
-        circuit_revision: 1,
+        circuit_revision: circuit_ref.revision,
         __buffa_unknown_fields: Default::default(),
     }
 }
@@ -320,9 +335,10 @@ fn proto_slot(slot: ZkCommonCredentialRootProofSlot) -> ProtoCommonCredentialRoo
 
 fn raw_proof_package(
     persona_mode: ZkCommonCredentialRootPersonaMode,
+    lane: ZkCredentialHashAlgorithm,
     slot: ZkCommonCredentialRootProofSlot,
 ) -> ProtoCommonCredentialRootRawProofPackage {
-    let circuit_ref = persona_mode.source_ref(ZkCredentialHashAlgorithm::Poseidon2, slot);
+    let circuit_ref = persona_mode.source_ref(lane, slot);
     ProtoCommonCredentialRootRawProofPackage {
         persona_mode: EnumValue::from(proto_profile(persona_mode)),
         slot: EnumValue::from(proto_slot(slot)),
@@ -352,11 +368,16 @@ fn raw_proof_package(
 fn presentation(
     persona_mode: ZkCommonCredentialRootPersonaMode,
 ) -> ProtoCommonCredentialRootPresentation {
+    presentation_in_lane(persona_mode, ZkCredentialHashAlgorithm::Poseidon2)
+}
+
+fn presentation_in_lane(
+    persona_mode: ZkCommonCredentialRootPersonaMode,
+    lane: ZkCredentialHashAlgorithm,
+) -> ProtoCommonCredentialRootPresentation {
     ProtoCommonCredentialRootPresentation {
         persona_mode: EnumValue::from(proto_profile(persona_mode)),
-        credential_hash_algorithm: EnumValue::from(
-            ProtoCredentialHashAlgorithm::ZK_CREDENTIAL_HASH_ALGORITHM_POSEIDON2,
-        ),
+        credential_hash_algorithm: EnumValue::from(proto_lane(lane)),
         proof_suite: EnumValue::from(
             ProtoProofSuite::ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_KECCAK_ZK_NO_IPA,
         ),
@@ -369,7 +390,7 @@ fn presentation(
         proofs: ZkCommonCredentialRootProofSlot::ALL
             .iter()
             .copied()
-            .map(|slot| raw_proof_package(persona_mode, slot))
+            .map(|slot| raw_proof_package(persona_mode, lane, slot))
             .collect(),
         __buffa_unknown_fields: Default::default(),
     }
@@ -487,17 +508,108 @@ fn common_root_wire_admission_accepts_nine_maximum_proof_buffers() -> Result<(),
 }
 
 #[test]
-fn common_credential_root_raw_public_inputs_round_trip() -> Result<(), ZkError> {
-    let persona_mode = ZkCommonCredentialRootPersonaMode::PublicPersona;
-    let slot = ZkCommonCredentialRootProofSlot::SelectedClaim1;
-    let inputs = raw_inputs(persona_mode, slot)?;
-    let encoded = encode_common_credential_root_raw_public_inputs(persona_mode, slot, &inputs)?;
-    let decoded = decode_common_credential_root_raw_public_inputs(encoded.as_slice())?;
+fn raw_common_root_codecs_preserve_every_slot_and_payload_in_both_lanes() -> Result<(), ZkError> {
+    for &mode in ZkCommonCredentialRootPersonaMode::ALL {
+        for lane in [
+            ZkCredentialHashAlgorithm::Sha256,
+            ZkCredentialHashAlgorithm::Poseidon2,
+        ] {
+            let mut wire_presentation = presentation_in_lane(mode, lane);
+            for (wire, &slot) in wire_presentation
+                .proofs
+                .iter_mut()
+                .zip(ZkCommonCredentialRootProofSlot::ALL)
+            {
+                let marker = slot.index().wrapping_add(1);
+                wire.proof = vec![marker; MAX_PROOF_BYTES];
+                let wire_inputs = wire
+                    .public_inputs
+                    .as_option()
+                    .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+                let encoded = Zeroizing::new(wire_inputs.encode_to_vec());
+                let decoded = decode_common_credential_root_raw_public_inputs(&encoded)?;
+                assert_eq!(decoded.persona_mode(), mode);
+                assert_eq!(decoded.slot(), slot);
+                assert_eq!(
+                    decoded.public_inputs().circuit_ref(),
+                    mode.source_ref(lane, slot)
+                );
+                assert_eq!(decoded.public_inputs().as_bytes(), wire_inputs.raw_fields);
+                assert_eq!(
+                    encode_common_credential_root_raw_public_inputs(
+                        mode,
+                        slot,
+                        decoded.public_inputs()
+                    )?
+                    .as_slice(),
+                    encoded.as_slice()
+                );
+            }
+            let proof_set = admit_presentation(wire_presentation.clone())?;
+            for (proof, wire) in proof_set
+                .proofs()
+                .iter()
+                .zip(wire_presentation.proofs.iter())
+            {
+                let inputs = wire
+                    .public_inputs
+                    .as_option()
+                    .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+                assert_eq!(proof.persona_mode(), mode);
+                assert_eq!(
+                    proof.public_inputs().circuit_ref(),
+                    mode.source_ref(lane, proof.slot())
+                );
+                assert_eq!(
+                    proto_slot(proof.slot()),
+                    wire.slot
+                        .as_known()
+                        .ok_or(ZkError::new(ZkErrorReason::StageMismatch))?
+                );
+                assert_eq!(proof.public_inputs().as_bytes(), inputs.raw_fields);
+                assert_eq!(proof.proof_bytes().as_bytes(), wire.proof);
+                assert_eq!(proof.proof_suite(), ZkProofSuite::PRODUCTION);
+                assert_eq!(
+                    proof.artifact_identity(),
+                    ZkArtifactIdentity::ArtifactSet(ZkArtifactSetIdentity::from_bytes([9; 32]))
+                );
+            }
+        }
+    }
+    Ok(())
+}
 
-    assert_eq!(decoded.persona_mode(), persona_mode);
-    assert_eq!(decoded.slot(), slot);
-    assert_eq!(decoded.public_inputs().circuit_ref(), inputs.circuit_ref());
-    assert_eq!(decoded.public_inputs().as_bytes(), inputs.as_bytes());
+#[test]
+fn common_root_proof_rejects_individually_valid_nested_mode_slot_and_lane_substitutions(
+) -> Result<(), ZkError> {
+    use ZkCommonCredentialRootPersonaMode::{PrivatePersona, PublicPersona};
+    use ZkCommonCredentialRootProofSlot::{Lineage0, Lineage1};
+    use ZkCredentialHashAlgorithm::{Poseidon2, Sha256};
+
+    for candidate in [
+        raw_proof_package(PublicPersona, Poseidon2, Lineage0),
+        raw_proof_package(PrivatePersona, Poseidon2, Lineage1),
+        raw_proof_package(PrivatePersona, Sha256, Lineage0),
+    ] {
+        let mut candidate = candidate;
+        let nested = candidate
+            .public_inputs
+            .take()
+            .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+        let standalone = Zeroizing::new(nested.encode_to_vec());
+        assert!(decode_common_credential_root_raw_public_inputs(&standalone).is_ok());
+
+        let mut outer = presentation(PrivatePersona);
+        let package = outer
+            .proofs
+            .get_mut(usize::from(Lineage0.index()))
+            .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
+        package.public_inputs = MessageField::some(nested);
+        assert_eq!(
+            admit_presentation(outer).err().map(|error| error.reason()),
+            Some(ZkErrorReason::StageMismatch)
+        );
+    }
     Ok(())
 }
 

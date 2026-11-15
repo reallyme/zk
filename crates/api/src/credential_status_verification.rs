@@ -92,7 +92,11 @@ impl ZkIssuerCredentialStatusStatement {
         verification_time_unix: u64,
         expected_status_purpose: crate::issuer_status::ZkIssuerStatusPurpose,
     ) -> Result<(), ZkError> {
-        self.validate_claim_binding(claim)?;
+        self.validate_claim_binding(
+            claim.issuer(),
+            claim.presentation_expiry_unix(),
+            &claim.credential_binding(),
+        )?;
         let age = verification_time_unix
             .checked_sub(self.status_validation_time_unix)
             .ok_or(ZkError::new(ZkErrorReason::PresentationExpired))?;
@@ -114,11 +118,13 @@ impl ZkIssuerCredentialStatusStatement {
 
     fn validate_claim_binding(
         &self,
-        claim: &ZkPresentationBoundClaimStatement,
+        issuer: ZkIssuerPublicKey,
+        expiry_unix: u64,
+        credential_binding: &[u8; 32],
     ) -> Result<(), ZkError> {
-        if self.issuer != claim.issuer()
-            || self.expiry_unix != claim.presentation_expiry_unix()
-            || !bool::from(self.credential_binding.ct_eq(&claim.credential_binding()))
+        if self.issuer != issuer
+            || self.expiry_unix != expiry_unix
+            || !bool::from(self.credential_binding.ct_eq(credential_binding))
         {
             return Err(ZkError::new(ZkErrorReason::BindingMismatch));
         }
@@ -253,16 +259,11 @@ impl ZkStatusQualifiedClaimProofBundle {
         let status_claim = issuer_credential_status
             .public_inputs()
             .issuer_credential_status_statement()?;
-        if status_claim.issuer() != claimed.issuer()
-            || status_claim.expiry_unix != claimed.presentation_expiry_unix()
-            || !bool::from(
-                status_claim
-                    .credential_binding()
-                    .ct_eq(&claimed.credential_binding()),
-            )
-        {
-            return Err(ZkError::new(ZkErrorReason::BindingMismatch));
-        }
+        status_claim.validate_claim_binding(
+            claimed.issuer(),
+            claimed.presentation_expiry_unix(),
+            &claimed.credential_binding(),
+        )?;
         Ok(Self {
             claim_proof_bundle,
             issuer_credential_status,
@@ -430,7 +431,11 @@ pub fn verify_status_qualified_claim_proof_bundle_with(
         .issuer_credential_status_statement()?;
     // Reject a valid proof borrowed from another credential before consulting
     // an authority that may persist a newer status-list rollback floor.
-    status.validate_claim_binding(bundle.statement())?;
+    status.validate_claim_binding(
+        bundle.statement().issuer(),
+        bundle.statement().presentation_expiry_unix(),
+        &bundle.statement().credential_binding(),
+    )?;
     let pointer = status.status_pointer();
     if pointer.purpose != request.expected_status_purpose {
         return Err(ZkError::new(ZkErrorReason::BindingMismatch));
@@ -479,3 +484,6 @@ pub fn verify_status_qualified_claim_proof_bundle_with(
 pub struct ZkVerifiedClaimStatement {
     presentation: ZkPresentationBoundClaimStatement,
 }
+
+#[cfg(kani)]
+mod proofs;

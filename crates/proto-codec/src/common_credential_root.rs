@@ -7,8 +7,9 @@
 //! Common-credential-root verification consumes raw Barretenberg field streams whose ABI is
 //! intentionally separate from the compact production-bundle public-input ABI.
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
+    circuits::ZkCircuitRef,
     common_root::{
         ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootProofSlot,
         ZkCommonCredentialRootRawPublicInputs,
@@ -17,7 +18,7 @@ use reallyme_zk_api::{
     errors::{ZkError, ZkErrorReason},
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::artifact::circuit_ref_to_proto;
 use crate::domain::circuit_ref_from_proto_message;
@@ -55,7 +56,6 @@ pub use witness::{
 };
 
 const COMMON_CREDENTIAL_ROOT_RAW_INPUT_RECURSION_LIMIT: u32 = 8;
-const COMMON_CREDENTIAL_ROOT_RAW_INPUT_UNKNOWN_FIELD_LIMIT: usize = 0;
 const COMMON_CREDENTIAL_ROOT_RAW_INPUT_OVERHEAD_BYTES: usize = 16 * 1024;
 const MAX_COMMON_CREDENTIAL_ROOT_RAW_INPUT_MESSAGE_BYTES: usize =
     COMMON_CREDENTIAL_ROOT_V1_MAX_RAW_PUBLIC_INPUT_BYTES
@@ -87,6 +87,28 @@ impl ZkCommonCredentialRootRawPublicInputPackage {
         &self.public_inputs
     }
 
+    fn source(&self) -> RawProofSource {
+        RawProofSource {
+            persona_mode: self.persona_mode,
+            slot: self.slot,
+            circuit_ref: self.public_inputs.circuit_ref(),
+        }
+    }
+
+    pub(crate) fn require_source(
+        &self,
+        mode: ZkCommonCredentialRootPersonaMode,
+        slot: ZkCommonCredentialRootProofSlot,
+        circuit_ref: ZkCircuitRef,
+    ) -> Result<(), ZkError> {
+        let expected = RawProofSource {
+            persona_mode: mode,
+            slot,
+            circuit_ref,
+        };
+        expected.require_same_as(self.source())
+    }
+
     /// Consumes the package and returns the zeroizing input owner.
     #[must_use]
     pub fn into_public_inputs(self) -> ZkCommonCredentialRootRawPublicInputs {
@@ -111,50 +133,41 @@ pub fn encode_common_credential_root_raw_public_inputs(
     slot: ZkCommonCredentialRootProofSlot,
     public_inputs: &ZkCommonCredentialRootRawPublicInputs,
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
-    let expected_ref =
-        persona_mode.source_ref(public_inputs.circuit_ref().credential_hash_algorithm, slot);
-    if expected_ref != public_inputs.circuit_ref() {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
-    let mut message = pb::ZkCommonCredentialRootRawPublicInputs {
-        persona_mode: EnumValue::from(common_credential_root_persona_mode_to_proto(persona_mode)),
-        slot: EnumValue::from(common_credential_root_slot_to_proto(slot)),
-        circuit_ref: MessageField::some(circuit_ref_to_proto(public_inputs.circuit_ref())),
-        raw_fields: public_inputs.as_bytes().to_vec(),
-        __buffa_unknown_fields: Default::default(),
-    };
-    let encoded = encode_canonical_raw_public_inputs(&message);
-    message.raw_fields.zeroize();
-    encoded
+    let message =
+        common_credential_root_raw_public_inputs_to_proto(persona_mode, slot, public_inputs)?;
+    encode_canonical_raw_public_inputs(&message)
 }
 
 /// Decodes one canonical common-credential-root raw public-input protobuf message.
 pub fn decode_common_credential_root_raw_public_inputs(
     bytes: &[u8],
 ) -> Result<ZkCommonCredentialRootRawPublicInputPackage, ZkError> {
-    if bytes.len() > MAX_COMMON_CREDENTIAL_ROOT_RAW_INPUT_MESSAGE_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let decoded = DecodeOptions::new()
-        .with_recursion_limit(COMMON_CREDENTIAL_ROOT_RAW_INPUT_RECURSION_LIMIT)
-        .with_unknown_field_limit(COMMON_CREDENTIAL_ROOT_RAW_INPUT_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(MAX_COMMON_CREDENTIAL_ROOT_RAW_INPUT_MESSAGE_BYTES)
-        .with_max_message_size(MAX_COMMON_CREDENTIAL_ROOT_RAW_INPUT_MESSAGE_BYTES)
-        .decode_from_slice::<pb::ZkCommonCredentialRootRawPublicInputs>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    let owner = RawPublicInputsProtoOwner::new(decoded);
-    let canonical = encode_canonical_raw_public_inputs(owner.message())?;
-    if canonical.as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
-    common_credential_root_raw_public_inputs_from_owner(owner)
+    let decoded = crate::canonical::decode_generated_bounded(
+        bytes,
+        MAX_COMMON_CREDENTIAL_ROOT_RAW_INPUT_MESSAGE_BYTES,
+        COMMON_CREDENTIAL_ROOT_RAW_INPUT_RECURSION_LIMIT,
+    )?;
+    common_credential_root_raw_public_inputs_from_proto(decoded)
 }
 
 /// Converts a generated protobuf message into the strict common-credential-root package.
 pub(crate) fn common_credential_root_raw_public_inputs_from_proto(
-    input: pb::ZkCommonCredentialRootRawPublicInputs,
+    mut input: pb::ZkCommonCredentialRootRawPublicInputs,
 ) -> Result<ZkCommonCredentialRootRawPublicInputPackage, ZkError> {
-    common_credential_root_raw_public_inputs_from_owner(RawPublicInputsProtoOwner::new(input))
+    let source = RawProofSource::from_proto(input.persona_mode, input.slot, || {
+        circuit_ref_from_proto_message(core::mem::take(&mut input.circuit_ref))
+    })?;
+    // The generated owner erases raw fields on failure. The typed owner
+    // takes that allocation and validates the full ABI under erasure.
+    let public_inputs = ZkCommonCredentialRootRawPublicInputs::try_from_bytes(
+        source.circuit_ref,
+        core::mem::take(&mut input.raw_fields),
+    )?;
+    Ok(ZkCommonCredentialRootRawPublicInputPackage {
+        persona_mode: source.persona_mode,
+        slot: source.slot,
+        public_inputs,
+    })
 }
 
 /// Converts strict raw public inputs to generated protobuf without encoding.
@@ -163,76 +176,57 @@ pub fn common_credential_root_raw_public_inputs_to_proto(
     slot: ZkCommonCredentialRootProofSlot,
     public_inputs: &ZkCommonCredentialRootRawPublicInputs,
 ) -> Result<pb::ZkCommonCredentialRootRawPublicInputs, ZkError> {
-    let expected_ref =
-        persona_mode.source_ref(public_inputs.circuit_ref().credential_hash_algorithm, slot);
-    if expected_ref != public_inputs.circuit_ref() {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
+    let circuit_ref = public_inputs.circuit_ref();
+    RawProofSource::try_from_parts(persona_mode, slot, circuit_ref)?;
     Ok(pb::ZkCommonCredentialRootRawPublicInputs {
         persona_mode: EnumValue::from(common_credential_root_persona_mode_to_proto(persona_mode)),
         slot: EnumValue::from(common_credential_root_slot_to_proto(slot)),
-        circuit_ref: MessageField::some(circuit_ref_to_proto(public_inputs.circuit_ref())),
+        circuit_ref: MessageField::some(circuit_ref_to_proto(circuit_ref)),
         raw_fields: public_inputs.as_bytes().to_vec(),
         __buffa_unknown_fields: Default::default(),
     })
 }
 
-fn common_credential_root_raw_public_inputs_from_owner(
-    mut owner: RawPublicInputsProtoOwner,
-) -> Result<ZkCommonCredentialRootRawPublicInputPackage, ZkError> {
-    let persona_mode = common_credential_root_persona_mode_from_proto(owner.persona_mode())?;
-    let slot = common_credential_root_slot_from_proto(owner.slot())?;
-    let circuit_ref = circuit_ref_from_proto_message(owner.take_circuit_ref())?;
-    let expected_ref = persona_mode.source_ref(circuit_ref.credential_hash_algorithm, slot);
-    if expected_ref != circuit_ref {
-        return Err(ZkError::new(ZkErrorReason::StageMismatch));
-    }
-    let public_inputs = ZkCommonCredentialRootRawPublicInputs::try_from_bytes(
-        circuit_ref,
-        owner.take_raw_fields(),
-    )?;
-    Ok(ZkCommonCredentialRootRawPublicInputPackage {
-        persona_mode,
-        slot,
-        public_inputs,
-    })
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RawProofSource {
+    persona_mode: ZkCommonCredentialRootPersonaMode,
+    slot: ZkCommonCredentialRootProofSlot,
+    circuit_ref: ZkCircuitRef,
 }
 
-struct RawPublicInputsProtoOwner {
-    message: pb::ZkCommonCredentialRootRawPublicInputs,
-}
-
-impl RawPublicInputsProtoOwner {
-    fn new(message: pb::ZkCommonCredentialRootRawPublicInputs) -> Self {
-        Self { message }
+impl RawProofSource {
+    fn from_proto(
+        mode: EnumValue<pb::ZkCommonCredentialRootPersonaMode>,
+        slot: EnumValue<pb::ZkCommonCredentialRootProofSlot>,
+        resolve: impl FnOnce() -> Result<ZkCircuitRef, ZkError>,
+    ) -> Result<Self, ZkError> {
+        let persona_mode = common_credential_root_persona_mode_from_proto(mode)?;
+        let slot = common_credential_root_slot_from_proto(slot)?;
+        Self::try_from_parts(persona_mode, slot, resolve()?)
     }
 
-    fn message(&self) -> &pb::ZkCommonCredentialRootRawPublicInputs {
-        &self.message
+    fn try_from_parts(
+        persona_mode: ZkCommonCredentialRootPersonaMode,
+        slot: ZkCommonCredentialRootProofSlot,
+        circuit_ref: ZkCircuitRef,
+    ) -> Result<Self, ZkError> {
+        if persona_mode.source_ref(circuit_ref.credential_hash_algorithm, slot) != circuit_ref {
+            return Err(ZkError::new(ZkErrorReason::StageMismatch));
+        }
+        Ok(Self {
+            persona_mode,
+            slot,
+            circuit_ref,
+        })
     }
 
-    fn persona_mode(&self) -> EnumValue<pb::ZkCommonCredentialRootPersonaMode> {
-        self.message.persona_mode
-    }
-
-    fn slot(&self) -> EnumValue<pb::ZkCommonCredentialRootProofSlot> {
-        self.message.slot
-    }
-
-    fn take_circuit_ref(
-        &mut self,
-    ) -> MessageField<pb::ZkCircuitRef, buffa::Inline<pb::ZkCircuitRef>> {
-        core::mem::take(&mut self.message.circuit_ref)
-    }
-
-    fn take_raw_fields(&mut self) -> Vec<u8> {
-        core::mem::take(&mut self.message.raw_fields)
-    }
-}
-
-impl Drop for RawPublicInputsProtoOwner {
-    fn drop(&mut self) {
-        self.message.raw_fields.zeroize();
+    fn require_same_as(self, nested: Self) -> Result<(), ZkError> {
+        // Roles and modes can share a circuit. The reference alone cannot
+        // establish that the proof was declared for the same wrapper slot.
+        if self != nested {
+            return Err(ZkError::new(ZkErrorReason::StageMismatch));
+        }
+        Ok(())
     }
 }
 
@@ -358,3 +352,6 @@ pub(crate) fn common_credential_root_slot_to_proto(
         _ => pb::ZkCommonCredentialRootProofSlot::ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_UNSPECIFIED,
     }
 }
+
+#[cfg(kani)]
+mod proofs;

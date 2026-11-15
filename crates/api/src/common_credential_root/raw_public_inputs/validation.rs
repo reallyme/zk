@@ -29,19 +29,26 @@ pub(super) fn validate_raw_public_inputs(
         return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
     }
     for (index, field) in fields.iter().enumerate() {
-        match raw_field_encoding(circuit_ref, index)? {
-            RawFieldEncoding::Byte => validate_field_high_zeros(field, RAW_FIELD_BYTES - 1)?,
-            RawFieldEncoding::U32 { max } => {
+        raw_field_encoding(circuit_ref, index)?.validate(field)?;
+    }
+    Ok(())
+}
+
+impl RawFieldEncoding {
+    fn validate(self, field: &[u8; RAW_FIELD_BYTES]) -> Result<(), ZkError> {
+        match self {
+            Self::Byte => validate_field_high_zeros(field, RAW_FIELD_BYTES - 1),
+            Self::U32 { max } => {
                 validate_field_high_zeros(field, RAW_FIELD_BYTES - 4)?;
                 let value = u32_from_field(field)?;
                 if value == 0 || value > max {
                     return Err(ZkError::new(ZkErrorReason::InvalidProofEncoding));
                 }
+                Ok(())
             }
-            RawFieldEncoding::U64 => validate_field_high_zeros(field, RAW_FIELD_BYTES - 8)?,
+            Self::U64 => validate_field_high_zeros(field, RAW_FIELD_BYTES - 8),
         }
     }
-    Ok(())
 }
 
 pub(super) fn session_field_start(circuit_ref: ZkCircuitRef) -> Result<usize, ZkError> {
@@ -196,3 +203,6 @@ fn validate_field_high_zeros(field: &[u8], high_len: usize) -> Result<(), ZkErro
     }
     Ok(())
 }
+
+#[cfg(kani)]
+mod proofs;
