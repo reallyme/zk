@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the length and payload-preservation contracts with whole-message dispatch, repeated fields, and streaming byte admission over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the full-range framing, payload, and streaming comparison contracts with generated whole-message dispatch and repeated fields for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -635,6 +635,37 @@ the published length to initialized bytes. It uses the disjoint byte-copy
 contract and abstracts the allocator. Advancing by the entire chunk,
 reading with the wrong offset, and publishing the allocation's capacity
 each yield a counterexample.
+
+### Streaming canonical comparison
+
+The byte admission gate passes the original slice to the parser and
+compares the generated encoding of the returned owner in place. Kani
+runs the actual size checks, remaining-slice update, and admission gate
+over original and generated lengths through the operation byte cap.
+The comparison-step proof starts at any cursor and either state of the
+sink. It checks that the equality primitive receives precisely the next
+original bytes and the emitted chunk. A mismatch or overrun prevents
+success on subsequent writes. A second harness models a parser and a
+writer that emits two chunks. It checks both input and generated-size
+limits, short and excess output, and return of the exact parsed owner
+only after the complete stream matches.
+
+The full-range harnesses assume the Rust slice-equality contract.
+Executable Kani checks exercise real byte equality through the 256-byte
+prepared request limit. A native regression compares distinct
+allocations with a maximum-size proof chunk and checks mismatches at the
+first, middle, and last bytes. A direct unrolling of the library
+comparison cannot supply the full-range invariant.
+
+Z3 establishes the combined stream result for any number of chunks,
+including empty writes. The next state either records an exact prefix
+or retains an overrun or a witness to a differing byte. The final check
+requires exact length and contents, subject to both measured-size
+guards. Mutations that restore a failed state, accept a proper prefix,
+or skip the size guards produce counterexamples. The argument assumes
+the generated writer is the canonical encoder of the parsed owner.
+Whole-message field routing and normalization retain their own
+obligations.
 
 ### Standalone compact proof admission
 

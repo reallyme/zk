@@ -25,6 +25,8 @@ on:
       - "scripts/test-prepared-transcript-composition.py"
       - "scripts/check-protobuf-payload-copy.py"
       - "scripts/test-protobuf-payload-copy.py"
+      - "scripts/check-protobuf-stream-comparison.py"
+      - "scripts/test-protobuf-stream-comparison.py"
       - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
@@ -49,6 +51,8 @@ on:
       - "scripts/test-prepared-transcript-composition.py"
       - "scripts/check-protobuf-payload-copy.py"
       - "scripts/test-protobuf-payload-copy.py"
+      - "scripts/check-protobuf-stream-comparison.py"
+      - "scripts/test-protobuf-stream-comparison.py"
       - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
@@ -87,6 +91,10 @@ jobs:
         run: python3 scripts/check-protobuf-payload-copy.py
       - name: Check that broken payload copy contracts yield counterexamples
         run: python3 scripts/test-protobuf-payload-copy.py
+      - name: Compose the streaming protobuf comparison
+        run: python3 scripts/check-protobuf-stream-comparison.py
+      - name: Check that broken stream comparisons yield counterexamples
+        run: python3 scripts/test-protobuf-stream-comparison.py
 
   kani-crate:
     name: Kani (${{ matrix.package }})

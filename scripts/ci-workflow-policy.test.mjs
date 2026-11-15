@@ -223,10 +223,15 @@ test("formal verification requires the prepared transcript composition checks", 
   assert.doesNotMatch(solver, /continue-on-error/u);
 });
 
-test("formal verification requires the protobuf payload copy checks", () => {
+test("formal verification requires the protobuf payload copy and streaming comparison checks", () => {
   const workflow = readWorkflow("formal-verification.yml");
   const solver = jobSource(workflow, "acir-arithmetic");
-  for (const source of ["scripts/check-protobuf-payload-copy.py", "scripts/test-protobuf-payload-copy.py"]) {
+  for (const source of [
+    "scripts/check-protobuf-payload-copy.py",
+    "scripts/test-protobuf-payload-copy.py",
+    "scripts/check-protobuf-stream-comparison.py",
+    "scripts/test-protobuf-stream-comparison.py",
+  ]) {
     assert.equal(count(workflow, `      - "${source}"\n`), 2);
     assert.ok(solver.includes(`run: python3 ${source}`));
   }

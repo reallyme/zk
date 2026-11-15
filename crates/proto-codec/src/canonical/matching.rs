@@ -50,7 +50,10 @@ impl EncodeSink for WireComparison<'_> {
     fn put_slice(&mut self, source: &[u8]) {
         // A difference or excess byte makes the entire stream ineligible.
         // Subsequent fields cannot restore a matched prefix.
-        self.remaining = self.remaining.and_then(|rest| rest.strip_prefix(source));
+        self.remaining = self.remaining.and_then(|rest| {
+            let (prefix, suffix) = rest.split_at_checked(source.len())?;
+            equal_bytes(prefix, source).then_some(suffix)
+        });
     }
 
     fn put_u32_le(&mut self, value: u32) {
@@ -62,5 +65,13 @@ impl EncodeSink for WireComparison<'_> {
     }
 }
 
+// The stream check can model this primitive while verifying the bounds
+// and the exact slices supplied to it.
+fn equal_bytes(prefix: &[u8], generated: &[u8]) -> bool {
+    prefix == generated
+}
+
 #[cfg(kani)]
 mod proofs;
+#[cfg(test)]
+mod tests;

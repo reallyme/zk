@@ -12,6 +12,8 @@ use crate::persona_credential_evidence_auth::REQUEST_WIRE_LIMIT;
 
 use super::{matches_bounded, WireComparison};
 
+mod stream;
+
 #[kani::proof]
 #[kani::unwind(258)]
 fn comparing_a_generated_chunk_preserves_the_original_suffix() {
