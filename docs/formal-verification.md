@@ -306,6 +306,37 @@ CARGO_NET_OFFLINE=true cargo kani -p reallyme-identity-openid4vp-product-store \
   --lib --harness prepared_nonce::proofs --jobs 2 --output-format terse
 ```
 
+## OpenID4VP session commit and crash recovery
+
+Identity's verifier store commits a response under the same lock that
+protects the retained session, reservation identifier, and response
+decryption key. The commit requires the exact live lease and an unexpired
+session. One durable snapshot records the verified response and clears
+the session, reservation, and decryption key. A stale or expired lease
+fails before a response is added to the candidate snapshot.
+
+On reopening, the store obtains the exclusive process lock, authenticates
+the previous snapshot, and durably retires reservations left by the
+previous process. The prepared nonce ledger is retained. Kani checks three
+pre-commit crash points after nonce consumption. An encrypted response can
+already have a reservation. A plain response can have reached this point
+either before or after reserving. All three cases recover without a
+verified result and reject the same authenticated nonce. A recovered
+reservation cannot be reused, even with its exact previous identifier.
+
+A separate harness models interruption just before or after atomic snapshot
+replacement. Recovery reads either the prior state or the complete committed
+response together with the spent lease. The in-memory state only advances
+after a confirmed write. Kani uses a projected store, distinct generated
+lease identifiers, and a modeled persistence adapter. Native tests exercise
+the real encrypted store, including subprocess exit after nonce consumption
+and before response commit.
+
+```sh
+CARGO_NET_OFFLINE=true cargo kani -p reallyme-identity-openid4vp-product-store \
+  --lib --harness session_lease::proofs --jobs 2 --output-format terse
+```
+
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
 ```sh
