@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Check the field arithmetic lemmas used to interpret compiled ACIR."""
+"""Check the arithmetic and memory lemmas used to interpret compiled ACIR."""
 
 import subprocess
 import sys
@@ -18,6 +18,16 @@ RADIX_SHIFTS = range(1, 65)
 BYTE_RADIX = 256
 FIELD_BYTES = 32
 SOLVER_TIMEOUT_SECONDS = 30
+RELATIVE_EDIT_HAS_NO_ABSOLUTE_SHADOW = (
+    "(=> relative_write (= (select absolute_present position) 0))"
+)
+ABSOLUTE_EDIT_HAS_NO_RELATIVE_SHADOW = (
+    "(=> (not relative_write)"
+    " (or (< address minimum) (= (select relative_present (- address cursor)) 0)))"
+)
+ELIDED_EDIT_EQUALS_ORIGINAL = (
+    "(=> (and enabled (not retain_edit)) (= (select original position) updated))"
+)
 
 
 @dataclass(frozen=True)
@@ -27,10 +37,14 @@ class Lemma:
     premises: tuple[str, ...]
     counterexample: str
     reachable: tuple[str, ...] = ()
+    typed_variables: tuple[tuple[str, str], ...] = ()
+    definitions: tuple[str, ...] = ()
 
     def queries(self) -> list[str]:
         queries = ["(push)"]
         queries.extend(f"(declare-const {variable} Int)" for variable in self.variables)
+        queries.extend(f"(declare-const {name} {sort})" for name, sort in self.typed_variables)
+        queries.extend(self.definitions)
         queries.extend(f"(assert {premise})" for premise in self.premises)
         queries.append("(check-sat)")
         for condition in self.reachable:
@@ -182,6 +196,70 @@ def memory_address_lemma() -> Lemma:
     )
 
 
+def guarded_memory_lemma() -> Lemma:
+    # Relate one actual array to the checker's sparse absolute and relative
+    # edit maps. An arbitrary observer proves the write step at every cell
+    # before this invariant is used for the next read or write.
+    arrays = (
+        "original",
+        "concrete",
+        "absolute_edits",
+        "relative_edits",
+        "absolute_present",
+        "relative_present",
+    )
+    current_maps = "absolute_edits relative_edits absolute_present relative_present"
+    abstract_select = f"(abstract_read observer {current_maps})"
+    relative_update = (
+        "(abstract_read observer absolute_edits (store relative_edits offset updated)"
+        " absolute_present (store relative_present offset (ite retain_edit 1 0)))"
+    )
+    absolute_update = (
+        "(abstract_read observer (store absolute_edits address updated) relative_edits"
+        " (store absolute_present address (ite retain_edit 1 0)) relative_present)"
+    )
+    return Lemma(
+        "guarded memory write and sparse edit refinement",
+        ("cursor", "minimum", "capacity", "address", "offset", "observer", "updated"),
+        (
+            "(and (<= 0 minimum) (<= minimum cursor) (< cursor capacity))",
+            "(and (<= 0 address) (< address capacity))",
+            "(and (<= 0 offset) (< (+ cursor offset) capacity))",
+            "(and (<= 0 observer) (< observer capacity))",
+            f"(= (select concrete observer) {abstract_select})",
+            RELATIVE_EDIT_HAS_NO_ABSOLUTE_SHADOW,
+            ABSOLUTE_EDIT_HAS_NO_RELATIVE_SHADOW,
+            ELIDED_EDIT_EQUALS_ORIGINAL,
+        ),
+        "(distinct (select concrete_next observer) abstract_next)",
+        (
+            "(and (not enabled) (= observer position))",
+            "(and enabled relative_write (not retain_edit) (= observer position))",
+            "(and enabled (not relative_write) retain_edit (= observer position))",
+            "(and enabled relative_write retain_edit (distinct observer position))",
+        ),
+        typed_variables=tuple((name, "(Array Int Int)") for name in arrays)
+        + (("relative_write", "Bool"), ("enabled", "Bool"), ("retain_edit", "Bool")),
+        definitions=(
+            "(define-fun position () Int (ite relative_write (+ cursor offset) address))",
+            "(define-fun abstract_read ((index Int) (absolute (Array Int Int))"
+            " (relative (Array Int Int)) (has_absolute (Array Int Int))"
+            " (has_relative (Array Int Int))) Int"
+            " (ite (distinct (select has_absolute index) 0) (select absolute index)"
+            " (ite (and (>= index cursor)"
+            " (distinct (select has_relative (- index cursor)) 0))"
+            " (select relative (- index cursor)) (select original index))))",
+            # The compiler still writes when disabled. The guarded value is
+            # then the old byte, which must leave the array unchanged.
+            "(define-fun concrete_next () (Array Int Int)"
+            " (store concrete position (ite enabled updated (select concrete position))))",
+            "(define-fun abstract_next () Int"
+            f" (ite enabled (ite relative_write {relative_update} {absolute_update})"
+            f" {abstract_select}))",
+        ),
+    )
+
+
 def unsigned_comparison_lemmas() -> list[Lemma]:
     checks = []
     for bits in (32, 64):
@@ -249,7 +327,7 @@ def status_lookup_lemmas() -> list[Lemma]:
 
 
 def check_lemmas(lemmas: list[Lemma]) -> int:
-    queries = ["(set-logic QF_LIA)"]
+    queries = ["(set-logic QF_AUFLIA)"]
     for lemma in lemmas:
         queries.extend(lemma.queries())
     try:
@@ -294,7 +372,7 @@ def check_lemmas(lemmas: list[Lemma]) -> int:
         print("Unexpected trailing results from Z3.", file=sys.stderr)
         return 1
 
-    print(f"Verified {len(lemmas)} ACIR arithmetic lemmas and their satisfiable premises.")
+    print(f"Verified {len(lemmas)} ACIR arithmetic and memory lemmas.")
     return 0
 
 
@@ -305,7 +383,7 @@ def main() -> int:
         + canonical_encoding_lemmas()
         + unsigned_comparison_lemmas()
         + status_lookup_lemmas()
-        + [memory_address_lemma()]
+        + [memory_address_lemma(), guarded_memory_lemma()]
     )
 
 

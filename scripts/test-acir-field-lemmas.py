@@ -61,6 +61,35 @@ class FieldLemmaTests(unittest.TestCase):
             ):
                 self.assertEqual(CHECKER["check_lemmas"]([address]), 1)
 
+    def test_missing_guarded_memory_premises_admit_divergent_reads(self) -> None:
+        lemma = CHECKER["guarded_memory_lemma"]()
+        for required in (
+            "RELATIVE_EDIT_HAS_NO_ABSOLUTE_SHADOW",
+            "ABSOLUTE_EDIT_HAS_NO_RELATIVE_SHADOW",
+            "ELIDED_EDIT_EQUALS_ORIGINAL",
+        ):
+            premise = CHECKER[required]
+            self.assertIn(premise, lemma.premises)
+            mutated = replace(
+                lemma, premises=tuple(p for p in lemma.premises if p != premise)
+            )
+            with self.subTest(required=required), redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(CHECKER["check_lemmas"]([mutated]), 1)
+            satisfiable_counterexample = ["sat"] * len(lemma.expected())
+            self.assertIn(f"got {satisfiable_counterexample}", error.getvalue())
+
+    def test_unguarded_concrete_write_can_change_an_inactive_cell(self) -> None:
+        lemma = CHECKER["guarded_memory_lemma"]()
+        guarded_value = "(ite enabled updated (select concrete position))"
+        self.assertEqual(sum(guarded_value in rule for rule in lemma.definitions), 1)
+        mutated = replace(
+            lemma,
+            definitions=tuple(rule.replace(guarded_value, "updated") for rule in lemma.definitions),
+        )
+        with redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(CHECKER["check_lemmas"]([mutated]), 1)
+        self.assertIn(f"got {['sat'] * len(lemma.expected())}", error.getvalue())
+
     def test_solver_timeout_fails(self) -> None:
         address = CHECKER["memory_address_lemma"]()
         with (

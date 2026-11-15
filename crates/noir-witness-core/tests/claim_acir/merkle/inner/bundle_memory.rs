@@ -213,3 +213,40 @@ impl MemoryImage {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Address, Affine, MemoryImage, F};
+
+    const MIN_CURSOR: usize = 4;
+    const LAST_BEFORE_CURSOR: usize = 3;
+    const FIRST_RELATIVE: usize = 0;
+
+    #[test]
+    fn edit_lookup_requires_disjoint_addresses_until_original_is_restored() {
+        let mut image = MemoryImage::default();
+        let absolute = Address::Absolute(LAST_BEFORE_CURSOR);
+        let boundary = Address::Absolute(MIN_CURSOR);
+        let relative = Address::Relative(FIRST_RELATIVE);
+        let first = Affine::constant(F::from(5_u32));
+        let second = Affine::constant(F::from(6_u32));
+
+        assert!(image.write(absolute, &first, MIN_CURSOR));
+        assert!(image.write(relative, &second, MIN_CURSOR));
+        assert!(image.read(absolute, MIN_CURSOR) == Some(first.clone()));
+        assert!(image.read(relative, MIN_CURSOR) == Some(second.clone()));
+        assert!(image.read(boundary, MIN_CURSOR).is_none());
+        assert!(!image.write(boundary, &first, MIN_CURSOR));
+
+        let original_relative = Affine::relative_bundle_byte(FIRST_RELATIVE);
+        assert!(image.write(relative, &original_relative, MIN_CURSOR));
+        assert!(image.write(boundary, &first, MIN_CURSOR));
+        assert!(image.read(relative, MIN_CURSOR).is_none());
+        assert!(!image.write(relative, &second, MIN_CURSOR));
+
+        let original_absolute = Affine::bundle_byte(MIN_CURSOR);
+        assert!(image.write(boundary, &original_absolute, MIN_CURSOR));
+        assert!(image.read(relative, MIN_CURSOR) == Some(original_relative));
+        assert!(image.write(relative, &second, MIN_CURSOR));
+    }
+}

@@ -12,7 +12,7 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | The independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and memory address separation. Complete the audit of abstract checker rules for guarded writes and alias tracking, and supply satisfiable end-to-end reference witnesses at the accepted boundaries. |
+| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Supply satisfiable end-to-end reference witnesses at the accepted boundaries across the checked circuit families. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
@@ -73,7 +73,13 @@ the arithmetic independently. The integer model expresses BN254 field
 equality as congruence. It covers power-of-two
 radices through 2^64, byte packing across all 32 widths, comparison with
 the field modulus, bounded 32- and 64-bit comparisons, status-bit selection,
-and separation of absolute from cursor-relative memory addresses. The
+and separation of absolute from cursor-relative memory addresses. An
+array model proves that each guarded write preserves the relation between
+the concrete array and the checker's sparse edit maps for every observed
+address. Disabled writes store the old value. The model admits elision
+of an edit when the new value equals the original and requires the
+absolute and cursor-relative edits to be disjoint. Removing any of the
+alias or elision premises permits a divergent read in the model. The
 checks require satisfiable premises and an unsatisfiable counterexample
 query for each lemma, with additional reachable boundaries for byte
 encoding, comparisons, and status lookup. The compiled checker separately
@@ -312,6 +318,13 @@ Each inactive slot preserves the buffer and the cursor. The checker proves
 these transitions for all lengths using a symbolic cursor with bounds
 from the preceding slots. It checks effective writes and proves that
 scratch initializers copy the preceding buffer.
+The memory checker validates that each read or write applies to the
+expected block at an in-bounds address. Its edit maps only combine
+absolute and cursor-relative writes when the two address classes are
+disjoint. The checker test exercises this rule in both directions
+and checks that restoring an original value removes the corresponding
+edit. The SMT check establishes refinement for these rules under the
+ACIR memory semantics.
 
 The hash trace starts at that same memory and length. For every total
 length from 152 through 515, symbolic bytes determine the SHA-256
