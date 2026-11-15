@@ -1108,12 +1108,16 @@ enforcing its durable rollback floor.
 The native API regression runs both claim families in both lanes. It
 checks original request and proof identities at each injected boundary,
 the order of calls, and the first rejection. The linked platform
-regression uses the pinned library and the reviewed SHA-256 artifacts.
-It generates five real proofs for each claim family and verifies rejection
-for a different trusted issuer, a changed root, and a mutation of each
-of the five proofs. The test supplies the current feed from its synthetic
-fixture. Deployments must obtain that feed from their authenticated status
-authority before it enters the platform request.
+regression uses the pinned library and reviewed artifacts in both hash
+lanes. It generates five real proofs for each claim family in each lane,
+checks the successful five-proof report, and requires rejection for a
+different trusted issuer, a changed root, and a mutation of each proof.
+The generator selects the hash for the circuit's session, claim, and
+credential transcripts. Both issuer-status circuits use SHA-256 for their
+signed validity and status-tree transcripts. The default SHA-256 fixtures
+reproduce their previous bytes. The test supplies the current feed from
+its synthetic fixture. Deployments must obtain that feed from their
+authenticated status authority before it enters the platform request.
 
 ## Platform release-index admission
 
@@ -2232,9 +2236,9 @@ The status-qualified acceptance call-order harness passed in 58 seconds
 after isolating the proved credential and feed checks. Combining it with
 the full comparisons and fixture erasure exceeded the local caps. The
 fifth-stage provider took about 30 seconds and the feed and time proofs
-took about 22 and 26 seconds. The linked SHA-256 regression generated both
-five-proof sets, exercised all proof rejection cases, and finished in
-about 22 seconds against the staged release index with SHA-256
+took about 22 and 26 seconds. The linked two-lane regression generated
+all four five-proof sets, exercised the proof rejection cases, and
+finished in about 18 seconds against the staged release index with SHA-256
 `9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7`.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.

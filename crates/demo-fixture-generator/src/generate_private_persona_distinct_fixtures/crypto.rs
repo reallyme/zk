@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
+use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm;
 use zeroize::Zeroize;
 
 use super::{FixtureError, FixtureFile};
@@ -17,9 +18,9 @@ mod transcript;
 
 pub(super) use binding_context::BindingContext;
 use transcript::{
-    credential_binding, direct_session_binding, domain_hash, envelope_binding, material_label,
-    merkle_path_for, merkle_root, persona_message_hash, read_fixed_32, read_fixed_64, salt_for,
-    scalar_bytes, session_binding, value_for,
+    circuit_hash, credential_binding, direct_session_binding, domain_hash, envelope_binding,
+    material_label, merkle_path_for, merkle_root, persona_message_hash, read_fixed_32,
+    read_fixed_64, salt_for, scalar_bytes, session_binding, value_for,
 };
 
 const HASH_BYTES: usize = 32;
@@ -115,9 +116,10 @@ pub(super) struct SessionFixture {
 pub(super) fn build_session(
     persona: &P256Key,
     binding_context: BindingContext,
+    hash_algorithm: ZkCredentialHashAlgorithm,
 ) -> Result<SessionFixture, FixtureError> {
-    let session_binding = session_binding(&persona.public_key, binding_context);
-    let persona_sig = persona.sign_hash(&persona_message_hash(binding_context))?;
+    let session_binding = session_binding(hash_algorithm, &persona.public_key, binding_context)?;
+    let persona_sig = persona.sign_hash(&persona_message_hash(hash_algorithm, binding_context)?)?;
     let mut toml = String::new();
     append_common_context(&mut toml, binding_context);
     append_array(&mut toml, "session_binding", &session_binding);
@@ -132,9 +134,12 @@ pub(super) fn build_session(
 pub(super) fn build_direct_session(
     subject: &P256Key,
     binding_context: BindingContext,
+    hash_algorithm: ZkCredentialHashAlgorithm,
 ) -> Result<SessionFixture, FixtureError> {
-    let session_binding = direct_session_binding(&subject.public_key, binding_context);
-    let signature = subject.sign_hash(&domain_hash(
+    let session_binding =
+        direct_session_binding(hash_algorithm, &subject.public_key, binding_context)?;
+    let signature = subject.sign_hash(&circuit_hash(
+        hash_algorithm,
         b"SESS1",
         &[
             &binding_context.challenge,
@@ -142,7 +147,7 @@ pub(super) fn build_direct_session(
             &binding_context.transaction_data_hash,
             &EXPIRY_UNIX.to_be_bytes(),
         ],
-    ))?;
+    )?)?;
     let mut toml = String::new();
     append_common_context(&mut toml, binding_context);
     append_array(&mut toml, "session_binding", &session_binding);
@@ -200,7 +205,6 @@ pub(super) struct CredentialMaterial {
     val_pub: [u8; VALUE_BYTES],
     val_len: u32,
     path: [[u8; HASH_BYTES]; CLAIM_TREE_DEPTH],
-    merkle_root: [u8; HASH_BYTES],
 }
 
 impl CredentialMaterial {
@@ -217,7 +221,6 @@ impl CredentialMaterial {
             .ok_or(FixtureError::Length)?
             .copy_from_slice(value.as_slice());
         let path = merkle_path_for(index)?;
-        let merkle_root = merkle_root(&name_hash, &val_pub, val_len, &salt, &path, 0)?;
         Ok(Self {
             envelope_hash,
             name_hash,
@@ -226,7 +229,6 @@ impl CredentialMaterial {
             val_pub,
             val_len,
             path,
-            merkle_root,
         })
     }
 }
@@ -238,6 +240,7 @@ pub(super) fn build_credential(
     persona: &P256Key,
     material: &CredentialMaterial,
     binding_context: BindingContext,
+    hash_algorithm: ZkCredentialHashAlgorithm,
 ) -> Result<CredentialFixture, FixtureError> {
     build_credential_for_holder(
         base_path,
@@ -246,6 +249,7 @@ pub(super) fn build_credential(
         Some(persona),
         material,
         binding_context,
+        hash_algorithm,
     )
 }
 
@@ -255,8 +259,17 @@ pub(super) fn build_direct_credential(
     subject: &P256Key,
     material: &CredentialMaterial,
     binding_context: BindingContext,
+    hash_algorithm: ZkCredentialHashAlgorithm,
 ) -> Result<CredentialFixture, FixtureError> {
-    build_credential_for_holder(base_path, issuer, subject, None, material, binding_context)
+    build_credential_for_holder(
+        base_path,
+        issuer,
+        subject,
+        None,
+        material,
+        binding_context,
+        hash_algorithm,
+    )
 }
 
 fn build_credential_for_holder(
@@ -266,37 +279,54 @@ fn build_credential_for_holder(
     persona: Option<&P256Key>,
     material: &CredentialMaterial,
     binding_context: BindingContext,
+    hash_algorithm: ZkCredentialHashAlgorithm,
 ) -> Result<CredentialFixture, FixtureError> {
     if usize::try_from(material.val_len).map_err(|_| FixtureError::Length)? != material.value.len()
     {
         return Err(FixtureError::Length);
     }
-    let envelope_binding =
-        envelope_binding(&issuer.public_key, &material.envelope_hash, binding_context);
-    let credential_binding = credential_binding(
+    let merkle_root = merkle_root(
+        hash_algorithm,
+        &material.name_hash,
+        &material.val_pub,
+        material.val_len,
+        &material.salt,
+        &material.path,
+        0,
+    )?;
+    let envelope_binding = envelope_binding(
+        hash_algorithm,
         &issuer.public_key,
         &material.envelope_hash,
-        &material.merkle_root,
         binding_context,
-    );
+    )?;
+    let credential_binding = credential_binding(
+        hash_algorithm,
+        &issuer.public_key,
+        &material.envelope_hash,
+        &merkle_root,
+        binding_context,
+    )?;
     let session_binding = match persona {
-        Some(persona) => session_binding(&persona.public_key, binding_context),
-        None => direct_session_binding(&subject.public_key, binding_context),
+        Some(persona) => session_binding(hash_algorithm, &persona.public_key, binding_context)?,
+        None => direct_session_binding(hash_algorithm, &subject.public_key, binding_context)?,
     };
     let issuer_sig = issuer.sign_hash(&material.envelope_hash)?;
-    let root_bind_hash = domain_hash(
+    let root_bind_hash = circuit_hash(
+        hash_algorithm,
         b"BINDMRK1",
-        &[&material.envelope_hash, &material.merkle_root],
-    );
+        &[&material.envelope_hash, &merkle_root],
+    )?;
     let issuer_root_bind_sig = issuer.sign_hash(&root_bind_hash)?;
-    let issuer_subject_bind_sig = issuer.sign_hash(&domain_hash(
+    let issuer_subject_bind_sig = issuer.sign_hash(&circuit_hash(
+        hash_algorithm,
         b"BINDSUB1",
         &[
             &material.envelope_hash,
             &subject.public_key.x,
             &subject.public_key.y,
         ],
-    ))?;
+    )?)?;
 
     let mut envelope_toml = String::new();
     append_issuer_context(&mut envelope_toml, &issuer.public_key, binding_context);
@@ -309,7 +339,7 @@ fn build_credential_for_holder(
     append_array(&mut root_toml, "envelope_binding", &envelope_binding);
     append_array(&mut root_toml, "credential_binding", &credential_binding);
     append_array(&mut root_toml, "envelope_hash", &material.envelope_hash);
-    append_array(&mut root_toml, "merkle_root", &material.merkle_root);
+    append_array(&mut root_toml, "merkle_root", &merkle_root);
     append_array(
         &mut root_toml,
         "issuer_root_bind_sig",
@@ -324,7 +354,7 @@ fn build_credential_for_holder(
     append_array(&mut claim_toml, "val_pub", &material.val_pub);
     append_array(&mut claim_toml, "name_hash", &material.name_hash);
     append_array(&mut claim_toml, "envelope_hash", &material.envelope_hash);
-    append_array(&mut claim_toml, "merkle_root", &material.merkle_root);
+    append_array(&mut claim_toml, "merkle_root", &merkle_root);
     append_array(
         &mut claim_toml,
         "issuer_subject_bind_sig",
@@ -333,7 +363,8 @@ fn build_credential_for_holder(
     append_public_key(&mut claim_toml, "subject", &subject.public_key);
     if let Some(persona) = persona {
         let persona_comp = persona.compressed_public_key();
-        let subject_link_sig = subject.sign_hash(&domain_hash(b"LINK1", &[&persona_comp]))?;
+        let subject_link_sig =
+            subject.sign_hash(&circuit_hash(hash_algorithm, b"LINK1", &[&persona_comp])?)?;
         append_public_key(&mut claim_toml, "persona", &persona.public_key);
         append_array(&mut claim_toml, "subject_link_sig", &subject_link_sig);
     }
@@ -342,6 +373,8 @@ fn build_credential_for_holder(
     append_u32(&mut claim_toml, "path_len", CLAIM_TREE_DEPTH_U32);
     append_path(&mut claim_toml, "path", &material.path);
 
+    // Both issuer-status circuits use SHA-256 for the signed validity and
+    // status-tree transcripts. Their credential commitment above uses the lane.
     let status_chunk = [0_u8; HASH_BYTES];
     let status_leaf = domain_hash(b"RMCSL1", &[&status_chunk]);
     let status_root = domain_hash(b"RMCSR1", &[&STATUS_LENGTH.to_be_bytes(), &status_leaf]);
@@ -352,7 +385,7 @@ fn build_credential_for_holder(
         b"BINDVLD1",
         &[
             &material.envelope_hash,
-            &material.merkle_root,
+            &merkle_root,
             &STATUS_VALID_FROM.to_be_bytes(),
             &STATUS_VALID_UNTIL.to_be_bytes(),
             &status_url_hash,
@@ -391,7 +424,7 @@ fn build_credential_for_holder(
     append_u64(&mut status_toml, "verifier_now", STATUS_VERIFIER_NOW);
     status_toml.push_str("\n[witness]\n");
     append_array(&mut status_toml, "envelope_hash", &material.envelope_hash);
-    append_array(&mut status_toml, "claims_root", &material.merkle_root);
+    append_array(&mut status_toml, "claims_root", &merkle_root);
     append_array(
         &mut status_toml,
         "issuer_validity_status_signature",

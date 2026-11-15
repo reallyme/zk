@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm;
 use thiserror::Error;
 
 mod crypto;
@@ -20,34 +21,35 @@ use crypto::{
 
 const MODE_GENERATE: &str = "generate";
 const MODE_CHECK: &str = "check";
+const HASH_LANE_FLAG: &str = "--hash-lane";
 
 const REQUIRED_CIRCUIT_MARKERS: [CircuitMarker; 7] = [
     CircuitMarker {
-        path: "circuits/sha256/families/credential_subject_claim_v1/session/src/main.nr",
+        path: "credential_subject_claim_v1/session/src/main.nr",
         markers: &["SESS1", "SESSB1", "verify_signature"],
     },
     CircuitMarker {
-        path: "circuits/sha256/families/credential_subject_claim_v1/claim/src/main.nr",
+        path: "credential_subject_claim_v1/claim/src/main.nr",
         markers: &["BINDSUB1", "SESSB1", "CREDB1", "verify_signature"],
     },
     CircuitMarker {
-        path: "circuits/sha256/families/private_persona_claim_v1/session/src/main.nr",
+        path: "private_persona_claim_v1/session/src/main.nr",
         markers: &["PERS2", "PSESB2", "verify_signature"],
     },
     CircuitMarker {
-        path: "circuits/sha256/families/private_persona_claim_v1/credential_envelope/src/main.nr",
+        path: "private_persona_claim_v1/credential_envelope/src/main.nr",
         markers: &["ENVB1", "verify_signature"],
     },
     CircuitMarker {
-        path: "circuits/sha256/families/private_persona_claim_v1/credential_root/src/main.nr",
+        path: "private_persona_claim_v1/credential_root/src/main.nr",
         markers: &["BINDMRK1", "CREDB1", "verify_signature"],
     },
     CircuitMarker {
-        path: "circuits/sha256/families/private_persona_claim_v1/claim/src/main.nr",
+        path: "private_persona_claim_v1/claim/src/main.nr",
         markers: &["BINDSUB1", "LINK1", "PSESB2", "CREDB1", "verify_signature"],
     },
     CircuitMarker {
-        path: "circuits/sha256/families/common_credential_root_v1/issuer_credential_status/src/main.nr",
+        path: "common_credential_root_v1/issuer_credential_status/src/main.nr",
         markers: &[
             "BINDVLD1",
             "CREDB1",
@@ -62,8 +64,8 @@ where
     I: Iterator<Item = OsString>,
 {
     let args = Args::parse(args)?;
-    validate_circuit_markers(&args.repo_root)?;
-    let fixture = FixtureTree::build(BindingContext::from_environment()?)?;
+    validate_circuit_markers(&args.repo_root, args.hash_algorithm)?;
+    let fixture = FixtureTree::build(BindingContext::from_environment()?, args.hash_algorithm)?;
     match args.mode {
         Mode::Generate => fixture.write_to(&args.output_root),
         Mode::Check => fixture.check_at(&args.output_root),
@@ -74,19 +76,33 @@ struct Args {
     mode: Mode,
     output_root: PathBuf,
     repo_root: PathBuf,
+    hash_algorithm: ZkCredentialHashAlgorithm,
 }
 
 impl Args {
-    fn parse<I>(mut args: I) -> Result<Self, FixtureError>
+    fn parse<I>(args: I) -> Result<Self, FixtureError>
     where
         I: Iterator<Item = OsString>,
     {
+        let mut args = args.peekable();
         let _program = args.next();
         let mode_arg = args.next().ok_or(FixtureError::Usage)?;
         let output_root = args.next().map(PathBuf::from).ok_or(FixtureError::Usage)?;
-        let repo_root = match args.next() {
+        let repo_root = match args.next_if(|argument| argument != HASH_LANE_FLAG) {
             Some(path) => PathBuf::from(path),
             None => std::env::current_dir().map_err(|_| FixtureError::Io)?,
+        };
+        let hash_algorithm = match args.next() {
+            None => ZkCredentialHashAlgorithm::Sha256,
+            Some(flag) if flag == HASH_LANE_FLAG => {
+                let lane = args.next().ok_or(FixtureError::Usage)?;
+                ZkCredentialHashAlgorithm::ALL
+                    .iter()
+                    .copied()
+                    .find(|algorithm| lane == algorithm.as_str())
+                    .ok_or(FixtureError::Usage)?
+            }
+            Some(_) => return Err(FixtureError::Usage),
         };
         if args.next().is_some() {
             return Err(FixtureError::Usage);
@@ -95,6 +111,7 @@ impl Args {
             mode: Mode::parse(&mode_arg)?,
             output_root,
             repo_root,
+            hash_algorithm,
         })
     }
 }
@@ -128,7 +145,7 @@ pub enum FixtureError {
     Io,
     #[error("private persona distinct fixture generation failed")]
     Length,
-    #[error("usage: generate-private-persona-distinct-fixtures <generate|check> <fixture-root> [repo-root]")]
+    #[error("usage: generate-private-persona-distinct-fixtures <generate|check> <fixture-root> [repo-root] [--hash-lane <sha256|poseidon2>]")]
     Usage,
 }
 
@@ -136,7 +153,7 @@ impl FixtureError {
     pub fn audit_message(&self) -> &'static [u8] {
         match self {
             Self::Usage => {
-                b"usage: generate-private-persona-distinct-fixtures <generate|check> <fixture-root> [repo-root]\n"
+                b"usage: generate-private-persona-distinct-fixtures <generate|check> <fixture-root> [repo-root] [--hash-lane <sha256|poseidon2>]\n"
             }
             Self::FixtureMismatch => b"private persona distinct fixture check failed\n",
             _ => b"private persona distinct fixture generation failed\n",
@@ -149,10 +166,17 @@ struct CircuitMarker {
     markers: &'static [&'static str],
 }
 
-fn validate_circuit_markers(repo_root: &Path) -> Result<(), FixtureError> {
+fn validate_circuit_markers(
+    repo_root: &Path,
+    hash_algorithm: ZkCredentialHashAlgorithm,
+) -> Result<(), FixtureError> {
+    let source_root = repo_root
+        .join("circuits")
+        .join(hash_algorithm.source_dir())
+        .join("families");
     for contract in REQUIRED_CIRCUIT_MARKERS {
         let source =
-            fs::read_to_string(repo_root.join(contract.path)).map_err(|_| FixtureError::Io)?;
+            fs::read_to_string(source_root.join(contract.path)).map_err(|_| FixtureError::Io)?;
         for marker in contract.markers {
             if !source.contains(marker) {
                 return Err(FixtureError::CircuitContract);
@@ -167,7 +191,10 @@ struct FixtureTree {
 }
 
 impl FixtureTree {
-    fn build(binding_context: BindingContext) -> Result<Self, FixtureError> {
+    fn build(
+        binding_context: BindingContext,
+        hash_algorithm: ZkCredentialHashAlgorithm,
+    ) -> Result<Self, FixtureError> {
         let issuer_a = P256Key::from_scalar(&ISSUER_A_SCALAR)?;
         let issuer_b = P256Key::from_scalar(&ISSUER_B_SCALAR)?;
         let subject_a = P256Key::from_scalar(&SUBJECT_A_SCALAR)?;
@@ -175,9 +202,9 @@ impl FixtureTree {
         let persona = P256Key::from_scalar(&PERSONA_SCALAR)?;
         let wrong_persona = P256Key::from_scalar(&WRONG_PERSONA_SCALAR)?;
 
-        let shared_session = build_session(&persona, binding_context)?;
-        let direct_session = build_direct_session(&subject_a, binding_context)?;
-        let wrong_session = build_session(&wrong_persona, binding_context)?;
+        let shared_session = build_session(&persona, binding_context, hash_algorithm)?;
+        let direct_session = build_direct_session(&subject_a, binding_context, hash_algorithm)?;
+        let wrong_session = build_session(&wrong_persona, binding_context, hash_algorithm)?;
         let first_material = CredentialMaterial::try_new(0)?;
         let second_material = CredentialMaterial::try_new(1)?;
         let first = build_credential(
@@ -187,6 +214,7 @@ impl FixtureTree {
             &persona,
             &first_material,
             binding_context,
+            hash_algorithm,
         )?;
         let direct = build_direct_credential(
             "direct/credential-a",
@@ -194,6 +222,7 @@ impl FixtureTree {
             &subject_a,
             &first_material,
             binding_context,
+            hash_algorithm,
         )?;
         let wrong = build_credential(
             "wrong-persona/credential-a",
@@ -202,6 +231,7 @@ impl FixtureTree {
             &wrong_persona,
             &first_material,
             binding_context,
+            hash_algorithm,
         )?;
         let second = build_credential(
             "credential-b",
@@ -210,6 +240,7 @@ impl FixtureTree {
             &persona,
             &second_material,
             binding_context,
+            hash_algorithm,
         )?;
 
         if direct.subject_public_key != first.subject_public_key

@@ -1551,6 +1551,8 @@ dependencies = [
  "base64 0.23.1",
  "buffa",
  "p256",
+ "reallyme-crypto-poseidon2",
+ "reallyme-zk-api",
  "reallyme-zk-proto",
  "reallyme-zk-proto-codec",
  "serde_json",

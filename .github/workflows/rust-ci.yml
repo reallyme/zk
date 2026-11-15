@@ -1318,9 +1318,11 @@ jobs:
           RUSTFLAGS: -Dwarnings
         run: |
           set -euo pipefail
-          cargo run --locked -p reallyme-zk-demo-fixture-generator \
-            --bin generate-private-persona-distinct-fixtures -- generate \
-            "${REALLYME_ZK_STATUS_QUALIFIED_FIXTURE_ROOT}"
+          for lane in sha256 poseidon2; do
+            cargo run --locked -p reallyme-zk-demo-fixture-generator \
+              --bin generate-private-persona-distinct-fixtures -- generate \
+              "${REALLYME_ZK_STATUS_QUALIFIED_FIXTURE_ROOT}/${lane}" --hash-lane "${lane}"
+          done
           test_name="dispatch::tests::status_qualified_native::five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation"
           output="${RUNNER_TEMP}/platform-status-qualified-issuer-isolation.log"
           cargo test --locked -p reallyme-zk-platform-ffi --features native --lib \

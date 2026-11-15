@@ -92,6 +92,17 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
         assets.join("crs/bn254_g2").to_string_lossy().as_bytes(),
         PlatformCrsMode::FullProver,
     )?;
+    for &lane in ZkCredentialHashAlgorithm::ALL {
+        verify_lane(&context, &fixture_root.join(lane.source_dir()), lane)?;
+    }
+    Ok(())
+}
+
+fn verify_lane(
+    context: &PlatformContext,
+    fixture_root: &Path,
+    lane: ZkCredentialHashAlgorithm,
+) -> Result<(), NativeTestError> {
     let first = read_values(&fixture_root.join("direct/credential-a/claim/Prover.toml"))?;
     let second = read_values(&fixture_root.join("credential-b/claim/Prover.toml"))?;
     let issuers = [issuer(&first)?, issuer(&second)?];
@@ -127,8 +138,9 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
             transaction_data_hash: Some(fixture_bytes(&claim, "transaction_data_hash")?),
         };
         let bundle = prove_bundle(
-            &context,
+            context,
             kind,
+            lane,
             &credential_root,
             &fixture_root.join(session),
             binding,
@@ -166,7 +178,7 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
             ),
             __buffa_unknown_fields: Default::default(),
         };
-        let response = dispatch(&context, operation.clone()).map_err(NativeTestError::Dispatch)?;
+        let response = dispatch(context, operation.clone()).map_err(NativeTestError::Dispatch)?;
         match response {
             ZkProviderOperationOutcome::Success(result) => match *result {
                 ZkProviderOperationResult::StatusQualifiedClaimProofBundleVerification(report) => {
@@ -185,7 +197,7 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
         }
         let mut wrong_issuer = operation.clone();
         wrong_issuer.expected_issuer = MessageField::some(key(other_issuer));
-        require_failure(&context, wrong_issuer, ZkErrorReason::BindingMismatch)?;
+        require_failure(context, wrong_issuer, ZkErrorReason::BindingMismatch)?;
 
         for stage in ZkClaimProofBundleStage::ALL {
             let mut tampered = operation.clone();
@@ -199,7 +211,7 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
                 .get_mut(usize::from(stage.index()))
                 .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
             tamper_middle_scalar(&mut package.proof.get_or_insert_default().proof)?;
-            require_failure(&context, tampered, ZkErrorReason::InvalidProof)?;
+            require_failure(context, tampered, ZkErrorReason::InvalidProof)?;
         }
 
         let mut tampered = operation.clone();
@@ -210,7 +222,7 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
             .get_or_insert_default()
             .proof;
         tamper_middle_scalar(proof)?;
-        require_failure(&context, tampered, ZkErrorReason::InvalidProof)?;
+        require_failure(context, tampered, ZkErrorReason::InvalidProof)?;
 
         let mut wrong_root = operation;
         let root = &mut wrong_root
@@ -221,7 +233,7 @@ fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
             .first_mut()
             .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
         *first ^= 1;
-        require_failure(&context, wrong_root, ZkErrorReason::BindingMismatch)?;
+        require_failure(context, wrong_root, ZkErrorReason::BindingMismatch)?;
     }
     Ok(())
 }
@@ -256,11 +268,11 @@ fn tamper_middle_scalar(proof: &mut [u8]) -> Result<(), ZkError> {
 fn prove_bundle(
     context: &PlatformContext,
     kind: ZkClaimProofBundleKind,
+    lane: ZkCredentialHashAlgorithm,
     credential: &Path,
     session: &Path,
     binding: ZkSessionBinding,
 ) -> Result<ZkStatusQualifiedClaimProofBundle, ZkError> {
-    let lane = ZkCredentialHashAlgorithm::Sha256;
     let resolver = context.resolver(kind, lane, ZkProofSuite::PRODUCTION)?;
     let mut witnesses = Vec::new();
     for stage in ZkClaimProofBundleStage::ALL {
