@@ -22,7 +22,7 @@ use crate::{
             pack_str_with_limits, pack_uint_with_limits, pack_verify_settings,
         },
     },
-    proof_lengths::validate_expected_proof_len,
+    proof_lengths::validate_production_proof_length,
     public_input_codec::BarretenbergPublicInputCodec,
     BbExactCircuitArtifacts, BbStageArtifacts, BbStageProveRequest,
 };
@@ -119,14 +119,22 @@ impl BbapiCircuitProveCommand {
         witness_stack: &[u8],
         limits: BbapiLimits,
     ) -> Result<Self, ZkError> {
-        let mut encoded = Zeroizing::new(Vec::new());
-        reserve_prove_command_capacity(
-            &mut encoded,
+        let capacity = prove_command_capacity(
             acir_bytecode.len(),
             verification_key.len(),
             witness_stack.len(),
-            limits,
+            limits.message_bytes,
         )?;
+        let mut encoded = Zeroizing::new(Vec::new());
+        encoded
+            .try_reserve_exact(capacity)
+            .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
+        // Every append must fit the reservation. Growing this buffer after
+        // copying the witness could leave its plaintext in freed memory.
+        let limits = BbapiLimits {
+            message_bytes: capacity,
+            ..limits
+        };
         pack_array_header_with_limits(&mut encoded, 1, limits)?;
         pack_array_header_with_limits(&mut encoded, 2, limits)?;
         pack_str_with_limits(&mut encoded, "CircuitProve", limits)?;
@@ -169,27 +177,23 @@ impl BbapiCircuitProveCommand {
 
 const PROVE_COMMAND_STRUCTURAL_OVERHEAD_BYTES: usize = 1024;
 
-fn reserve_prove_command_capacity(
-    encoded: &mut Vec<u8>,
+fn prove_command_capacity(
     acir_bytecode_len: usize,
     verification_key_len: usize,
     witness_stack_len: usize,
-    limits: BbapiLimits,
-) -> Result<(), ZkError> {
+    message_bytes: usize,
+) -> Result<usize, ZkError> {
     let payload_capacity = acir_bytecode_len
         .checked_add(verification_key_len)
         .and_then(|value| value.checked_add(witness_stack_len))
         .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
-    if payload_capacity > limits.message_bytes {
+    if payload_capacity > message_bytes {
         return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
     }
-    let capacity = PROVE_COMMAND_STRUCTURAL_OVERHEAD_BYTES
+    PROVE_COMMAND_STRUCTURAL_OVERHEAD_BYTES
         .checked_add(payload_capacity)
-        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?
-        .min(limits.message_bytes);
-    encoded
-        .try_reserve_exact(capacity)
-        .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))
+        .map(|capacity| capacity.min(message_bytes))
+        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))
 }
 
 fn decode_witness_stack(witness: &[u8]) -> Result<Zeroizing<Vec<u8>>, ZkError> {
@@ -241,10 +245,7 @@ impl BbapiCircuitVerifyCommand {
         if verification_key.kind() != ArtifactKind::VerificationKey {
             return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
         }
-        if proof.proof_suite() != ZkProofSuite::PRODUCTION {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        validate_expected_proof_len(proof.circuit_ref(), proof.proof_bytes().len())?;
+        validate_production_proof_length(proof)?;
         let mut encoded = Zeroizing::new(Vec::new());
         pack_array_header(&mut encoded, 1)?;
         pack_array_header(&mut encoded, 2)?;
@@ -278,6 +279,9 @@ impl BbapiCircuitVerifyCommand {
 }
 
 mod raw_verify;
+
+#[cfg(kani)]
+mod capacity_proofs;
 
 #[cfg(kani)]
 impl BbapiCircuitVerifyCommand {

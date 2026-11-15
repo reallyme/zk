@@ -13,7 +13,11 @@ from tempfile import TemporaryDirectory
 
 CODEC_CRATE = "reallyme_zk_proto_codec"
 AUTH_PREFIX = "persona_credential_evidence_auth::"
-GROUPS = ("holder-auth", "other")
+DECODER_PREFIXES = tuple(
+    f"{AUTH_PREFIX}wire_proofs::{module}::"
+    for module in ("composition", "decoder", "merge_step", "parse_primitives")
+)
+GROUPS = ("holder-auth", "holder-decoder", "other")
 
 
 def codec_harnesses(target: Path) -> list[str]:
@@ -42,11 +46,17 @@ def main(group: str, scratch: str, options: list[str]) -> int:
         command = ["cargo", "kani", *options, "--target-dir", target_directory]
         subprocess.run([*command, "--only-codegen"], check=True)
         names = codec_harnesses(Path(target_directory))
-        holder_auth = [name for name in names if name.startswith(AUTH_PREFIX)]
-        other = [name for name in names if not name.startswith(AUTH_PREFIX)]
-        if not holder_auth or not other:
+        partitions: dict[str, list[str]] = {group: [] for group in GROUPS}
+        for name in names:
+            if name.startswith(DECODER_PREFIXES):
+                partitions["holder-decoder"].append(name)
+            elif name.startswith(AUTH_PREFIX):
+                partitions["holder-auth"].append(name)
+            else:
+                partitions["other"].append(name)
+        if not all(partitions.values()):
             raise ValueError("each codec proof partition must contain harnesses")
-        selected = holder_auth if group == "holder-auth" else other
+        selected = partitions[group]
         print(f"Codec proof partition {group}: {len(selected)} of {len(names)} harnesses", flush=True)
         filters = [argument for name in selected for argument in ("--harness", name)]
         return subprocess.run([*command, "--exact", *filters], check=False).returncode

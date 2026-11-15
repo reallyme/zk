@@ -8,7 +8,9 @@ use reallyme_zk_api::{
     errors::{ZkError, ZkErrorReason},
     proofs::{ZkProof, ZkProofSuite},
 };
-use reallyme_zk_backend_bb::{BbExactCircuitProveRequest, BbExactCircuitVerifyRequest};
+use reallyme_zk_backend_bb::{
+    validate_production_proof_length, BbExactCircuitProveRequest, BbExactCircuitVerifyRequest,
+};
 use reallyme_zk_proto_codec::{
     operation::ZkStageWitnessSource,
     result::{encode_stage_proof_response, encode_stage_verification_response},
@@ -69,6 +71,7 @@ pub(super) fn verify_claim_bundle4_exact_stage(
     expected_proof_suite: ZkProofSuite,
     expected_binding: reallyme_zk_api::proofs::ZkSessionBinding,
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
+    validate_production_proof_length(proof)?;
     let circuit_ref = proof.circuit_ref();
     let artifacts = context.claim_bundle4_exact_artifacts(circuit_ref, expected_proof_suite)?;
     context

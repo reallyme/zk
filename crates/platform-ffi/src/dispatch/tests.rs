@@ -28,6 +28,8 @@ use super::{dispatch_operation, PlatformContext, PlatformCrsMode};
 
 const DEMO_ASSET_ROOT_ENV: &str = "REALLYME_ZK_DEMO_ASSET_ROOT";
 
+#[cfg(feature = "diagnostic-stage-verification")]
+mod diagnostic_preflight;
 mod status_qualified_native;
 const DEFAULT_DEMO_ASSET_RELATIVE_ROOT: &str = "build/native/ios-demo-resources/zk_demo";
 

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::{field_is_canonical, pack_field_vector, BARRETENBERG_FIELD_BYTES};
+use super::{field_is_canonical, pack_field_vector, validate_append, BARRETENBERG_FIELD_BYTES};
 use reallyme_zk_api::errors::ZkErrorReason;
 
 #[kani::proof]
@@ -57,4 +57,24 @@ fn raw_field_framing_preserves_every_byte_and_field_order() {
     let field = byte_index / WIDTH;
     let wire_index = 1 + field * (BIN_HEADER + WIDTH) + BIN_HEADER + byte_index % WIDTH;
     assert_eq!(encoded[wire_index], raw[byte_index]);
+}
+
+#[kani::proof]
+fn command_append_requires_every_byte_to_fit_the_reserved_limit() {
+    let (current, additional, limit): (usize, usize, usize) = kani::any();
+    let mathematical_end = u128::try_from(current).unwrap() + u128::try_from(additional).unwrap();
+    let expected = if mathematical_end <= u128::try_from(limit).unwrap() {
+        Ok(())
+    } else if usize::try_from(mathematical_end).is_ok() {
+        Err(ZkErrorReason::MessageTooLarge)
+    } else {
+        Err(ZkErrorReason::LengthOverflow)
+    };
+    let actual = validate_append(current, additional, limit).map_err(|error| error.reason());
+    assert_eq!(actual, expected);
+    kani::cover!(
+        additional > 0 && usize::try_from(mathematical_end) == Ok(limit) && actual.is_ok()
+    );
+    kani::cover!(actual == Err(ZkErrorReason::MessageTooLarge));
+    kani::cover!(actual == Err(ZkErrorReason::LengthOverflow));
 }

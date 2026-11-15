@@ -11,9 +11,30 @@ use reallyme_zk_api::{
 };
 
 use super::{
-    validate_bundle_lengths, validate_expected_proof_len, ZkCredentialHashAlgorithm as Lane,
-    ZkErrorReason,
+    validate_bundle_lengths, validate_expected_proof_len, ZkCircuitRef, ZkCircuitStage,
+    ZkCredentialHashAlgorithm as Lane, ZkErrorReason,
 };
+
+#[kani::proof]
+fn diagnostic_bundle4_admits_only_the_pinned_length() {
+    let (lane, profile, expected) = match (kani::any::<bool>(), kani::any::<bool>()) {
+        (true, true) => (Lane::Sha256, Profile::CredentialSubjectClaimV1, 9_920),
+        (true, false) => (Lane::Sha256, Profile::PrivatePersonaClaimV1, 10_304),
+        (false, true) => (Lane::Poseidon2, Profile::CredentialSubjectClaimV1, 9_920),
+        (false, false) => (Lane::Poseidon2, Profile::PrivatePersonaClaimV1, 9_920),
+    };
+    let circuit = ZkCircuitRef::new(lane, profile.family(), ZkCircuitStage::ClaimBundle4);
+    let length: usize = kani::any();
+    let result = validate_expected_proof_len(circuit, length);
+    assert_eq!(
+        result.err().map(|error| error.reason()),
+        (length != expected).then_some(ZkErrorReason::InvalidProofEncoding)
+    );
+    kani::cover!(
+        result.is_ok() && lane == Lane::Sha256 && profile == Profile::PrivatePersonaClaimV1
+    );
+    kani::cover!(result.is_err() && expected == 9_920 && length == 10_304);
+}
 
 #[kani::proof]
 fn pinned_common_root_proof_lengths_apply_to_every_slot_and_lane() {

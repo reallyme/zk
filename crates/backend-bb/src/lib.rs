@@ -48,7 +48,8 @@ pub use persona_credential_evidence_provider::{
     BarretenbergPersonaCredentialEvidenceProvider,
 };
 pub use proof_lengths::{
-    validate_claim_bundle_proof_lengths, validate_status_qualified_proof_lengths,
+    validate_claim_bundle_proof_lengths, validate_production_proof_length,
+    validate_status_qualified_proof_lengths,
 };
 pub use provider::{
     BarretenbergArtifactResolver, BarretenbergArtifactStore, BarretenbergBundleProvider,

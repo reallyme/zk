@@ -168,6 +168,36 @@ fn gzip_decoder_rejects_corruption_without_returning_plaintext() -> Result<(), Z
     Ok(())
 }
 
+#[test]
+fn gzip_decoder_checks_the_trailer_at_the_production_witness_limit() -> Result<(), ZkError> {
+    let witness = vec![0x17; MAX_WITNESS_BYTES];
+    let mut compressed = gzip_bytes(&witness)?;
+    let decoded = decode_gzip_with_limit(
+        &compressed,
+        MAX_WITNESS_BYTES,
+        ZkErrorReason::WitnessTooLarge,
+        ZkErrorReason::InvalidProofEncoding,
+    )?;
+    assert_eq!(decoded.as_slice(), witness.as_slice());
+
+    // The size matches exactly. The decoder still has to read the trailer
+    // before it can return the witness to the command builder.
+    let trailer_end = compressed
+        .last_mut()
+        .ok_or(ZkError::new(ZkErrorReason::BackendFailure))?;
+    *trailer_end ^= 0xff;
+    let error = decode_gzip_with_limit(
+        &compressed,
+        MAX_WITNESS_BYTES,
+        ZkErrorReason::WitnessTooLarge,
+        ZkErrorReason::InvalidProofEncoding,
+    )
+    .err()
+    .ok_or(ZkError::new(ZkErrorReason::BackendFailure))?;
+    assert_eq!(error.reason(), ZkErrorReason::InvalidProofEncoding);
+    Ok(())
+}
+
 fn prove_response(
     public_inputs: &[u8],
     proof: &[u8],

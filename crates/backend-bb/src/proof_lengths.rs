@@ -8,6 +8,7 @@ use reallyme_zk_api::{
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm},
     claim_bundle::{ZkClaimProofBundle, ZkStatusQualifiedClaimProofBundle},
     errors::{ZkError, ZkErrorReason},
+    proofs::ZkProof,
 };
 
 #[cfg(test)]
@@ -15,6 +16,13 @@ mod tests;
 
 #[cfg(kani)]
 mod proofs;
+
+/// Checks the length of a compact proof for its exact production circuit.
+/// Verification adapters can run this before resolving the program or key.
+pub fn validate_production_proof_length(proof: &ZkProof) -> Result<(), ZkError> {
+    proof.proof_suite().require_production()?;
+    validate_expected_proof_len(proof.circuit_ref(), proof.proof_bytes().len())
+}
 
 /// Checks all four claim-bundle proof lengths against the production ABI.
 ///

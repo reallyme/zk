@@ -3,7 +3,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use buffa::{EncodeSink, Message, MessageField, SizeCache};
-use reallyme_zk_proto::generated::proto::reallyme::zk::v1::ZkPersonaCredentialEvidencePresentation;
+use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
+    ZkPersonaCredentialEvidencePresentation,
+    ZkPersonaCredentialEvidenceVerifierRequestV1 as RequestWire,
+};
 
 use super::{
     decode_persona_credential_evidence_presentation_auth,
@@ -146,16 +149,32 @@ fn assert_digest_bytes<const N: usize>(observed: &[[u8; 32]; N], expected: &[[u8
 }
 
 #[kani::proof]
-#[kani::unwind(38)]
+#[kani::unwind(14)]
+#[kani::stub(<Request as core::ops::Drop>::drop, drop_request_after_write)]
+#[kani::stub(<RequestWire as core::ops::Drop>::drop, drop_request_wire_after_write)]
 fn generated_request_writer_emits_exact_canonical_fields() {
     assert_request_writer::<false>();
 }
 
 #[kani::proof]
-#[kani::unwind(38)]
+#[kani::unwind(14)]
+#[kani::stub(<Request as core::ops::Drop>::drop, drop_request_after_write)]
+#[kani::stub(<RequestWire as core::ops::Drop>::drop, drop_request_wire_after_write)]
 fn nested_request_writer_preserves_the_payload() {
     assert_request_writer::<true>();
 }
+
+#[allow(
+    dead_code,
+    reason = "Erasure after the writer assertions is outside their scope"
+)]
+fn drop_request_after_write(_: &mut Request) {}
+
+#[allow(
+    dead_code,
+    reason = "Erasure after the writer assertions is outside their scope"
+)]
+fn drop_request_wire_after_write(_: &mut RequestWire) {}
 
 fn assert_request_writer<const NESTED: bool>() {
     const REQUEST_TAG: u8 = 0x4a;

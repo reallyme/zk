@@ -9,7 +9,7 @@ use reallyme_zk_api::{
     proofs::{ZkProof, ZkProofSuite},
 };
 #[cfg(feature = "diagnostic-stage-verification")]
-use reallyme_zk_backend_bb::BbStageVerifyRequest;
+use reallyme_zk_backend_bb::{validate_production_proof_length, BbStageVerifyRequest};
 use reallyme_zk_backend_bb::{
     BarretenbergArtifactResolver, BbStageProveRequest, LinkedBarretenbergBackend,
 };
@@ -170,7 +170,9 @@ pub(super) fn verify_stage(
         Err(error) => {
             #[cfg(feature = "diagnostic-exact-source")]
             {
-                if error.reason() == ZkErrorReason::UnsupportedCircuit {
+                if error.reason() == ZkErrorReason::UnsupportedCircuit
+                    && circuit_ref.stage == reallyme_zk_api::circuits::ZkCircuitStage::ClaimBundle4
+                {
                     return exact_source::verify_claim_bundle4_exact_stage(
                         context,
                         request_bytes,
@@ -183,6 +185,7 @@ pub(super) fn verify_stage(
             return Err(error);
         }
     };
+    validate_production_proof_length(proof)?;
     let resolver = context.resolver(
         profile,
         circuit_ref.credential_hash_algorithm,

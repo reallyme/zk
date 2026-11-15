@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Extend early admission checks to diagnostic exact-source verification and bound witness generation and proving under the supported ingress limits. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Bound witness generation and the execution of the linked prover beyond the checked [native command limits](#native-proving-command-limits). Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2363,6 +2363,41 @@ malformed last proof and observes no resolver calls. The native operation
 regression checks that all twenty standalone fixtures produce a typed
 encoding error one byte below and above their exact length.
 
+### Diagnostic stage proof lengths
+
+The opt-in diagnostic stage operation preflights proof length before
+resolving the compact stage key or loading the exact-source four-claim
+artifacts. Both paths use the same suite and exact length check as the
+linked compact command builder. Kani checks the four-claim lengths for
+every `usize` input against an independent table for both profiles and hash
+lanes. The native operation regression uses a regular file as the artifact
+root. In every profile and lane, compact session and four-claim proofs one
+byte below or above their pinned lengths fail with `InvalidProofEncoding`.
+Proofs with the pinned lengths reach artifact lookup and fail with
+`ArtifactMismatch`.
+
+### Native proving command limits
+
+Both linked proving paths bound expanded ACIR to 64 MiB and expanded
+witness stacks to 4 MiB. The decompressor counts through zeroizing
+scratch storage and allows one extra decoded byte to distinguish an exact
+limit from excess output. It reserves the counted size and checks every
+second-pass chunk before copying it. A successful second pass copies exactly
+the counted size. The prove command reserves space after checked payload
+and framing arithmetic. Its MessagePack appends use the reservation as
+their limit, so appending private witness bytes cannot grow the buffer.
+
+Kani checks the read budget, chunk length arithmetic, command reservation,
+and append limits for every `usize` input on its 64-bit target. A two-chunk
+model exercises the real reader loop with arbitrary chunk bytes, sizes
+from one through four bytes, every cap, and either EOF or an I/O error
+after the chunks. Only admitted chunks reach the copy callback. The model
+uses the `Read` and `Vec` contracts. Native gzip tests check the exact
+witness limit, a stream one byte over it, and trailer validation at the
+limit. These checks cover the Rust-owned buffers and command boundary.
+Witness execution, compression-library internals, and native prover
+runtime require separate bounds.
+
 ### Common-credential-root resource admission
 
 The operation codec admits exactly nine canonical slots. Each proof buffer
@@ -2433,11 +2468,12 @@ request mix, cold artifact access, and competing proof work.
 
 ## Kani execution limits
 
-CI runs every library harness in the matrix. The two codec jobs partition
-the compiled inventory by the holder-authentication module. They use exact
-Kani harness names and the same crate features, and the aggregate check
-requires both jobs and every other crate job to pass. A harness timeout
-fails its job and leaves the other jobs running.
+CI runs every library harness in the matrix. The three codec jobs partition
+the compiled inventory into the holder decoder, the remaining
+holder-authentication modules, and the other codec modules. Each entry goes
+to exactly one partition. The jobs use exact Kani harness names and the same
+crate features. The aggregate check requires every job to pass. A harness
+timeout fails its job and leaves the other jobs running.
 The individual limit gives the log a specific harness and result before
 the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
 
@@ -2459,29 +2495,46 @@ the runner cancels externally can still lose the artifact.
 | --- | ---: | ---: | ---: | ---: |
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
-| Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 23 passed, 7 min 51 s |
+| Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
-| Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 39 passed, 22 min 18 s |
-| Protobuf codec, other modules | 12 minutes | 25 minutes | 45 minutes | 61 passed, 12 min 10 s |
+| Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
+| Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |
+| Protobuf codec, other modules | 12 minutes | 25 minutes | 45 minutes | 61 passed, 22 min 22 s |
 | Root-status authority | 12 minutes | 15 minutes | 35 minutes | 1 passed, 17 s |
 
 The measured suites include the proof build. The 99-harness unpartitioned
 codec run reached the 25-minute cap with 60 verified harnesses and zero
 reported solver failures. The longest completed harness took 5 minutes
 28 seconds. Workspace validation ran alongside the first part of this local
-run. The new jobs each retain a 25-minute cap, including compilation and
+run. The codec jobs each retain a 25-minute cap, including compilation and
 proof discovery. The fixed-prefix and timestamp proofs took about 42 and
 5 seconds in the targeted run. The previous combined request loop took
 328 seconds in the unpartitioned run. The exact-byte equality proof still
 executes the full production comparison through the maximum request length.
-The two codec partitions passed locally with Kani 0.68.0 and Crypto 0.4.2.
-The compiled inventories confirm that the selected names are disjoint and
-cover all 100 current harnesses. The runs partly overlapped on one Mac.
-The holder-authentication partition finished 2 minutes 42 seconds before
-its suite cap. Cold hosted runs are needed to measure the margin on Linux.
-The other rows use the status-tree and credential framing revision. These
-are local macOS results with the configured
-two workers per crate, except for the status authority, which uses one.
+Both partition layouts passed all 100 harnesses with Kani 0.68.0 and
+Crypto 0.4.2. The three current job logs cover the same names exactly once.
+Splitting the 39 holder-authentication harnesses into two jobs allowed
+both to finish in 16 minutes 6 seconds in the local concurrent run. The
+previous single job took 22 minutes 18 seconds. The other codec job took
+22 minutes 22 seconds alongside the new jobs and the Barretenberg suite.
+Its full request comparison took 508 seconds. This left 2 minutes
+38 seconds before the suite deadline. Cold hosted runs are needed to
+measure the margin on Linux.
+The generated issuance and expiry parser-loop harnesses now write the
+timestamp into fixed symbolic storage. This removes the test's temporary
+allocation and suffix copy while retaining arbitrary `u64` timestamps,
+the same suffix domain, and the checks on the real generated parser. The
+targeted harnesses passed in 83 to 88 seconds with other local proof
+jobs running. They took about 97 seconds each in the previous full suite.
+The standalone and nested request-writer harnesses still check every
+canonical byte and the total size against the generated writers. Those
+harnesses model erasure after their assertions. The standalone writer took
+134 seconds and the nested writer took 172 seconds in the targeted run,
+compared with 182 and 245 seconds in the previous full suite.
+The API, artifacts, platform FFI, and root-status authority timings come
+from the status-tree and credential framing revision. These are macOS
+results with two workers per job, except for the status authority, which
+uses one. The adapter ran alongside the codec jobs and linked tests.
 The longest proof in the API run was the five-stage prepared dispatch at
 8 minutes 55 seconds.
 

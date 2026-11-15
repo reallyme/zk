@@ -54,30 +54,19 @@ pub(super) fn decode_gzip_with_limit(
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
 
-    let read_limit = u64::try_from(max_bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?
-        .checked_add(1)
-        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+    let read_limit = gzip_read_limit(max_bytes)?;
     // A growing Vec can free a former backing allocation while it contains
     // plaintext witness bytes. Count through a zeroizing scratch buffer first,
     // then allocate the exact size and forbid growth during the second pass.
     let mut scratch = Zeroizing::new([0_u8; DECOMPRESSION_CHUNK_BYTES]);
-    let mut decoder = GzDecoder::new(compressed).take(read_limit);
-    let mut decoded_len = 0_usize;
-    loop {
-        let count = decoder
-            .read(scratch.as_mut())
-            .map_err(|_| ZkError::new(malformed_reason))?;
-        if count == 0 {
-            break;
-        }
-        decoded_len = decoded_len
-            .checked_add(count)
-            .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
-        if decoded_len > max_bytes {
-            return Err(ZkError::new(too_large_reason));
-        }
-    }
+    let decoded_len = read_bounded_chunks(
+        GzDecoder::new(compressed).take(read_limit),
+        scratch.as_mut(),
+        max_bytes,
+        too_large_reason,
+        malformed_reason,
+        |_| {},
+    )?;
     if decoded_len == 0 {
         return Err(ZkError::new(malformed_reason));
     }
@@ -86,26 +75,67 @@ pub(super) fn decode_gzip_with_limit(
     decoded
         .try_reserve_exact(decoded_len)
         .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
-    let mut decoder = GzDecoder::new(compressed).take(read_limit);
-    loop {
-        let count = decoder
-            .read(scratch.as_mut())
-            .map_err(|_| ZkError::new(malformed_reason))?;
-        if count == 0 {
-            break;
-        }
-        let next_len = decoded
-            .len()
-            .checked_add(count)
-            .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
-        if next_len > decoded_len || next_len > decoded.capacity() {
-            return Err(ZkError::new(malformed_reason));
-        }
-        decoded.extend_from_slice(&scratch[..count]);
-    }
-    if decoded.len() != decoded_len {
+    let capacity = decoded.capacity().min(decoded_len);
+    let copied = read_bounded_chunks(
+        GzDecoder::new(compressed).take(gzip_read_limit(capacity)?),
+        scratch.as_mut(),
+        capacity,
+        malformed_reason,
+        malformed_reason,
+        |chunk| decoded.extend_from_slice(chunk),
+    )?;
+    if copied != decoded_len {
         return Err(ZkError::new(malformed_reason));
     }
 
     Ok(decoded)
 }
+
+fn gzip_read_limit(max_bytes: usize) -> Result<u64, ZkError> {
+    // A byte beyond the cap distinguishes an oversized stream from an
+    // exact-size stream whose decoder still needs to validate the trailer.
+    u64::try_from(max_bytes)
+        .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?
+        .checked_add(1)
+        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))
+}
+
+fn read_bounded_chunks(
+    mut reader: impl Read,
+    scratch: &mut [u8],
+    max_bytes: usize,
+    too_large_reason: ZkErrorReason,
+    malformed_reason: ZkErrorReason,
+    mut on_chunk: impl FnMut(&[u8]),
+) -> Result<usize, ZkError> {
+    let mut decoded_len = 0_usize;
+    loop {
+        let count = reader
+            .read(scratch)
+            .map_err(|_| ZkError::new(malformed_reason))?;
+        if count == 0 {
+            return Ok(decoded_len);
+        }
+        decoded_len = next_decoded_length(decoded_len, count, max_bytes, too_large_reason)?;
+        let chunk = scratch.get(..count).ok_or(ZkError::new(malformed_reason))?;
+        on_chunk(chunk);
+    }
+}
+
+fn next_decoded_length(
+    decoded_len: usize,
+    count: usize,
+    max_bytes: usize,
+    too_large_reason: ZkErrorReason,
+) -> Result<usize, ZkError> {
+    let next = decoded_len
+        .checked_add(count)
+        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+    if next > max_bytes {
+        return Err(ZkError::new(too_large_reason));
+    }
+    Ok(next)
+}
+
+#[cfg(kani)]
+mod proofs;

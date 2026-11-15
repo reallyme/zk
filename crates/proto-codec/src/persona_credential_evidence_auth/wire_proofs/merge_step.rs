@@ -131,15 +131,21 @@ fn assert_request_time_step<const ISSUE: bool>() {
     populate_request_prefix(&mut wire, &digests, digests.len());
 
     let timestamp: u64 = kani::any();
-    let suffix: [u8; MAX_TIMESTAMP_FIELD_BYTES] = kani::any();
+    // The writer changes only the tag and varint prefix. The untouched
+    // symbolic bytes represent any suffix the merge step must leave unread.
+    let mut input: [u8; 2 * MAX_TIMESTAMP_FIELD_BYTES] = kani::any();
+    input[0] = if ISSUE { 0x48 } else { 0x50 };
+    let mut output = &mut input[1..MAX_TIMESTAMP_FIELD_BYTES];
+    encode_varint(timestamp, &mut output);
+    let width = MAX_TIMESTAMP_FIELD_BYTES
+        .checked_sub(output.len())
+        .expect("the writer only consumes output space");
     let suffix_len = usize::from(kani::any::<u8>());
-    kani::assume(suffix_len <= suffix.len());
-    let mut input = Vec::with_capacity(2 * MAX_TIMESTAMP_FIELD_BYTES);
-    input.push(if ISSUE { 0x48 } else { 0x50 });
-    encode_varint(timestamp, &mut input);
-    let width = input.len();
-    input.extend_from_slice(&suffix[..suffix_len]);
-    merge_and_check_suffix(&mut wire, &input, width, REQUEST_WIRE_LIMIT);
+    kani::assume(suffix_len <= MAX_TIMESTAMP_FIELD_BYTES);
+    let length = width
+        .checked_add(suffix_len)
+        .expect("the prefix and suffix each fit a timestamp field");
+    merge_and_check_suffix(&mut wire, &input[..length], width, REQUEST_WIRE_LIMIT);
 
     assert_eq!(
         (wire.protocol.to_i32(), wire.response_mode.to_i32()),

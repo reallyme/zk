@@ -119,7 +119,7 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   const codecPackage = "reallyme-zk-proto-codec";
   const codecRows = rows.filter((row) => row[1] === codecPackage);
   assert.deepEqual(codecRows.map((row) => /^ {12}shard: (\S+)$/mu.exec(row[0])?.[1]), [
-    "holder-auth", "other",
+    "holder-auth", "holder-decoder", "other",
   ]);
   assert.ok(codecRows.every((row) => /^ {12}features: native$/mu.test(row[0])));
   assert.ok(codecRows.every((row) => /^ {12}stubbing: true$/mu.test(row[0])));
@@ -156,6 +156,10 @@ test("codec proof partitions cover the compiled inventory with exact names", () 
   const names = [
     "persona_credential_evidence_auth::proofs::verified_holder",
     "persona_credential_evidence_auth::proofs::verified_holders",
+    "persona_credential_evidence_auth::wire_proofs::composition::holder_parser",
+    "persona_credential_evidence_auth::wire_proofs::decoder::holder_field",
+    "persona_credential_evidence_auth::wire_proofs::merge_step::canonical_field",
+    "persona_credential_evidence_auth::wire_proofs::parse_primitives::wire_type",
     "operation::proofs::strict_wire",
     "persona_credential_evidence_presentation::proofs::verify_exchange",
   ];
@@ -196,14 +200,19 @@ if (args.includes("--only-codegen")) {
         KANI_SUITE_MINUTES: "1",
       },
     });
-    const selections = ["holder-auth", "other"].map((group) => {
+    const selections = ["holder-auth", "holder-decoder", "other"].map((group) => {
       const result = runPartition(group);
       assert.ifError(result.error);
       assert.equal(result.status, 0, result.stdout);
       assert.equal(result.stdout, readFileSync(join(directory, `kani-reallyme-zk-proto-codec-${group}.log`), "utf8"));
       return [...result.stdout.matchAll(/^verified (.+)$/gmu)].map((match) => match[1]);
     });
-    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2)]);
+    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2, 6), names.slice(6)]);
+    const missingDecoder = runPartition("holder-auth", [...names.slice(0, 2), ...names.slice(6)]);
+    assert.ifError(missingDecoder.error);
+    assert.equal(missingDecoder.status, 1);
+    assert.match(missingDecoder.stdout, /each codec proof partition must contain harnesses/u);
+    assert.doesNotMatch(missingDecoder.stdout, /^verified /mu);
     const invalid = runPartition("holder-auth", [...names, names[0]]);
     assert.ifError(invalid.error);
     assert.equal(invalid.status, 1);
