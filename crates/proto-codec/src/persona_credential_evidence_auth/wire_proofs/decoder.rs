@@ -91,17 +91,23 @@ fn generated_field_decoders_preserve_the_single_byte_enum_numbers() {
     let bytes = [id, SENTINEL];
     let raw = i32::from(id);
 
+    let (previous_protocol, previous_mode): (i32, i32) = kani::any();
     let mut request = pb::ZkPersonaCredentialEvidenceVerifierRequestV1::default();
+    request.protocol = previous_protocol.into();
+    request.response_mode = previous_mode.into();
     let protocol: bool = kani::any();
     merge_field(
         &mut request,
         Tag::new(if protocol { 1 } else { 2 }, WireType::Varint),
         &bytes,
     );
-    assert_eq!(request.protocol.to_i32(), if protocol { raw } else { 0 });
+    assert_eq!(
+        request.protocol.to_i32(),
+        if protocol { raw } else { previous_protocol }
+    );
     assert_eq!(
         request.response_mode.to_i32(),
-        if protocol { 0 } else { raw }
+        if protocol { previous_mode } else { raw }
     );
 
     let mut auth = pb::ZkPersonaCredentialEvidencePresentationAuthV1::default();

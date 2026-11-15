@@ -1392,10 +1392,14 @@ symbolic byte position and the total length against independent field
 tags, digest contents, scalar ordinals and timestamp varints. It verifies
 the omitted zero issue time and the 210- and 230-byte request endpoints.
 The holder-authentication encoding has exactly 104 bytes in both modes.
-With the holder authentication as the only field set on the generated
-presentation, its writer emits the correct field tag and length and the
-same 104 payload bytes. The nested writer proof ranges over both modes,
-arbitrary contents of all three digests, and every byte position.
+The nested writer harnesses check each message in a generated
+presentation with that field set. The holder case checks tag 10, its
+length, and the same 104 payload bytes over both modes, arbitrary contents
+of all three digests, and every byte position. The request case checks
+tag 9, the two-byte length varint, and the same 210 through 230 payload
+bytes over all supported protocol and response-mode pairs, arbitrary
+digests, and every valid timestamp interval. Each case checks the
+reported size and the emitted stream independently.
 
 The decoder harnesses check a single field on the generated handlers.
 They verify canonical tag selection, all nine digest fields, the three
@@ -1415,6 +1419,31 @@ timestamp width and the omitted zero issue time. It checks that the loop
 visits the fields in order, consumes their exact widths, and ends at the
 message boundary. The individual field proofs check the actual generated
 handlers, including digest bytes and timestamp values.
+
+For a contiguous input within the request byte limit, Kani also checks
+the actual Buffa digest merge with a 32-byte length prefix and a fresh
+destination. A complete field copies the exact payload and leaves the
+original suffix in place. An incomplete field fails without populating
+the destination. For one-byte enum values, the actual decoder consumes
+exactly that byte independently of the suffix. A separate proof checks
+every wire type and field number under the shared parser's zero
+unknown-field allowance. Buffa rejects the field before reading any
+payload or charging the element memory budget, including for unknown
+groups.
+
+The generated digest steps start with the earlier fields already
+populated. Kani verifies that the next digest lands in its own field,
+preserves the previously parsed fields, and leaves the following bytes
+unconsumed. A holder harness covers all three roles. Six independent
+request harnesses check one tag each with arbitrary digests and earlier
+scalar values. An isolated mutation that reset the holder mode while
+decoding the status digest failed the mode-preservation assertion.
+The generated request enum proof preserves the original unselected
+enum over all `i32` values. The timestamp step starts with all six
+digest fields populated, then preserves the digest fields, protocol,
+response mode, and unselected timestamp for either selected timestamp
+field and every `u64` value. It checks every suffix length through the
+maximum size of the following timestamp field.
 
 Both entry points use the shared canonical wire gate to require the parsed
 message to re-encode to the exact received bytes before typed validation.
@@ -1808,6 +1837,15 @@ canonicality harness hit the six-minute local cap, even when varying one
 digest byte. The generated field checks, merge-loop model, outer writer,
 and signing handoff have separate results. A proof of their full decoder
 composition remains open.
+
+Separate attempts to instantiate the complete request and holder parsers
+with generated owners also hit the five-minute local cap. The field-step
+proofs check how each real handler preserves the owner accumulated by
+earlier iterations. The request digest proofs assign one tag per
+harness to avoid analyzing all six allocation paths together. They
+passed in 35 to 39 seconds each. The targeted holder digest, request
+timestamp, and nested request writer harnesses passed in 107, 138, and
+236 seconds respectively.
 
 The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 

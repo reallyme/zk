@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{EncodeSink, Message, SizeCache};
+use buffa::{EncodeSink, Message, MessageField, SizeCache};
+use reallyme_zk_proto::generated::proto::reallyme::zk::v1::ZkPersonaCredentialEvidencePresentation;
 
 use super::{
     decode_persona_credential_evidence_presentation_auth,
@@ -19,6 +20,12 @@ mod decoder;
 
 #[path = "wire_proofs/composition.rs"]
 mod composition;
+
+#[path = "wire_proofs/parse_primitives.rs"]
+mod parse_primitives;
+
+#[path = "wire_proofs/merge_step.rs"]
+mod merge_step;
 
 #[cfg(any(feature = "native", feature = "wasm"))]
 #[path = "wire_proofs/admitted.rs"]
@@ -138,6 +145,19 @@ fn assert_digest_bytes<const N: usize>(observed: &[[u8; 32]; N], expected: &[[u8
 #[kani::proof]
 #[kani::unwind(38)]
 fn generated_request_writer_emits_exact_canonical_fields() {
+    assert_request_writer::<false>();
+}
+
+#[kani::proof]
+#[kani::unwind(38)]
+fn nested_request_writer_preserves_the_payload() {
+    assert_request_writer::<true>();
+}
+
+fn assert_request_writer<const NESTED: bool>() {
+    const REQUEST_TAG: u8 = 0x4a;
+    const NESTED_HEADER_BYTES: usize = 3;
+    let header_len = if NESTED { NESTED_HEADER_BYTES } else { 0 };
     let mode_id: u8 = kani::any();
     kani::assume((1..=7).contains(&mode_id));
     let direct = mode_id == 1;
@@ -169,26 +189,45 @@ fn generated_request_writer_emits_exact_canonical_fields() {
     } else {
         1 + varint_len(issued)
     };
-    let expected_len = REQUEST_INTERVAL_START + issued_field_len + 1 + varint_len(expires);
+    let request_len = REQUEST_INTERVAL_START + issued_field_len + 1 + varint_len(expires);
+    let expected_len = header_len + request_len;
     kani::assume(position < expected_len);
-    let expected = match position {
-        0..REQUEST_DIGESTS_START => [0x08, protocol_id, 0x10, mode_id][position],
-        REQUEST_DIGESTS_START..REQUEST_INTERVAL_START => {
-            digest_byte([0x1a, 0x22, 0x2a, 0x32, 0x3a, 0x42], &digests, position - 4)
-        }
-        _ => {
-            let index = position - REQUEST_INTERVAL_START;
-            if index < issued_field_len {
-                timestamp_byte(0x48, issued, index)
-            } else {
-                timestamp_byte(0x50, expires, index - issued_field_len)
+    let expected = if position < header_len {
+        timestamp_byte(
+            REQUEST_TAG,
+            u64::try_from(request_len).expect("bounded nested payload"),
+            position,
+        )
+    } else {
+        let offset = position - header_len;
+        match offset {
+            0..REQUEST_DIGESTS_START => [0x08, protocol_id, 0x10, mode_id][offset],
+            REQUEST_DIGESTS_START..REQUEST_INTERVAL_START => digest_byte(
+                [0x1a, 0x22, 0x2a, 0x32, 0x3a, 0x42],
+                &digests,
+                offset - REQUEST_DIGESTS_START,
+            ),
+            _ => {
+                let index = offset - REQUEST_INTERVAL_START;
+                if index < issued_field_len {
+                    timestamp_byte(0x48, issued, index)
+                } else {
+                    timestamp_byte(0x50, expires, index - issued_field_len)
+                }
             }
         }
     };
-    assert_generated_byte(&wire, position, expected_len, expected);
-    kani::cover!(issued == 0 && expires == 1 && position == 209);
-    kani::cover!(issued == u64::MAX - 1 && expires == u64::MAX && position == 229);
-    kani::cover!(mode_id == 7 && position == 3);
+    if NESTED {
+        let mut outer = ZkPersonaCredentialEvidencePresentation::default();
+        outer.verifier_request = MessageField::some(wire);
+        assert_generated_byte(&outer, position, expected_len, expected);
+    } else {
+        assert_generated_byte(&wire, position, expected_len, expected);
+    }
+    kani::cover!(position == header_len.saturating_sub(1));
+    kani::cover!(issued == 0 && expires == 1 && position == header_len + 209);
+    kani::cover!(issued == u64::MAX - 1 && expires == u64::MAX && position == header_len + 229);
+    kani::cover!(mode_id == 7 && position == header_len + 3);
 }
 
 #[kani::proof]
