@@ -55,4 +55,6 @@ pub(super) enum ClaimAcirErrorReason {
     MissingPreparedIntervalOrder,
     MissingPreparedStartContainment,
     MissingPreparedEndContainment,
+    MissingPreparedStatusIndexBound,
+    MissingPreparedStatusListBounds,
 }

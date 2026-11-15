@@ -25,6 +25,7 @@ const TAG: &[u8] = b"BINDVLD1";
 const SHA_BLOCKS: usize = 3;
 const PREPARED_FROM: Witness = Witness(160);
 const PREPARED_UNTIL: Witness = Witness(161);
+const MAX_STATUS_LENGTH: u64 = 1_000_000;
 
 #[derive(Clone, Copy)]
 pub(crate) struct SignedStatusInputs {
@@ -37,6 +38,13 @@ pub(crate) struct SignedStatusInputs {
     pub(crate) url_hash: u32,
     pub(crate) list_id: u32,
     pub(crate) purpose: Witness,
+    pub(crate) scope: StatusScope,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum StatusScope {
+    SignedValidity,
+    CurrentState { length: Witness },
 }
 
 pub(crate) fn prove(
@@ -95,6 +103,7 @@ pub(crate) fn prove(
         return Err(invalid);
     }
     prove_intervals(opcodes, &equations, inputs)?;
+    prove_status_index(opcodes, &equations, inputs)?;
     Ok(())
 }
 
@@ -129,27 +138,115 @@ fn prove_intervals(
             ClaimAcirErrorReason::MissingPreparedEndContainment,
         ),
     ] {
-        interval_constraint(opcodes, equations, lower, upper, strict)
-            .ok_or(ClaimAcirError(missing))?;
+        comparison_constraint(
+            opcodes,
+            equations,
+            Operand::Witness(lower),
+            Operand::Witness(upper),
+            strict,
+        )
+        .ok_or(ClaimAcirError(missing))?;
     }
     Ok(())
 }
 
-fn interval_constraint(
+fn prove_status_index(
     opcodes: &[Opcode<F>],
     equations: &Equations<'_>,
-    lower: Witness,
-    upper: Witness,
+    inputs: SignedStatusInputs,
+) -> Result<(), ClaimAcirError> {
+    let list_bound = match inputs.scope {
+        StatusScope::SignedValidity => Operand::Literal(MAX_STATUS_LENGTH),
+        StatusScope::CurrentState { length } => {
+            let bounded = comparison_constraint(
+                opcodes,
+                equations,
+                Operand::Witness(length),
+                Operand::Literal(MAX_STATUS_LENGTH),
+                false,
+            )
+            .is_some();
+            let positive = nonzero(opcodes, equations, length)
+                || comparison_constraint(
+                    opcodes,
+                    equations,
+                    Operand::Literal(0),
+                    Operand::Witness(length),
+                    true,
+                )
+                .is_some();
+            if !bounded || !positive {
+                return Err(ClaimAcirError(
+                    ClaimAcirErrorReason::MissingPreparedStatusListBounds,
+                ));
+            }
+            Operand::Witness(length)
+        }
+    };
+    comparison_constraint(
+        opcodes,
+        equations,
+        Operand::Witness(inputs.status_index),
+        list_bound,
+        true,
+    )
+    .ok_or(ClaimAcirError(
+        ClaimAcirErrorReason::MissingPreparedStatusIndexBound,
+    ))?;
+    Ok(())
+}
+
+fn nonzero(opcodes: &[Opcode<F>], equations: &Equations<'_>, input: Witness) -> bool {
+    if !equations.fits(input, u64::BITS) {
+        return false;
+    }
+    opcodes.iter().any(|opcode| {
+        let Opcode::AssertZero(expression) = opcode else {
+            return false;
+        };
+        let [(coefficient, left, right)] = expression.mul_terms.as_slice() else {
+            return false;
+        };
+        if coefficient.is_zero() || (*left != input && *right != input) {
+            return false;
+        }
+        // A product containing the input equals a nonzero constant after
+        // substituting values fixed by other equations.
+        expression
+            .linear_combinations
+            .iter()
+            .try_fold(expression.q_c, |constant, (coefficient, witness)| {
+                Some(constant + *coefficient * equations.constants.get(witness)?.scalar()?)
+            })
+            .is_some_and(|constant| !constant.is_zero())
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Operand {
+    Witness(Witness),
+    Literal(u64),
+}
+
+fn comparison_constraint(
+    opcodes: &[Opcode<F>],
+    equations: &Equations<'_>,
+    lower: Operand,
+    upper: Operand,
     strict: bool,
 ) -> Option<usize> {
-    if !equations.fits(lower, u64::BITS) || !equations.fits(upper, u64::BITS) {
-        return None;
-    }
     let mut values = equations.constants.clone();
-    let lower_value = Affine::witness(lower);
-    let upper_value = Affine::witness(upper);
-    values.insert(lower, lower_value.clone());
-    values.insert(upper, upper_value.clone());
+    let mut operand_value = |operand| match operand {
+        Operand::Witness(witness) if equations.fits(witness, u64::BITS) => {
+            let value = Affine::witness(witness);
+            values.insert(witness, value.clone());
+            Some(value)
+        }
+        Operand::Witness(_) => None,
+        Operand::Literal(value) => Some(Affine::constant(F::from(value))),
+    };
+    let lower_value = operand_value(lower)?;
+    let upper_value = operand_value(upper)?;
 
     // For ordinary unsigned values, order follows from a nonnegative
     // (upper - lower - strict) or from a (lower - upper + 2^64 - 1 + strict)
@@ -216,11 +313,11 @@ pub(crate) fn check_mutations(
         ))
     );
 
-    let containment = interval_constraint(
+    let containment = comparison_constraint(
         opcodes,
         &Equations::new(opcodes),
-        inputs.valid_from,
-        PREPARED_FROM,
+        Operand::Witness(inputs.valid_from),
+        Operand::Witness(PREPARED_FROM),
         false,
     )
     .ok_or(invalid)?;
@@ -230,6 +327,26 @@ pub(crate) fn check_mutations(
         prove(&wrong_window, inputs),
         Err(ClaimAcirError(
             ClaimAcirErrorReason::MissingPreparedStartContainment
+        )),
+    );
+    let upper = match inputs.scope {
+        StatusScope::SignedValidity => Operand::Literal(MAX_STATUS_LENGTH),
+        StatusScope::CurrentState { length } => Operand::Witness(length),
+    };
+    let index_bound = comparison_constraint(
+        opcodes,
+        &Equations::new(opcodes),
+        Operand::Witness(inputs.status_index),
+        upper,
+        true,
+    )
+    .ok_or(invalid)?;
+    let mut unbounded_index = opcodes.to_vec();
+    *unbounded_index.get_mut(index_bound).ok_or(invalid)? = Opcode::AssertZero(Expression::zero());
+    assert_eq!(
+        prove(&unbounded_index, inputs),
+        Err(ClaimAcirError(
+            ClaimAcirErrorReason::MissingPreparedStatusIndexBound
         )),
     );
     Ok(())

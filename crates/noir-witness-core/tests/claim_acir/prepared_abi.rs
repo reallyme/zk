@@ -274,9 +274,21 @@ fn signed_status_inputs(
     signature: u32,
 ) -> Result<(prepared_status::SignedStatusInputs, u32), ClaimAcirError> {
     let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
-    let (list_id, url_hash, purpose) = match stage {
-        Stage::SignedValidity => (194, 226, Witness(258)),
-        Stage::CurrentState => (227, 259, Witness(291)),
+    let (list_id, url_hash, purpose, scope) = match stage {
+        Stage::SignedValidity => (
+            194,
+            226,
+            Witness(258),
+            prepared_status::StatusScope::SignedValidity,
+        ),
+        Stage::CurrentState => (
+            227,
+            259,
+            Witness(291),
+            prepared_status::StatusScope::CurrentState {
+                length: Witness(226),
+            },
+        ),
         _ => return Err(invalid),
     };
     let witness = abi
@@ -319,6 +331,7 @@ fn signed_status_inputs(
             list_id,
             url_hash,
             purpose,
+            scope,
         },
         end,
     ))

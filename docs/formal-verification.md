@@ -22,7 +22,7 @@ both guarantees and an authenticated verification key.
 
 | Area | Outstanding property |
 | --- | --- |
-| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify the status path bounds, selected status bit, and Merkle reconstruction from the compiled constraints in both lanes. |
+| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify status path depth, the selected status bit, and Merkle reconstruction from the compiled constraints in both lanes. |
 | Verifier composition | Verify the baseline claim bundle's decoded cross-stage joins. Verify that prepared presentation acceptance requires canonical signed packages, the authenticated request, the correct live holder key, and a successful replay-state update. |
 | Encodings and domain separation | Extend the exact layout checks to the remaining common-root raw statements. Check the domain-tagged request, credential, status, and artifact transcripts, including their unambiguous length and version encodings. |
 | Witness builders and platform adapters | Compare witness generation to independent statement fixtures. Check that the supported Swift, Kotlin, TypeScript, and WASM boundaries preserve original public inputs and typed verification results. |
@@ -341,6 +341,10 @@ The checker derives each comparison from bounded integer differences in
 ACIR. Their magnitude is below the field modulus, so field wraparound cannot
 satisfy a failed comparison. Removing the prepared start containment
 equation invalidates the check.
+The signed-validity stage bounds the hidden index below one million.
+The current-state stage bounds the public list length to one through one
+million and requires the hidden index to be below that length. Both lanes
+reject removal of the corresponding index bound.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared
