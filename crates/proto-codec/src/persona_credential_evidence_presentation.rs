@@ -10,7 +10,7 @@
 //! and status fields never become authorities by themselves.
 
 #[cfg(any(feature = "native", feature = "wasm"))]
-use buffa::{DecodeOptions, EnumValue, Message};
+use buffa::Message;
 #[cfg(any(feature = "native", feature = "wasm"))]
 use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceReplayStore;
 use reallyme_zk_api::{
@@ -27,12 +27,8 @@ use reallyme_zk_api::{
         ZkPersonaCredentialEvidenceVerifyRequest,
         PERSONA_CREDENTIAL_EVIDENCE_V1_MAX_RAW_PUBLIC_INPUT_BYTES,
     },
-    proofs::{ZkProofSuite, MAX_PROOF_BYTES},
+    proofs::MAX_PROOF_BYTES,
 };
-#[cfg(any(feature = "native", feature = "wasm"))]
-use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
-#[cfg(any(feature = "native", feature = "wasm"))]
-use subtle::ConstantTimeEq;
 use thiserror::Error;
 #[cfg(any(feature = "native", feature = "wasm"))]
 use zeroize::Zeroizing;
@@ -41,6 +37,10 @@ use zeroize::Zeroizing;
 mod build;
 #[cfg(any(feature = "native", feature = "wasm"))]
 mod holder_authentication;
+#[cfg(any(feature = "native", feature = "wasm"))]
+mod stages;
+#[cfg(any(feature = "native", feature = "wasm"))]
+mod transport;
 #[cfg(any(feature = "native", feature = "wasm"))]
 pub use build::{
     build_persona_credential_evidence_presentation,
@@ -53,7 +53,6 @@ pub use build::{
 use crate::persona_credential_evidence_auth::ZkPersonaCredentialEvidenceVerifierRequest;
 #[cfg(any(feature = "native", feature = "wasm"))]
 use crate::{
-    domain::{credential_hash_algorithm_from_proto, proof_suite_from_proto},
     persona_credential_evidence_auth::{
         decode_persona_credential_evidence_presentation_auth, ZkPersonaCredentialEvidenceAuthError,
     },
@@ -65,8 +64,6 @@ use crate::{
 const MAX_PREPARED_PRESENTATION_BYTES: usize = (5 * MAX_PROOF_BYTES)
     + (5 * PERSONA_CREDENTIAL_EVIDENCE_V1_MAX_RAW_PUBLIC_INPUT_BYTES)
     + (32 * 1024);
-#[cfg(any(feature = "native", feature = "wasm"))]
-const PREPARED_PRESENTATION_RECURSION_LIMIT: u32 = 10;
 
 /// Stable, non-sensitive reason for rejecting a prepared presentation.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
@@ -191,149 +188,59 @@ pub fn verify_persona_credential_evidence_presentation_with(
     AcceptedPersonaCredentialEvidencePresentation,
     ZkPersonaCredentialEvidencePresentationError,
 > {
-    authenticated_request
-        .validate_at(policy.now_unix)
-        .map_err(request_rejected)?;
-    if presentation_bytes.len() > MAX_PREPARED_PRESENTATION_BYTES {
-        return Err(rejected(
-            ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding,
-        ));
-    }
-    let mut wire = DecodeOptions::new()
-        .with_recursion_limit(PREPARED_PRESENTATION_RECURSION_LIMIT)
-        .with_unknown_field_limit(0)
-        .with_element_memory_limit(MAX_PREPARED_PRESENTATION_BYTES)
-        .with_max_message_size(MAX_PREPARED_PRESENTATION_BYTES)
-        .decode_from_slice::<pb::ZkPersonaCredentialEvidencePresentation>(presentation_bytes)
-        .map_err(|_| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    // The canonicality copy contains private-mode token proofs and must be
-    // wiped even when the verifier rejects the presentation.
-    if Zeroizing::new(wire.encode_to_vec()).as_slice() != presentation_bytes {
-        return Err(rejected(
-            ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding,
-        ));
-    }
-    let mode = profile_from_proto(wire.mode)?;
-    if mode != policy.mode {
-        return Err(rejected(
-            ZkPersonaCredentialEvidencePresentationReason::PolicyMismatch,
-        ));
-    }
-    let credential_hash_algorithm =
-        credential_hash_algorithm_from_proto(wire.credential_hash_algorithm)
-            .map_err(evidence_rejected)?;
-    if credential_hash_algorithm != policy.credential_hash_algorithm {
-        return Err(rejected(
-            ZkPersonaCredentialEvidencePresentationReason::PolicyMismatch,
-        ));
-    }
-    let proof_suite = proof_suite_from_proto(wire.proof_suite).map_err(evidence_rejected)?;
-    if proof_suite != ZkProofSuite::PRODUCTION {
-        return Err(rejected(
-            ZkPersonaCredentialEvidencePresentationReason::PolicyMismatch,
-        ));
-    }
-    let verified_request = authenticated_request.encode().map_err(request_rejected)?;
-    let request_wire = wire
-        .verifier_request
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    if !bool::from(
-        Zeroizing::new(request_wire.encode_to_vec())
-            .as_slice()
-            .ct_eq(verified_request.as_slice()),
-    ) {
-        return Err(rejected(
-            ZkPersonaCredentialEvidencePresentationReason::PolicyMismatch,
-        ));
-    }
-    let issuer_wire = wire
-        .issuer_envelope
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    let root_wire = wire
-        .claim_root
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    let validity_wire = wire
-        .signed_validity
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    let claim_wire = wire
-        .selected_claim
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    let evidence_canonical =
-        canonical_credential_evidence_bytes(&issuer_wire, &root_wire, &validity_wire, &claim_wire);
-    let issuer = persona_credential_evidence_stage_proof_from_proto(issuer_wire)
-        .map_err(evidence_rejected)?;
-    let root =
-        persona_credential_evidence_stage_proof_from_proto(root_wire).map_err(evidence_rejected)?;
-    let validity = persona_credential_evidence_stage_proof_from_proto(validity_wire)
-        .map_err(evidence_rejected)?;
-    let claim = persona_credential_evidence_stage_proof_from_proto(claim_wire)
-        .map_err(evidence_rejected)?;
-    let status_wire = wire
-        .current_state
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    let status_canonical = Zeroizing::new(status_wire.encode_to_vec());
-    let status = persona_credential_evidence_stage_proof_from_proto(status_wire)
-        .map_err(evidence_rejected)?;
-    let request = ZkPersonaCredentialEvidenceVerifyRequest::try_new(
-        mode,
-        credential_hash_algorithm,
-        proof_suite,
-        &issuer,
-        &root,
-        &validity,
-        &claim,
-        &status,
-        policy.trusted_issuers,
-        policy.status_authority,
-        policy.expected_claim_name_hash,
-        policy.expected_claim_value,
-        policy.now_unix,
-    )
-    .map_err(evidence_rejected)?;
-    let verified =
-        verify_persona_credential_evidence_with(verifier, request).map_err(evidence_rejected)?;
-    let auth_wire = wire
-        .auth
-        .take()
-        .ok_or_else(|| rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding))?;
-    let auth_canonical = Zeroizing::new(auth_wire.encode_to_vec());
-    let auth = decode_persona_credential_evidence_presentation_auth(&auth_canonical)
-        .map_err(authentication_rejected)?;
-    holder_authentication::VerifiedPackages {
-        mode,
-        evidence: &evidence_canonical,
-        current_state: &status_canonical,
-        request: authenticated_request,
-        holder_key: verified.holder_key(),
-    }
-    .authenticate_and_consume(
-        &auth,
-        &wire.holder_signature_p256_raw,
-        nonce_consumer,
-        policy.now_unix,
+    let (mut wire, header) = transport::admit(presentation_bytes, authenticated_request, &policy)?;
+    let packages = stages::Stages {
+        issuer_envelope: wire.issuer_envelope.take(),
+        claim_root: wire.claim_root.take(),
+        signed_validity: wire.signed_validity.take(),
+        selected_claim: wire.selected_claim.take(),
+        current_state: wire.current_state.take(),
+    };
+    let verified = packages.verify_and_authenticate(
+        canonical_credential_evidence_bytes,
+        |status| Zeroizing::new(status.encode_to_vec()),
+        persona_credential_evidence_stage_proof_from_proto,
+        |proofs| {
+            let request = ZkPersonaCredentialEvidenceVerifyRequest::try_new(
+                header.mode,
+                header.credential_hash_algorithm,
+                header.proof_suite,
+                &proofs.issuer_envelope,
+                &proofs.claim_root,
+                &proofs.signed_validity,
+                &proofs.selected_claim,
+                &proofs.current_state,
+                policy.trusted_issuers,
+                policy.status_authority,
+                policy.expected_claim_name_hash,
+                policy.expected_claim_value,
+                policy.now_unix,
+            )?;
+            verify_persona_credential_evidence_with(verifier, request)
+        },
+        |verified, evidence, current_state| {
+            let auth_wire = wire.auth.take().ok_or_else(|| {
+                rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)
+            })?;
+            let auth_canonical = Zeroizing::new(auth_wire.encode_to_vec());
+            let auth = decode_persona_credential_evidence_presentation_auth(&auth_canonical)
+                .map_err(authentication_rejected)?;
+            holder_authentication::VerifiedPackages {
+                mode: header.mode,
+                evidence,
+                current_state,
+                request: authenticated_request,
+                holder_key: verified.holder_key(),
+            }
+            .authenticate_and_consume(
+                &auth,
+                &wire.holder_signature_p256_raw,
+                nonce_consumer,
+                policy.now_unix,
+            )
+        },
     )?;
     Ok(AcceptedPersonaCredentialEvidencePresentation { evidence: verified })
-}
-
-#[cfg(any(feature = "native", feature = "wasm"))]
-fn profile_from_proto(
-    value: EnumValue<pb::ZkPersonaCredentialEvidenceMode>,
-) -> Result<ZkPersonaCredentialEvidenceMode, ZkPersonaCredentialEvidencePresentationError> {
-    match value.as_known() {
-        Some(pb::ZkPersonaCredentialEvidenceMode::ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1) => {
-            Ok(ZkPersonaCredentialEvidenceMode::PublicPersonaV1)
-        }
-        Some(pb::ZkPersonaCredentialEvidenceMode::ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PRIVATE_PERSONA_ONE_TIME_V1) => {
-            Ok(ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1)
-        }
-        _ => Err(rejected(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding)),
-    }
 }
 
 #[cfg(test)]

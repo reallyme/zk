@@ -225,8 +225,34 @@ fn complete_boundary_authenticates_exact_packages_in_each_mode_and_lane() {
                 assert!(!nonce.0.load(Ordering::SeqCst));
             }
             assert_eq!(verifier.calls.load(Ordering::Relaxed), 10);
+            let mut foreign_holder = fixture.presentation.clone();
+            let auth_wire = foreign_holder.auth.as_option().expect("fixture includes live auth");
+            let auth_bytes = Zeroizing::new(auth_wire.encode_to_vec());
+            let auth = crate::persona_credential_evidence_auth::decode_persona_credential_evidence_presentation_auth(&auth_bytes)
+                .expect("fixture has canonical live auth");
+            let auth_digest = auth.signing_digest().expect("fixture auth produces a digest");
+            foreign_holder.holder_signature_p256_raw = FixtureSigner(8)
+                .sign_digest(auth_digest.as_bytes())
+                .expect("second test key signs the original transcript")
+                .to_vec();
+            let foreign_holder_bytes = Zeroizing::new(foreign_holder.encode_to_vec());
+            assert_eq!(
+                verify_persona_credential_evidence_presentation_with(
+                    &verifier,
+                    &nonce,
+                    &foreign_holder_bytes,
+                    &fixture.request,
+                    fixture.policy(),
+                )
+                .err()
+                .map(ZkPersonaCredentialEvidencePresentationError::reason),
+                Some(ZkPersonaCredentialEvidencePresentationReason::HolderAuthenticationFailed),
+            );
+            assert_eq!(verifier.calls.load(Ordering::Relaxed), 15);
+            assert!(!nonce.0.load(Ordering::SeqCst));
+            let original_verifier = OriginalStages::from_wire(&fixture.presentation);
             let accepted = verify_persona_credential_evidence_presentation_with(
-                &verifier,
+                &original_verifier,
                 &nonce,
                 &original,
                 &fixture.request,
@@ -235,9 +261,47 @@ fn complete_boundary_authenticates_exact_packages_in_each_mode_and_lane() {
             .expect("canonical packages match the signed request");
             assert_eq!(accepted.evidence().mode(), mode);
             assert_eq!(accepted.evidence().credential_hash_algorithm(), lane);
-            assert_eq!(verifier.calls.load(Ordering::Relaxed), 15);
+            assert_eq!(original_verifier.calls.load(Ordering::Relaxed), 5);
             assert!(nonce.0.load(Ordering::SeqCst));
         }
+    }
+}
+
+struct OriginalStages<'a> {
+    packages: [&'a pb::ZkPersonaCredentialEvidenceStageProof; 5],
+    calls: AtomicUsize,
+}
+
+impl<'a> OriginalStages<'a> {
+    fn from_wire(wire: &'a pb::ZkPersonaCredentialEvidencePresentation) -> Self {
+        let packages = [
+            wire.issuer_envelope.as_option().expect("fixture has issuer envelope"),
+            wire.claim_root.as_option().expect("fixture has claim root"),
+            wire.signed_validity.as_option().expect("fixture has signed validity"),
+            wire.selected_claim.as_option().expect("fixture has selected claim"),
+            wire.current_state.as_option().expect("fixture has current state"),
+        ];
+        Self { packages, calls: AtomicUsize::new(0) }
+    }
+}
+
+impl ZkPersonaCredentialEvidenceStageVerifier for OriginalStages<'_> {
+    fn verify_persona_credential_evidence_stage_proof(
+        &self,
+        proof: &ZkPersonaCredentialEvidenceStageProof,
+    ) -> Result<(), ZkError> {
+        let index = self.calls.fetch_add(1, Ordering::Relaxed);
+        let wire = self.packages.get(index).expect("no duplicate backend visits");
+        let inputs = wire.public_inputs.as_option().expect("fixture has raw public inputs");
+        let manifest = wire.artifact_set_identity_sha256.as_option().expect("fixture has manifest");
+        assert_eq!(proof.proof_bytes().as_bytes(), wire.proof.as_slice());
+        assert_eq!(proof.public_inputs().as_bytes(), inputs.raw_fields.as_slice());
+        assert_eq!(proof.artifact_set_identity_sha256().as_bytes().as_slice(), manifest.value.as_slice());
+        assert_eq!(
+            &circuit_ref_to_proto(proof.public_inputs().circuit_ref()),
+            wire.circuit_ref.as_option().expect("fixture has circuit"),
+        );
+        Ok(())
     }
 }
 

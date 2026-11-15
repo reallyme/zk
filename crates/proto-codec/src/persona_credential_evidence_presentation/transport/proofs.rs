@@ -1,0 +1,222 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use core::cell::Cell;
+
+use crate::persona_credential_evidence_auth::{
+    ZkPersonaCredentialEvidenceAuthError as AuthError, ZkPersonaCredentialEvidenceAuthReason,
+    ZkPersonaCredentialEvidenceRequestProtocol as Protocol,
+    ZkPersonaCredentialEvidenceResponseMode as ResponseMode,
+    ZkPersonaCredentialEvidenceVerifierRequest as Request, REQUEST_WIRE_LIMIT,
+};
+
+use super::{
+    admit_header, decode_canonical, pb, rejected, require_bounded_size, require_exact_request,
+    EnumValue, Reason, Zeroizing, ZkCredentialHashAlgorithm as Lane,
+    ZkPersonaCredentialEvidenceMode as Mode, ZkProofSuite, MAX_PREPARED_PRESENTATION_BYTES,
+};
+
+const FIELD_WIDTH: usize = 4;
+const DIGEST_WIDTH: usize = 32;
+const ISSUED: u64 = 1;
+const EXPIRES: u64 = 2;
+
+#[kani::proof]
+fn prepared_transport_size_boundary() {
+    let length: usize = kani::any();
+    let result = require_bounded_size(length).map_err(|error| error.reason());
+    assert_eq!(
+        result,
+        if length <= MAX_PREPARED_PRESENTATION_BYTES {
+            Ok(())
+        } else {
+            Err(Reason::InvalidEncoding)
+        }
+    );
+    kani::cover!(result.is_ok() && length == MAX_PREPARED_PRESENTATION_BYTES);
+    kani::cover!(result.is_err() && length == MAX_PREPARED_PRESENTATION_BYTES + 1);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(Request::validate_at, model_request_time)]
+#[kani::stub(<Request as core::ops::Drop>::drop, drop_request)]
+fn canonical_decode_returns_same_owner() {
+    let received: [u8; FIELD_WIDTH] = kani::any();
+    let canonical: [u8; FIELD_WIDTH] = kani::any();
+    let model_decodes: bool = kani::any();
+    let request_is_current: bool = kani::any();
+    let tag: u8 = kani::any();
+    let now = if request_is_current { ISSUED } else { EXPIRES };
+    let request = request_fixture(tag);
+    let decoded = Cell::new(false);
+    let encoded = Cell::new(false);
+    let result = decode_canonical(
+        &received,
+        &request,
+        now,
+        |supplied| {
+            assert!(!decoded.replace(true));
+            assert!(core::ptr::eq(supplied, received.as_slice()));
+            if model_decodes {
+                Ok((tag, canonical))
+            } else {
+                Err(rejected(Reason::InvalidEncoding))
+            }
+        },
+        |owner| {
+            assert!(decoded.get());
+            assert!(!encoded.replace(true));
+            assert_eq!(*owner, (tag, canonical));
+            Zeroizing::new(owner.1.to_vec())
+        },
+    )
+    .map_err(|error| error.reason());
+    let should_encode = request_is_current && model_decodes;
+    let expected = if !request_is_current {
+        Err(Reason::RequestRejected)
+    } else if !should_encode || received != canonical {
+        Err(Reason::InvalidEncoding)
+    } else {
+        Ok((tag, canonical))
+    };
+    assert_eq!(result, expected);
+    assert_eq!(decoded.get(), request_is_current);
+    assert_eq!(encoded.get(), should_encode);
+    kani::cover!(result.is_ok());
+    kani::cover!(should_encode && result.is_err());
+    kani::cover!(result == Err(Reason::RequestRejected));
+}
+
+#[kani::proof]
+fn header_requires_policy_and_production_suite() {
+    let mode: i32 = kani::any();
+    let lane: i32 = kani::any();
+    let suite: i32 = kani::any();
+    let (policy_mode, mode_number) = if kani::any() {
+        (
+            Mode::PublicPersonaV1,
+            pb::ZkPersonaCredentialEvidenceMode::PublicPersonaV1 as i32,
+        )
+    } else {
+        (
+            Mode::PrivatePersonaOneTimeV1,
+            pb::ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1 as i32,
+        )
+    };
+    let (policy_lane, lane_number) = if kani::any() {
+        (Lane::Sha256, pb::ZkCredentialHashAlgorithm::Sha256 as i32)
+    } else {
+        (
+            Lane::Poseidon2,
+            pb::ZkCredentialHashAlgorithm::Poseidon2 as i32,
+        )
+    };
+    let suite_number = pb::ZkProofSuite::BarretenbergUltraHonkKeccakZkNoIpa as i32;
+    let result = admit_header(
+        EnumValue::from(mode),
+        EnumValue::from(lane),
+        EnumValue::from(suite),
+        policy_mode,
+        policy_lane,
+    );
+    let exact_header = mode == mode_number && lane == lane_number && suite == suite_number;
+    assert_eq!(result.is_ok(), exact_header);
+    if let Ok(header) = result {
+        assert_eq!(header.mode, policy_mode);
+        assert_eq!(header.credential_hash_algorithm, policy_lane);
+        assert_eq!(header.proof_suite, ZkProofSuite::PRODUCTION);
+    }
+    kani::cover!(
+        exact_header && policy_mode == Mode::PublicPersonaV1 && policy_lane == Lane::Sha256
+    );
+    kani::cover!(
+        exact_header
+            && policy_mode == Mode::PrivatePersonaOneTimeV1
+            && policy_lane == Lane::Poseidon2
+    );
+    kani::cover!(!exact_header && mode == mode_number && lane == lane_number);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn request_must_be_present_and_byte_exact() {
+    let expected: [u8; FIELD_WIDTH] = kani::any();
+    let supplied: [u8; FIELD_WIDTH] = kani::any();
+    let expected_length = usize::from(kani::any::<u8>());
+    let supplied_length = usize::from(kani::any::<u8>());
+    kani::assume(expected_length <= FIELD_WIDTH && supplied_length <= FIELD_WIDTH);
+    let present: bool = kani::any();
+    let expected = &expected[..expected_length];
+    let supplied = &supplied[..supplied_length];
+    let result = require_exact_request(expected, present.then_some(supplied))
+        .map_err(|error| error.reason());
+    assert_eq!(
+        result,
+        if !present {
+            Err(Reason::InvalidEncoding)
+        } else if supplied == expected {
+            Ok(())
+        } else {
+            Err(Reason::PolicyMismatch)
+        }
+    );
+    kani::cover!(result.is_ok() && expected_length == FIELD_WIDTH);
+    kani::cover!(result.is_err() && present && expected_length == supplied_length);
+    kani::cover!(result.is_err() && present && expected_length != supplied_length);
+}
+
+#[kani::proof]
+#[kani::unwind(258)]
+fn full_width_request_comparison_is_exact() {
+    let expected: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let supplied: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let result = require_exact_request(&expected, Some(&supplied)).map_err(|error| error.reason());
+    assert_eq!(
+        result,
+        if supplied == expected {
+            Ok(())
+        } else {
+            Err(Reason::PolicyMismatch)
+        }
+    );
+    kani::cover!(result.is_ok());
+    kani::cover!(result.is_err());
+}
+
+fn request_fixture(tag: u8) -> Request {
+    Request {
+        protocol: Protocol::OpenId4Vp,
+        response_mode: ResponseMode::DirectPost,
+        nonce: [tag; DIGEST_WIDTH],
+        audience_sha256: [2; DIGEST_WIDTH],
+        transaction_data_sha256: [3; DIGEST_WIDTH],
+        requested_claims_sha256: [4; DIGEST_WIDTH],
+        verifier_policy_sha256: [5; DIGEST_WIDTH],
+        transport_context_sha256: [6; DIGEST_WIDTH],
+        issued_at_unix: ISSUED,
+        expires_at_unix: EXPIRES,
+    }
+}
+
+// The request interval is independently checked by the request harness.
+#[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
+fn model_request_time(request: &Request, now: u64) -> Result<(), AuthError> {
+    assert_eq!(request.issued_at_unix, ISSUED);
+    assert_eq!(request.expires_at_unix, EXPIRES);
+    if now == ISSUED {
+        Ok(())
+    } else {
+        assert_eq!(now, EXPIRES);
+        Err(AuthError::modeled(
+            ZkPersonaCredentialEvidenceAuthReason::NotCurrent,
+        ))
+    }
+}
+
+#[allow(
+    dead_code,
+    reason = "Erasure happens after the harness last observes the request"
+)]
+fn drop_request(_: &mut Request) {}

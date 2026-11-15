@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. Use finite-field SMT for the underlying relations and check that the compiled instructions provide every lemma premise. Supply satisfiable reference witnesses at the accepted boundaries. |
-| P0 | Verifier composition | Connect canonical transport admission and all five stage package conversions to the checked holder-authentication and replay handoff. Establish that the evidence and status bytes sent for authentication are derived from the passed proof owners and the holder key comes from the verified claim. Cover exact request equality and rejection at each stage. |
+| P0 | Verifier composition | Extend the prepared request comparison proof to adversarial byte contents and lengths across the entire request limit. The checked transport, stage, holder-authentication, and replay boundaries are described below. |
 | P0 | Public-input admission | Connect the existing layout, field framing, key admission, and response decoding results to each reachable native verifier entry point. Establish that it transmits the exact authorized key, proof, and original admitted public fields in order, and returns success only for the same call's accepted response. Model the transport and retain an independent linked regression for each layout. |
 | P0 | Release evidence | Associate each statement result with its circuit identity, source and transitive dependencies, pinned compiler, compiled bytecode digest, and checked property. Compare this evidence with the sealed manifest. Verify the key's circuit and proof configuration with an independent linked vector tied to that artifact set. Check that a missing result or an artifact mismatch cannot satisfy the release evidence requirement. |
 | P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
@@ -805,6 +805,25 @@ serialized for holder authentication from the same messages converted for
 proof verification. The verified claim supplies the only holder key used
 by the live signature check.
 
+The transport harnesses check the byte limit for arbitrary lengths and
+the mode, lane, and suite for arbitrary protobuf enum values. With modeled
+protobuf decode and encode, the canonicality harness requires a current
+request, forwards the original input to decoding, compares the serialized
+bytes to the input, and returns the same decoded owner. The production
+request comparison is checked with independent short lengths, including a
+missing request, and with arbitrary contents in two 256-byte buffers at
+the request limit. The harnesses assume correct protobuf serialization
+and use the actual constant-time slice comparison.
+
+The stage handoff harness uses symbolic labeled packages and models
+serialization, conversion, proof verification, and the final authentication
+boundary. It covers arbitrary combinations of missing packages and conversion
+failures across all five slots. The four credential packages and current
+status package sent for authentication come from the owners converted for
+verification. The exact verified result reaches authentication and is
+returned only after that call succeeds. An isolated swap of the issuer and
+claim-root packages in the authentication transcript failed the harness.
+
 Kani checks all six required request digests, protocol and response-mode
 compatibility, and the inclusive issue time and exclusive expiry for an
 arbitrary verifier clock. The holder-authentication harness checks the
@@ -826,7 +845,10 @@ Native regressions use real protobuf and holder signatures in both persona
 modes and both hash lanes. They reject a duplicate encoding of a canonical
 field, an oversized presentation, and changed credential or status package
 bytes even when the injected stage verifier succeeds. These failures occur
-before nonce consumption.
+before nonce consumption. The stage verifier also checks the exact proof,
+original public-input stream, circuit reference, and artifact identifier for
+each role. A valid signature over the original transcript under an unrelated
+key is rejected before nonce consumption.
 
 A linked run with the pinned compiler, backend, and CRS checked all 20
 prepared stage proofs and matched the frozen mobile requests to fresh Noir
@@ -972,14 +994,17 @@ harnesses for baseline agreement, field mapping, statement construction,
 descriptor lookup, and fixed-width reads passed in a separate local run.
 The longest took about 69 seconds.
 
-The prepared codec's request-time and P-256 adapter harnesses took 23–24
+The prepared codec's request-time and P-256 adapter harnesses took 18–28
 and 12–18 seconds. The holder-authentication and replay handoff took
-114–124 seconds. An isolated mutation that swapped the replay nonce and
+113–124 seconds. An isolated mutation that swapped the replay nonce and
 audience was caught by the harness's exact nonce assertion. Attempts to
 compose those proofs with the generated protobuf type and all five proof
 package conversions hit a six-minute local cap, including after splitting
-the transport and stage obligations. This composition remains open. The
-three measured codec harnesses run in CI.
+the transport and stage obligations. With the generated wire codec behind
+its typed boundary, transport admission checks took under two seconds and
+the stage handoff took 28–35 seconds. The fixed-length 256-byte request
+comparison took 18–31 seconds. A harness making both request lengths
+and all contents symbolic up to 256 bytes hit a four-minute local cap.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
