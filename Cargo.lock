@@ -1570,6 +1570,7 @@ dependencies = [
  "flate2",
  "noirc_abi",
  "noirc_artifacts",
+ "p256",
  "reallyme-zk-api",
  "rmp-serde",
  "secrecy",

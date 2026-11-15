@@ -59,8 +59,8 @@ case "$scope" in
       persona_credential_evidence_v1/private_claim
       persona_credential_evidence_v1/current_state
     )
-    test_filter=prepared_evidence_acir_matches_public_inputs_and_credential_binding
-    expected_tests=1
+    test_filter=prepared_evidence_acir_
+    expected_tests=2
     ;;
   common-root)
     circuits=(

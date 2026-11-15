@@ -12,11 +12,11 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. The baseline single-claim and four-claim stages have satisfiable reference witnesses at the claim length and Merkle tree boundaries in both lanes. Extend these checks to prepared status and claims, and common-root lineage and status. |
+| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Reference witnesses cover baseline claims and bundles, prepared signed validity, and prepared current state in both lanes. Extend these checks to prepared claims and common-root lineage and status. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
-| P1 | Witness builders | Both four-claim builders preserve independently generated inputs across every count and the transcript size limits. Extend that comparison to the other typed builders, including signed intervals and malformed inputs. Existing retained fixtures test witness parity with Noir across supported circuits. |
+| P1 | Witness builders | Both four-claim builders preserve independently generated inputs across every count and the transcript size limits. Prepared signed-validity and current-state builders preserve the reference issuer interval, status pointer, and opening at the status boundaries. Extend typed comparisons to the remaining stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
@@ -932,9 +932,35 @@ accumulated digest regardless of the inactive compression outputs.
 remove an inactive sibling's zero constraint, and drop a public root byte
 equality.
 
+### Prepared status reference witnesses
+
+The prepared scope also runs independent reference witnesses through the
+typed signed-validity and current-state builders. In each hash lane it
+executes both stages for the minimum and maximum list lengths, both sides
+of each of the 12 depth transitions, and each of the eight bit positions
+with every other valid bit set. It covers revocation and suspension and
+prepared intervals that equal the issuer interval at both endpoints,
+including the full unsigned 64-bit range and adjacent endpoints ending at
+`u64::MAX`. The reference constructs the SHA-256 list tree in leaf order
+and compares the root, chunk, and siblings with the wallet API. It signs the
+exact issuer transcript with a synthetic P-256 key and independently
+derives the lane-specific credential binding. The typed witnesses must
+preserve every decoded public and private input.
+
+The generic executor checks rejection by the compiled circuit. Invalid
+intervals and status purposes carry regenerated issuer signatures and
+credential bindings. Current-state cases include a set selected bit with
+its corresponding root, index equal to the list length, lengths zero and
+one above capacity, short and long paths with recomputed roots, a
+nonzero unused sibling, and child order inconsistent with the signed
+index. The signed-validity circuit rejects the first index above its
+supported range.
+
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared
 ```
+
+### Prepared proof and status admission
 
 For prepared credential evidence, release-index admission selects the pin for
 the requested revision, hash lane, and source stage under the configured

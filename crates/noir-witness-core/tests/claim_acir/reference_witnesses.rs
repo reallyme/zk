@@ -168,6 +168,13 @@ fn check_witness_inputs(
 }
 
 fn reference_value(value: &Value) -> Result<InputValue, ClaimAcirError> {
+    if let Some(fields) = value.as_table() {
+        return fields
+            .iter()
+            .map(|(name, field)| Ok((name.clone(), reference_value(field)?)))
+            .collect::<Result<_, _>>()
+            .map(InputValue::Struct);
+    }
     if let Some(values) = value.as_array() {
         return values
             .iter()
@@ -178,6 +185,9 @@ fn reference_value(value: &Value) -> Result<InputValue, ClaimAcirError> {
     let scalar = value
         .as_integer()
         .and_then(|value| u64::try_from(value).ok())
+        // Noir TOML fixtures represent unsigned integers above i64::MAX as
+        // decimal strings. Decode them independently of Noir's parser.
+        .or_else(|| value.as_str()?.parse::<u64>().ok())
         .ok_or_else(fixture_error)?;
     Ok(InputValue::Field(FieldElement::from(u128::from(scalar))))
 }
@@ -352,3 +362,5 @@ fn fixture_error() -> ClaimAcirError {
 }
 #[path = "reference_witnesses/bundle.rs"]
 mod bundle;
+#[path = "reference_witnesses/prepared_status.rs"]
+mod prepared_status;
