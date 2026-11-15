@@ -154,6 +154,7 @@ fn request_and_authentication_reject_equivalent_noncanonical_wire_bytes() {
         [digests, mode].concat(), // Reordered mode.
         [mode, mode, digests].concat(),
         [&[0x08, 0x81, 0x00][..], digests].concat(),
+        [auth_wire.as_slice(), &[0x28, 0x01]].concat(), // Unknown field.
     ] {
         let failure = decode_persona_credential_evidence_presentation_auth(&wire)
             .err()
@@ -161,6 +162,42 @@ fn request_and_authentication_reject_equivalent_noncanonical_wire_bytes() {
         assert_eq!(
             failure.reason(),
             ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding
+        );
+    }
+}
+
+#[test]
+fn canonical_zero_digests_fail_typed_admission() {
+    // Buffa still writes the full field when the digest bytes are all zero.
+    // The application must reject those canonical bytes at the typed boundary.
+    let request_wire = request().encode().unwrap();
+    for start in [6, 40, 74, 108, 142, 176] {
+        let mut changed = request_wire.to_vec();
+        changed[start..start + 32].fill(0);
+        assert_eq!(
+            decode_persona_credential_evidence_verifier_request(&changed)
+                .err()
+                .unwrap()
+                .reason(),
+            ZkPersonaCredentialEvidenceAuthReason::InvalidField
+        );
+    }
+    let auth = ZkPersonaCredentialEvidencePresentationAuth {
+        mode: ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
+        evidence_proof_set_sha256: [1; 32],
+        current_state_sha256: [2; 32],
+        verifier_request_sha256: [3; 32],
+    };
+    let auth_wire = auth.encode().unwrap();
+    for start in [4, 38, 72] {
+        let mut changed = auth_wire.to_vec();
+        changed[start..start + 32].fill(0);
+        assert_eq!(
+            decode_persona_credential_evidence_presentation_auth(&changed)
+                .err()
+                .unwrap()
+                .reason(),
+            ZkPersonaCredentialEvidenceAuthReason::InvalidField
         );
     }
 }

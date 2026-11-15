@@ -9,7 +9,7 @@
 //! an authority for those fields. Both direct and OpenID4VP adapters use this
 //! codec so that a signature cannot acquire different meanings by transport.
 
-use buffa::{DecodeOptions, EnumValue, Message};
+use buffa::{DecodeOptions, Message};
 pub use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceMode;
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
@@ -29,6 +29,10 @@ const SIGNING_PREIMAGE_CAPACITY: usize = SIGNING_DOMAIN_BYTES + REQUEST_WIRE_LIM
 #[cfg(kani)]
 #[path = "persona_credential_evidence_auth/framing_proofs.rs"]
 mod framing_proofs;
+
+#[cfg(kani)]
+#[path = "persona_credential_evidence_auth/wire_proofs.rs"]
+mod wire_proofs;
 
 #[cfg(all(kani, any(feature = "native", feature = "wasm")))]
 #[path = "persona_credential_evidence_auth/signature_proofs.rs"]
@@ -150,24 +154,7 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
     /// Encode the exact request that will be authenticated by the holder.
     pub fn encode(&self) -> Result<Zeroizing<Vec<u8>>, ZkPersonaCredentialEvidenceAuthError> {
         validate_request(self)?;
-        let mut wire = pb::ZkPersonaCredentialEvidenceVerifierRequestV1::default();
-        wire.protocol = EnumValue::from(protocol_to_proto(self.protocol));
-        wire.response_mode = EnumValue::from(response_mode_to_proto(self.response_mode));
-        wire.nonce = self.nonce.to_vec();
-        wire.audience_sha256 = self.audience_sha256.to_vec();
-        wire.transaction_data_sha256 = self.transaction_data_sha256.to_vec();
-        wire.requested_claims_sha256 = self.requested_claims_sha256.to_vec();
-        wire.verifier_policy_sha256 = self.verifier_policy_sha256.to_vec();
-        wire.transport_context_sha256 = self.transport_context_sha256.to_vec();
-        wire.issued_at_unix = self.issued_at_unix;
-        wire.expires_at_unix = self.expires_at_unix;
-        let encoded = Zeroizing::new(wire.encode_to_vec());
-        if encoded.len() > REQUEST_WIRE_LIMIT {
-            return Err(error(
-                ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding,
-            ));
-        }
-        Ok(encoded)
+        encode_wire(&self.to_wire(), REQUEST_WIRE_LIMIT)
     }
 
     /// Digest the canonical request with a distinct domain from the final
@@ -191,30 +178,11 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
 pub fn decode_persona_credential_evidence_verifier_request(
     encoded: &[u8],
 ) -> Result<ZkPersonaCredentialEvidenceVerifierRequest, ZkPersonaCredentialEvidenceAuthError> {
-    let wire = DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_element_memory_limit(REQUEST_WIRE_LIMIT)
-        .with_max_message_size(REQUEST_WIRE_LIMIT)
-        .with_unknown_field_limit(0)
-        .decode_from_slice::<pb::ZkPersonaCredentialEvidenceVerifierRequestV1>(encoded)
-        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
-    if Zeroizing::new(wire.encode_to_vec()).as_slice() != encoded {
-        return Err(error(
-            ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding,
-        ));
-    }
-    let request = ZkPersonaCredentialEvidenceVerifierRequest {
-        protocol: protocol_from_proto(&wire.protocol)?,
-        response_mode: response_mode_from_proto(&wire.response_mode)?,
-        nonce: exact_digest(&wire.nonce)?,
-        audience_sha256: exact_digest(&wire.audience_sha256)?,
-        transaction_data_sha256: exact_digest(&wire.transaction_data_sha256)?,
-        requested_claims_sha256: exact_digest(&wire.requested_claims_sha256)?,
-        verifier_policy_sha256: exact_digest(&wire.verifier_policy_sha256)?,
-        transport_context_sha256: exact_digest(&wire.transport_context_sha256)?,
-        issued_at_unix: wire.issued_at_unix,
-        expires_at_unix: wire.expires_at_unix,
-    };
+    let wire = decode_canonical::<pb::ZkPersonaCredentialEvidenceVerifierRequestV1>(
+        encoded,
+        REQUEST_WIRE_LIMIT,
+    )?;
+    let request = ZkPersonaCredentialEvidenceVerifierRequest::from_wire(&wire)?;
     validate_request(&request)?;
     Ok(request)
 }
@@ -293,21 +261,14 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
     /// Encode the single structure signed by either the public persona key or
     /// the private mode's reserved one-time key.
     pub fn encode(&self) -> Result<Zeroizing<Vec<u8>>, ZkPersonaCredentialEvidenceAuthError> {
+        self.validate()?;
+        encode_wire(&self.to_wire(), AUTH_WIRE_LIMIT)
+    }
+
+    fn validate(&self) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
         validate_nonzero(&self.evidence_proof_set_sha256)?;
         validate_nonzero(&self.current_state_sha256)?;
-        validate_nonzero(&self.verifier_request_sha256)?;
-        let mut wire = pb::ZkPersonaCredentialEvidencePresentationAuthV1::default();
-        wire.mode_id = EnumValue::from(profile_to_proto(self.mode));
-        wire.evidence_proof_set_sha256 = self.evidence_proof_set_sha256.to_vec();
-        wire.current_state_sha256 = self.current_state_sha256.to_vec();
-        wire.verifier_request_sha256 = self.verifier_request_sha256.to_vec();
-        let encoded = Zeroizing::new(wire.encode_to_vec());
-        if encoded.len() > AUTH_WIRE_LIMIT {
-            return Err(error(
-                ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding,
-            ));
-        }
-        Ok(encoded)
+        validate_nonzero(&self.verifier_request_sha256)
     }
 
     /// Digest to be signed and verified by the selected holder key.
@@ -361,26 +322,50 @@ fn verify_holder_prehash(
 pub fn decode_persona_credential_evidence_presentation_auth(
     encoded: &[u8],
 ) -> Result<ZkPersonaCredentialEvidencePresentationAuth, ZkPersonaCredentialEvidenceAuthError> {
-    let wire = DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_element_memory_limit(AUTH_WIRE_LIMIT)
-        .with_max_message_size(AUTH_WIRE_LIMIT)
-        .with_unknown_field_limit(0)
-        .decode_from_slice::<pb::ZkPersonaCredentialEvidencePresentationAuthV1>(encoded)
-        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
-    if Zeroizing::new(wire.encode_to_vec()).as_slice() != encoded {
+    let wire = decode_canonical::<pb::ZkPersonaCredentialEvidencePresentationAuthV1>(
+        encoded,
+        AUTH_WIRE_LIMIT,
+    )?;
+    let auth = ZkPersonaCredentialEvidencePresentationAuth::from_wire(&wire)?;
+    auth.validate()?;
+    Ok(auth)
+}
+
+fn encode_wire(
+    wire: &impl Message,
+    limit: usize,
+) -> Result<Zeroizing<Vec<u8>>, ZkPersonaCredentialEvidenceAuthError> {
+    let encoded = Zeroizing::new(
+        wire.try_encode_to_vec()
+            .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?,
+    );
+    if encoded.len() > limit {
         return Err(error(
             ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding,
         ));
     }
-    let auth = ZkPersonaCredentialEvidencePresentationAuth {
-        mode: profile_from_proto(&wire.mode_id)?,
-        evidence_proof_set_sha256: exact_digest(&wire.evidence_proof_set_sha256)?,
-        current_state_sha256: exact_digest(&wire.current_state_sha256)?,
-        verifier_request_sha256: exact_digest(&wire.verifier_request_sha256)?,
-    };
-    auth.encode()?;
-    Ok(auth)
+    Ok(encoded)
+}
+
+fn decode_canonical<Wire: Message>(
+    encoded: &[u8],
+    limit: usize,
+) -> Result<Wire, ZkPersonaCredentialEvidenceAuthError> {
+    let wire = DecodeOptions::new()
+        .with_recursion_limit(RECURSION_LIMIT)
+        .with_element_memory_limit(limit)
+        .with_max_message_size(limit)
+        .with_unknown_field_limit(0)
+        .decode_from_slice::<Wire>(encoded)
+        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
+    // The generated parser accepts protobuf aliases such as repeated
+    // singular fields. A signed transcript admits only the canonical bytes.
+    if encode_wire(&wire, limit)?.as_slice() != encoded {
+        return Err(error(
+            ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding,
+        ));
+    }
+    Ok(wire)
 }
 
 fn signing_digest(
@@ -476,10 +461,6 @@ fn validate_nonzero(
 }
 
 mod wire;
-use wire::{
-    exact_digest, profile_from_proto, profile_to_proto, protocol_from_proto, protocol_to_proto,
-    response_mode_from_proto, response_mode_to_proto,
-};
 
 #[cfg(test)]
 #[path = "persona_credential_evidence_auth/tests.rs"]

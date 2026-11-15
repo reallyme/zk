@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
-| P1 | Encodings and domain separation | Extend the checked signing domains to the proof and release artifact transcripts. Prove the full canonical request and authentication codec round trips, including the exact generated field framing and accepted input limits. Check cross-version separation and account for any transcript intentionally shared by several stages. |
+| P1 | Encodings and domain separation | Extend the checked signing domains to the proof and release artifact transcripts. Compose the request and authentication writer, field decoder, typed conversion and canonical admission checks across the full generated parse loop. Check cross-version separation and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check that equivalent independently built witnesses agree on the statement and that each verifier rejects the other lane's circuit identity, key, and encoding. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
@@ -1178,17 +1178,37 @@ apply their own limits before framing.
 
 The Buffa varint proof checks recovery, minimal length, and consumption
 of the exact encoded bytes for every `u64` timestamp, reaching both the
-one- and ten-byte endpoints. Native tests check the production request
-and authentication byte order and digests, request round trips at all
-varint width transitions, and rejection of alternate protobuf encodings.
-Full symbolic inversion through the generated protobuf decoder remains
-open. Digest separation after hashing relies on SHA-256 collision
-resistance.
+one- and ten-byte endpoints. Digest separation after hashing relies on
+SHA-256 collision resistance.
+
+The generated writer harnesses use the production typed-to-Protobuf
+conversion, size calculation, and writer. An observing sink checks a
+symbolic byte position and the total length against independent field
+tags, digest contents, scalar ordinals and timestamp varints. It verifies
+the omitted zero issue time and the 210- and 230-byte request endpoints.
+The holder-authentication encoding has exactly 104 bytes in both modes.
+
+The decoder harnesses check a single field on the generated handlers.
+They verify canonical tag selection, all nine digest fields, the three
+single-byte enum fields, and both timestamp fields over the full `u64`
+range. The following byte remains available to the parser. The typed
+conversion checks verify that all field roles survive the structural
+round trip, every supported enum has its exact meaning over the full
+`i32` input space, and only 32-byte digest fields convert. The public
+codecs reject arbitrary bytes at the first oversized lengths of 257
+and 129 bytes, respectively.
+
+Both entry points require the parsed message to re-encode to the exact
+received bytes before typed validation. Native tests check round trips
+across all varint width transitions and reject alternate wire encodings,
+unknown fields, and zero digests in each slot. Composition across the
+full generated parser loop and re-encoding gate remains open.
 
 Replacing the verifier-request prefix with the holder-authentication prefix
-in an isolated build failed the framer's exact-byte assertion. The existing
-persona-evidence fuzz target exercises round-trip equality for both accepted
-wire types.
+in an isolated build failed the framer's exact-byte assertion. Substituting
+the request digest for the current-state digest failed the generated
+holder-authentication writer's exact-byte assertion. The persona-evidence
+fuzz target exercises round-trip equality for both accepted wire types.
 
 ## Signed root-status admission and rollback protection
 
@@ -1396,6 +1416,14 @@ active-root transcript checks took about 16, 23, and 3 seconds locally.
 All 13 codec harnesses passed in a 6-minute 10-second macOS suite run
 with two workers. The equal-length request comparison took about 324
 seconds and was the longest harness in that run.
+
+The expanded 25-harness codec suite passed in 11 minutes 10 seconds
+under the 15-minute suite limit on macOS with two workers. The exact
+generated request writer took about 163 seconds, the generated request
+digest field decoder about 88 seconds, and the equal-length request
+comparison about 319 seconds. The attempt to compose the holder
+authentication decoder and canonicality gate over a fully symbolic
+message hit its 150-second local harness cap.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
