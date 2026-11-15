@@ -26,6 +26,10 @@ use super::secret_cleanup::{
 };
 use super::{stage_witness_handle_from_proto, witness_from_proto, ZkProviderOperation};
 
+#[cfg(kani)]
+#[path = "bundle/admission_proofs.rs"]
+mod admission_proofs;
+
 pub(super) fn prove_retained_claim_proof_bundle_from_proto(
     operation: pb::ZkRetainedClaimProofBundleProveOperation,
 ) -> Result<ZkProviderOperation, ZkError> {
@@ -187,7 +191,7 @@ pub(super) fn verify_claim_proof_bundle_from_proto(
     if claim_proof_bundle.session_binding() != expected_binding {
         return Err(ZkError::new(ZkErrorReason::BindingMismatch));
     }
-    let trusted_issuers = trusted_issuers_from_proto(operation.trusted_issuers)?;
+    let trusted_issuers = trusted_issuers_from_proto(operation.trusted_issuers.into_iter())?;
     if operation.credential_status_checked_at_unix != 0 {
         return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
     }
@@ -224,9 +228,9 @@ pub(super) fn verify_status_qualified_claim_proof_bundle_from_proto(
     if bundle.claim_proof_bundle().session_binding() != expected_binding {
         return Err(ZkError::new(ZkErrorReason::BindingMismatch));
     }
-    let trusted_issuers = trusted_issuers_from_proto(operation.trusted_issuers)?;
+    let trusted_issuers = trusted_issuers_from_proto(operation.trusted_issuers.into_iter())?;
     let current_issuer_status = issuer_status_feed_from_proto(
-        operation
+        &operation
             .current_issuer_status
             .take()
             .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?,
@@ -265,7 +269,7 @@ pub(super) fn verify_status_qualified_claim_proof_bundle_from_proto(
 /// empty or oversized list, and an unspecified purpose are rejected so a
 /// default-valued message can never stand in for an authenticated list.
 fn issuer_status_feed_from_proto(
-    feed: pb::ZkCommonCredentialRootIssuerStatusExpectation,
+    feed: &pb::ZkCommonCredentialRootIssuerStatusExpectation,
 ) -> Result<ZkIssuerStatusFeed, ZkError> {
     let root = issuer_status_field(feed.root.as_slice())?;
     let list_id = issuer_status_field(feed.list_id.as_slice())?;
@@ -294,12 +298,15 @@ fn issuer_status_field(bytes: &[u8]) -> Result<[u8; ISSUER_STATUS_FIELD_BYTES], 
 }
 
 fn trusted_issuers_from_proto(
-    issuers: Vec<pb::ZkP256PublicKey>,
+    issuers: impl ExactSizeIterator<Item = pb::ZkP256PublicKey>,
 ) -> Result<Vec<ZkIssuerPublicKey>, ZkError> {
-    validate_trusted_issuer_count(issuers.len())?;
+    // Both decoders pass the owning vector iterator. Its exact count
+    // lets admission fail before reserving storage or visiting any key.
+    let count = issuers.len();
+    validate_trusted_issuer_count(count)?;
     let mut trusted_issuers = Vec::new();
     trusted_issuers
-        .try_reserve_exact(issuers.len())
+        .try_reserve_exact(count)
         .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
     for issuer in issuers {
         let issuer = issuer_public_key_from_proto(issuer)?;

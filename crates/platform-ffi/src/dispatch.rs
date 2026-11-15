@@ -27,7 +27,10 @@ use reallyme_zk_proto_codec::{
 };
 use zeroize::Zeroizing;
 
-use crate::context::{PlatformContext, PlatformCrsMode};
+use crate::{
+    context::{PlatformContext, PlatformCrsMode},
+    dispatch_gate::dispatch_admitted_operation,
+};
 
 mod backend_adapter;
 mod bundle;
@@ -63,9 +66,14 @@ pub(crate) fn dispatch_operation(
     context: &PlatformContext,
     request_bytes: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
-    context.with_dispatch_lease(|| match decode_operation_request(request_bytes) {
-        Ok(operation) => dispatch_decoded_operation(context, request_bytes, operation),
-        Err(error) => encode_operation_failure_response(request_bytes, error),
+    context.with_dispatch_lease(|| {
+        let admission = decode_operation_request(request_bytes);
+        dispatch_admitted_operation(
+            request_bytes,
+            admission,
+            |bytes, operation| dispatch_decoded_operation(context, bytes, operation),
+            encode_operation_failure_response,
+        )
     })
 }
 

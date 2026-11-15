@@ -592,6 +592,41 @@ mod verify_operation {
     }
 
     #[test]
+    fn verify_operation_preserves_the_maximum_issuer_list_and_rejects_the_first_excess_key(
+    ) -> Result<(), ZkError> {
+        use reallyme_zk_api::claim_bundle::MAX_TRUSTED_ISSUERS;
+
+        let mut request = operation()?;
+        let mut expected = vec![trusted_issuer()?];
+        for index in 1..MAX_TRUSTED_ISSUERS {
+            let label =
+                u8::try_from(index).map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?;
+            let x = [label; 32];
+            let y = [0; 32];
+            expected.push(ZkIssuerPublicKey { x, y });
+            request.trusted_issuers.push(pb::ZkP256PublicKey {
+                x: Vec::from(x),
+                y: Vec::from(y),
+                __buffa_unknown_fields: Default::default(),
+            });
+        }
+        let decoded = decode_operation_request(&request_bytes(request.clone())?)?;
+        let ZkProviderOperation::VerifyStatusQualifiedClaimProofBundle {
+            trusted_issuers, ..
+        } = decoded
+        else {
+            return Err(ZkError::new(ZkErrorReason::MissingOperation));
+        };
+        assert_eq!(trusted_issuers, expected);
+
+        // The excess entry is malformed so a count check after key
+        // conversion would report a different failure.
+        request.trusted_issuers.push(pb::ZkP256PublicKey::default());
+        assert_eq!(decode_error(request)?, ZkErrorReason::PublicKeyTooLarge);
+        Ok(())
+    }
+
+    #[test]
     fn verify_operation_rejects_missing_bundle_policy_and_binding_mismatch() -> Result<(), ZkError>
     {
         let mut missing_bundle = operation()?;

@@ -5,6 +5,18 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 
+pub(crate) fn dispatch_admitted_operation<Operation, Reply>(
+    request_bytes: &[u8],
+    admission: Result<Operation, ZkError>,
+    dispatch: impl FnOnce(&[u8], Operation) -> Reply,
+    reject: impl FnOnce(&[u8], ZkError) -> Reply,
+) -> Reply {
+    match admission {
+        Ok(operation) => dispatch(request_bytes, operation),
+        Err(error) => reject(request_bytes, error),
+    }
+}
+
 /// A context admits one operation at a time, including decoding and response encoding.
 pub(crate) struct DispatchGate(AtomicBool);
 

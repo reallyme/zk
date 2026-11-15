@@ -2275,6 +2275,36 @@ checks for each accepted request, rejection of mixed valid slots, and
 proof and public-input mutations. The timings cover the entire test
 process and exclude compilation.
 
+### Claim-bundle policy admission
+
+The claim-bundle and status-qualified operation decoders admit one through
+64 trusted issuers. Kani checks the stable error for every `usize` count.
+It also executes the shared converter with an exact-size iterator whose
+first key read must be unreachable for any invalid count. The binary
+operation tests preserve all 64 entries in order and reject a 65th entry
+before converting it.
+
+The status-qualified operation requires an exact nonzero 32-byte root,
+list identifier, and location digest. The byte gate checks arbitrary
+buffer contents from empty through the first oversized length. The
+standard fixed-array conversion requires the exact length for larger
+buffers as well. A separate harness executes the feed converter with that
+byte gate modeled. It checks the original buffer passed for each field,
+the original list length over the full `u64` range, and the purpose over
+the full `i32` protobuf enum range. The length must be in `1..=1_000_000`,
+and the purpose must be revocation or suspension. The feed model covers
+validation and output fields before generated message and domain erasure.
+
+The native dispatch gate uses the operation decoder result. Kani observes
+that count and feed rejections reach only the failure encoder with the
+original request bytes and typed error. An admitted operation reaches the
+dispatcher once. The harness supplies the decoder result and models the
+failure encoder. The linked five-proof tests combine a rejected policy with an
+independently rejected proof for both hash lanes and credential profiles.
+They require the policy error through the full protobuf response path.
+Feed shape admission establishes the verifier-supplied metadata. Snapshot
+authentication and freshness belong to the authority and verifier checks.
+
 ### Common-credential-root resource admission
 
 The operation codec admits exactly nine canonical slots. Each proof buffer

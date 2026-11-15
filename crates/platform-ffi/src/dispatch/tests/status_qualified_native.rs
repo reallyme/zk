@@ -10,6 +10,7 @@ use reallyme_zk_api::{
     claim_bundle::{
         ZkClaimProofBundleKind, ZkClaimProofBundleProveRequest, ZkClaimProofBundleProver,
         ZkClaimProofBundleStage, ZkClaimProofBundleWitness, ZkStatusQualifiedClaimProofBundle,
+        MAX_TRUSTED_ISSUERS,
     },
     common_root::{ZkCommonCredentialRootPersonaMode, ZkCommonCredentialRootProofSlot},
     errors::{ZkError, ZkErrorReason},
@@ -211,6 +212,9 @@ fn verify_lane(
                 .get_mut(usize::from(stage.index()))
                 .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
             tamper_middle_scalar(&mut package.proof.get_or_insert_default().proof)?;
+            if *stage == ZkClaimProofBundleStage::Session {
+                check_operation_policy_before_proof_verification(context, &tampered)?;
+            }
             require_failure(context, tampered, ZkErrorReason::InvalidProof)?;
         }
 
@@ -236,6 +240,29 @@ fn verify_lane(
         require_failure(context, wrong_root, ZkErrorReason::BindingMismatch)?;
     }
     Ok(())
+}
+
+fn check_operation_policy_before_proof_verification(
+    context: &PlatformContext,
+    invalid_proof: &pb::ZkStatusQualifiedClaimProofBundleVerifyOperation,
+) -> Result<(), ZkError> {
+    // The caller checks that the same proof reaches the backend and fails
+    // verification when the operation policy is admissible.
+    let mut too_many_issuers = invalid_proof.clone();
+    let oversized_count = MAX_TRUSTED_ISSUERS
+        .checked_add(1)
+        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+    too_many_issuers
+        .trusted_issuers
+        .resize_with(oversized_count, pb::ZkP256PublicKey::default);
+    require_failure(context, too_many_issuers, ZkErrorReason::PublicKeyTooLarge)?;
+
+    let mut invalid_feed = invalid_proof.clone();
+    invalid_feed
+        .current_issuer_status
+        .get_or_insert_default()
+        .length = u64::MAX;
+    require_failure(context, invalid_feed, ZkErrorReason::InvalidProofEncoding)
 }
 
 fn tamper_middle_scalar(proof: &mut [u8]) -> Result<(), ZkError> {
