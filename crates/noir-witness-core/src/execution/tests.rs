@@ -20,10 +20,12 @@ use noirc_abi::{
     input_parser::Format, Abi, AbiParameter, AbiReturnType, AbiType, AbiVisibility, InputMap,
     ABI_VERSION,
 };
-use noirc_artifacts::program::ProgramArtifact;
 use reallyme_zk_api::circuits::{ZkCircuitFamily, ZkCircuitRef};
 
-use super::{execute_pinned_program, generate_witness, validate_artifact_abi, MAX_ACIR_CALL_DEPTH};
+use super::{
+    execute_pinned_program, generate_witness, parse_program_artifact, validate_artifact_abi,
+    MAX_ACIR_CALL_DEPTH,
+};
 use crate::witness_serialization::serialize_witness_stack;
 use crate::{CompiledProgramArtifactJson, WitnessError, WitnessErrorReason};
 
@@ -410,10 +412,7 @@ fn run_all_circuits_v1_fixture_witness_parity(root: &Path) -> Result<usize, Witn
 
         let artifact_bytes = fs::read(&artifact_path).map_err(|_| test_failure())?;
         let artifact_json = CompiledProgramArtifactJson::try_from_bytes(&artifact_bytes)?;
-        let artifact_source =
-            std::str::from_utf8(artifact_json.as_bytes()).map_err(|_| test_failure())?;
-        let artifact =
-            serde_json::from_str::<ProgramArtifact>(artifact_source).map_err(|_| test_failure())?;
+        let artifact = parse_program_artifact(artifact_json)?;
 
         let prover_source = fs::read_to_string(prover_file).map_err(|_| test_failure())?;
         let input_map = Format::Toml

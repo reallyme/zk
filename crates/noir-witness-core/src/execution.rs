@@ -13,7 +13,6 @@ use acvm::{
 };
 use bn254_blackbox_solver::Bn254BlackBoxSolver;
 use noirc_abi::{input_parser::Format, Abi, AbiParameter, InputMap};
-use noirc_artifacts::program::ProgramArtifact;
 
 use crate::domain::{CompiledProgramArtifactJson, SerializedWitnessStack};
 use crate::error::{WitnessError, WitnessErrorReason};
@@ -21,9 +20,11 @@ use crate::input_cleanup::{wipe_abi_error, wipe_parser_error, InputMapOwner};
 use crate::witness_serialization::serialize_witness_stack;
 
 mod acir_resources;
+mod artifact;
 mod brillig_memory;
 mod budget;
 
+use self::artifact::parse_program_artifact;
 use self::brillig_memory::BrilligMemory;
 use self::budget::ExecutionBudget;
 
@@ -304,16 +305,6 @@ fn return_values_for_child_call(
         output_values.push(*return_value);
     }
     Ok(output_values)
-}
-
-fn parse_program_artifact(
-    artifact_json: CompiledProgramArtifactJson<'_>,
-) -> Result<ProgramArtifact, WitnessError> {
-    let artifact_string = std::str::from_utf8(artifact_json.as_bytes())
-        .map_err(|_| WitnessError::new(WitnessErrorReason::ArtifactUtf8Invalid))?;
-
-    serde_json::from_str::<ProgramArtifact>(artifact_string)
-        .map_err(|_| WitnessError::new(WitnessErrorReason::ArtifactJsonInvalid))
 }
 
 pub(crate) fn validate_artifact_abi(
