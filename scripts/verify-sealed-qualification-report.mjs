@@ -19,29 +19,45 @@ function records(text) {
   return text.trimEnd().split("\n").map((row) => row.split("\t"));
 }
 
-export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256) {
+export function parseObligations(text) {
+  const obligations = new Set();
+  for (const row of records(text)) {
+    const [scope, circuit] = row;
+    const obligation = `${scope}\t${circuit}`;
+    if (row.length !== 2 || !/^[a-z]+(?:-[a-z]+)*$/u.test(scope) ||
+        !coordinate.test(circuit) || obligations.has(obligation)) {
+      return null;
+    }
+    obligations.add(obligation);
+  }
+  return obligations;
+}
+
+export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256, obligations) {
   const constraints = new Map();
   const pairedBaseline = new Map();
   const diagnostics = new Set();
   const linkedCircuits = new Set();
   const verifiedVectors = new Set();
-  if (![indexSha256, nargoSha256, bbSha256].every((value) => digest.test(value))) {
+  if (!obligations || ![indexSha256, nargoSha256, bbSha256].every((value) => digest.test(value))) {
     return false;
   }
+  // Every scope and circuit must come from the checked-in compiled test
+  // selection. Counting rows alone leaves room for coordinated substitutions.
+  const remaining = new Set(obligations);
   for (const row of records(acir)) {
     const [kind, scope, circuit, compiler, closure, dependencies, program, index, key] = row;
+    const obligation = `${scope}\t${circuit}`;
     if (row.length !== 9 || kind !== "acir-v1" || compiler !== nargoSha256 ||
-        index !== indexSha256 || !coordinate.test(circuit) ||
+        index !== indexSha256 || !remaining.delete(obligation) ||
         ![closure, dependencies, program].every((value) => digest.test(value))) {
       return false;
     }
-    if (key === "outside-index") {
-      const diagnostic = `${scope}\t${circuit}`;
-      if (!["bundle", "bundle-hash"].includes(scope) ||
-          !circuit.endsWith(":claim_bundle_4:v1") || diagnostics.has(diagnostic)) {
+    if (scope === "bundle" || scope === "bundle-hash") {
+      if (key !== "outside-index" || !circuit.endsWith(":claim_bundle_4:v1")) {
         return false;
       }
-      diagnostics.add(diagnostic);
+      diagnostics.add(obligation);
     } else {
       if (!digest.test(key)) return false;
       const evidence = { closure, dependencies, program, key };
@@ -57,6 +73,7 @@ export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha2
       }
     }
   }
+  if (remaining.size !== 0) return false;
   // The paired run supplements the independent constraint checks. Both must
   // identify the same artifact and source closure for each compact circuit.
   if (pairedBaseline.size !== compactProfiles.size * compactStages.size * lanes.size) return false;
@@ -91,10 +108,11 @@ export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha2
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [acirPath, linkedPath, indexSha256, nargoSha256, bbSha256] = process.argv.slice(2);
+  const [acirPath, linkedPath, indexSha256, nargoSha256, bbSha256, obligationsPath] = process.argv.slice(2);
   const acir = readFileSync(acirPath, "utf8");
   const linked = readFileSync(linkedPath, "utf8");
-  if (!reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256)) {
+  const obligations = parseObligations(readFileSync(obligationsPath, "utf8"));
+  if (!reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256, obligations)) {
     process.stderr.write("Compiled and linked evidence disagree for the reviewed release.\n");
     process.exitCode = 1;
   } else {

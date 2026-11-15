@@ -38,10 +38,11 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir "$scratch/linked"
 
 cd "$root"
+bash scripts/check-sealed-release-acir.sh --list-obligations > "$scratch/obligations.tsv"
 bash scripts/check-sealed-release-acir.sh "$toolchain/bin/nargo" "$candidate" "$version" "$index_sha256" \
   > "$scratch/acir.tsv"
 cargo run --quiet --locked --offline -p reallyme-zk-release-assembly --features native \
   --bin prepare-acir-evidence -- linked "$root" "$scratch/linked" "$toolchain" \
   "$nargo_sha256" "$bb_sha256" "$candidate" "$version" "$index_sha256" >&2
 node scripts/verify-sealed-qualification-report.mjs "$scratch/acir.tsv" "$scratch/linked/linked.tsv" \
-  "$index_sha256" "$nargo_sha256" "$bb_sha256"
+  "$index_sha256" "$nargo_sha256" "$bb_sha256" "$scratch/obligations.tsv"

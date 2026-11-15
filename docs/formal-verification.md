@@ -12,7 +12,7 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Statement coverage | Record an independent statement, compiled constraint checks, modeled primitives, and verifier acceptance evidence for each production decision. Prove implications that currently have only examples, including unused witness branches, field-to-integer bounds, and how each output enters the application decision. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
+| P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
 | P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Prove that the generated parsers and byte-admission gates compose over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
@@ -45,6 +45,25 @@ uses its single-claim stage.
 | Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
+
+### Production decisions
+
+For both hash lanes, each proof must verify under the manifest or raw
+artifact pin for its exact circuit and with its original serialized public
+inputs. The selected circuits include the profile and disclosure mode.
+The acceptance conditions below are in addition to exact proof verification.
+
+| Entry point and result | Required statement | Compiled scopes and acceptance evidence |
+| --- | --- | --- |
+| `verify_presentation_bound_claim_bundle_with` returns `ZkPresentationBoundClaimBundleVerification` | The issuer-authorized claim value opens to the credential's claims root. The session, credential envelope, credential root, and claim stages agree on the cryptographic bindings for the requested presentation. The result carries the verified claim and presentation bindings. | `claim`, `private-claim`, `split-authorization`, `common-root` for the private session, and `baseline-paired`. Rust checks exact four-stage dispatch, nonce, audience, transaction data, issuer, and presentation expiry. [Claim bundle verifier](#rust-claim-bundle-verifier) |
+| `verify_status_qualified_claim_proof_bundle_with` returns a `ZkVerifiedClaimStatement` through its verification result | The four-stage statement and the issuer credential status proof identify the same credential and issuer. Its signed validity and status pointer agree with the verification clock, required purpose, and authenticated current feed. | Baseline scopes plus `common-root` for issuer credential status. Rust checks the five-proof handoff, the shared credential binding, and the feed match. The authority owns signature and rollback-floor admission. OpenID4VP owns nonce consumption and commits the result for the active session. [Authenticated response-code recovery](#authenticated-response-code-recovery) |
+| `verify_common_credential_root_with` returns `ZkCommonCredentialRootVerification` | The root, two credential roles, persona and session agree with the active request and the verifier's authenticated status values. Each role has a coherent lineage, claim, and issuer status proof. The result certifies the joined evidence for the selected mode and suite. | `common-root` checks the seven raw circuits per lane and the compact private session. Rust checks all nine slots, accounting for the repeated role circuits, and joins their authenticated public values. [Nine-slot verification](#nine-slot-common-credential-root-verification) · [Cross-slot joins](#common-credential-root-cross-slot-joins) |
+| `verify_persona_credential_evidence_presentation_with` verifies a prepared presentation | The issuer envelope, claim root, signed validity, selected claim, and current-state proofs bind the same credential and token interval. Holder authentication covers the verifier's request and the original proof envelopes. The request's replay key is consumed before the verifier returns success. | `prepared` covers six circuits per lane, including both selected-claim modes. Rust checks five-stage dispatch, credential and status joins, original envelope ownership, holder authentication, and replay handoff. [Token joins](#prepared-credential-token-joins) · [Presentation admission](#prepared-presentation-admission) |
+
+The four-claim diagnostics have compiled statement checks in `bundle` and
+`bundle-hash`. Sealed qualification records them as outside the release
+index. Individual stage verification provides a proof result for that
+stage. Each complete acceptance path establishes its own joins and policy.
 
 ### Applicability
 
@@ -497,9 +516,11 @@ entry points use Barretenberg.
 A `linked-v1` record contains the circuit coordinate, reviewed index,
 manifest or exact artifact identity, program, key, public-input field stream,
 proof, fixture, and Barretenberg executable digests. The qualification emits
-the report only after all 42 records join the compiled checks on the index,
-circuit, program and key, and the four vector-set and eight diagnostic
-records are present.
+the report only after each of the 42 records joins the compiled checks on
+the index, circuit, program, and key. Reconciliation requires every exact
+circuit and check scope emitted by `check-sealed-release-acir.sh
+--list-obligations`, including all 16 paired baseline checks and eight
+diagnostic checks, as well as all four linked vector sets.
 The report contains digests of the synthetic proofs and public inputs.
 The witness remains in memory.
 
@@ -2114,7 +2135,9 @@ The longest individual proofs in that run took about 11 minutes for API,
 4 minutes for the Barretenberg adapter, 79 seconds for platform FFI, and
 12 seconds for the root-status authority. The prepared status join took
 about 5 and 18 minutes in earlier local runs and 109 seconds in a later
-isolated single-worker run. The five-stage prepared dispatch took about
+isolated single-worker run. A subsequent run with Kani 0.68.0 took 127
+seconds for verification and 133 seconds including build and setup, and
+reached all five cover assertions. The five-stage prepared dispatch took about
 3 and 14 minutes in separate local runs. All seven
 harnesses for baseline agreement, field mapping, statement construction,
 descriptor lookup, and fixed-width reads passed in a separate local run.
@@ -2269,12 +2292,14 @@ that is still running.
 Kani job limits include toolchain installation, dependency fetch, and build
 time. The prepared status join has taken the largest fraction of its
 harness budget in the measured local runs. Hosted Linux runtimes for the
-expanded matrix remain to be measured. Record the outcome and elapsed time
-for each harness and the job total from the same run. Use the slowest
-repeated measurements to assess headroom under the crate's configured
-limits, including setup and concurrent solver work. A timeout leaves the
-property unverified. An outer job timeout also leaves unreported obligations
-unverified.
+expanded matrix remain to be measured. Record the outcome and elapsed
+time for each harness and the job total from the same run. Include a cold
+setup and the configured number of solver workers. Compare the slowest
+repeated runs against the harness, suite, and job limits. Apply the same
+measurement to sealed qualification, where the 120-minute job includes
+dependency setup, all eight constraint scopes, key regeneration, and
+linked proof checks. A timeout leaves the affected properties and any
+unreported obligations unverified.
 
 On a timeout, rerun the individual harness using the pinned Kani release.
 Identify the costly solver work and use a typed boundary with its own proof
