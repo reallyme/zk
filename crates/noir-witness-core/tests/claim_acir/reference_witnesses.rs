@@ -6,9 +6,10 @@ use std::fs;
 
 use acir::{native_types::WitnessStack, AcirField, FieldElement};
 use bn254_blackbox_solver::poseidon2_permutation;
-use noirc_abi::input_parser::InputValue;
+use noirc_abi::{input_parser::InputValue, Abi};
 use reallyme_zk_noir_witness_core::{
-    generate_witness_from_artifact_json_and_toml, CompiledProgramArtifactJson, WitnessErrorReason,
+    generate_witness_from_artifact_json_and_toml, CompiledProgramArtifactJson,
+    SerializedWitnessStack, WitnessErrorReason,
 };
 use sha2::{Digest, Sha256};
 use toml::{Table, Value};
@@ -76,9 +77,7 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
             .retain(|parameter| parameter.is_public());
         // Reuse synthetic signatures over the envelope and holder keys. The
         // claim, its root, and the public credential binding are built afresh.
-        let seed =
-            fs::read_to_string(directory.join("Prover.toml")).map_err(|_| fixture_error())?;
-        let seed: Table = toml::from_str(&seed).map_err(|_| fixture_error())?;
+        let seed = read_seed(&directory)?;
 
         for (length, index) in [
             (1, 0),
@@ -99,23 +98,7 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
                         reason: error.reason,
                     })
                 })?;
-            let mismatch = ClaimAcirError(Reason::ReferencePublicInputsMismatch);
-            let stack = WitnessStack::<FieldElement>::deserialize(serialized.as_bytes())
-                .map_err(|_| mismatch)?;
-            let main = stack
-                .peek()
-                .filter(|item| item.index == 0)
-                .ok_or(mismatch)?;
-            let (actual, returned) = public_abi.decode(&main.witness).map_err(|_| mismatch)?;
-            if returned.is_some() || actual.len() != PUBLIC_INPUTS.len() {
-                return Err(mismatch);
-            }
-            for name in PUBLIC_INPUTS {
-                let expected = public_value(case.get(name).ok_or_else(fixture_error)?)?;
-                if actual.get(name) != Some(&expected) {
-                    return Err(mismatch);
-                }
-            }
+            check_witness_inputs(&public_abi, &serialized, &case, &PUBLIC_INPUTS)?;
         }
 
         let first = reference_input(lane, &seed, 1, 0)?;
@@ -153,19 +136,44 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
     Ok(())
 }
 
-fn public_value(value: &Value) -> Result<InputValue, ClaimAcirError> {
-    if let Some(bytes) = value.as_array() {
-        let fields = bytes
+fn read_seed(directory: &std::path::Path) -> Result<Table, ClaimAcirError> {
+    let source = fs::read_to_string(directory.join("Prover.toml")).map_err(|_| fixture_error())?;
+    toml::from_str(&source).map_err(|_| fixture_error())
+}
+
+fn check_witness_inputs(
+    abi: &Abi,
+    serialized: &SerializedWitnessStack,
+    expected: &Table,
+    names: &[&str],
+) -> Result<(), ClaimAcirError> {
+    let mismatch = ClaimAcirError(Reason::ReferenceWitnessInputsMismatch);
+    let stack =
+        WitnessStack::<FieldElement>::deserialize(serialized.as_bytes()).map_err(|_| mismatch)?;
+    let main = stack
+        .peek()
+        .filter(|item| item.index == 0)
+        .ok_or(mismatch)?;
+    let (actual, returned) = abi.decode(&main.witness).map_err(|_| mismatch)?;
+    if returned.is_some() || actual.len() != names.len() {
+        return Err(mismatch);
+    }
+    for name in names {
+        let expected = reference_value(expected.get(*name).ok_or_else(fixture_error)?)?;
+        if actual.get(*name) != Some(&expected) {
+            return Err(mismatch);
+        }
+    }
+    Ok(())
+}
+
+fn reference_value(value: &Value) -> Result<InputValue, ClaimAcirError> {
+    if let Some(values) = value.as_array() {
+        return values
             .iter()
-            .map(|byte| {
-                let byte = byte
-                    .as_integer()
-                    .and_then(|value| u8::try_from(value).ok())
-                    .ok_or_else(fixture_error)?;
-                Ok(InputValue::Field(FieldElement::from(byte)))
-            })
-            .collect::<Result<_, _>>()?;
-        return Ok(InputValue::Vec(fields));
+            .map(reference_value)
+            .collect::<Result<_, _>>()
+            .map(InputValue::Vec);
     }
     let scalar = value
         .as_integer()
@@ -187,32 +195,11 @@ fn reference_input(
         *byte = sample;
     }
     let name = bytes(seed, "name_hash")?;
-    let length_bytes = u32::try_from(length)
-        .map_err(|_| fixture_error())?
-        .to_be_bytes();
-    let inner = hash(lane, &[b"CLM1", &length_bytes, prefix, &SALT])?;
-    let leaf = hash(lane, &[b"LEAF1", &name, &inner])?;
-    let (root, path) = reference_tree(lane, leaf, index)?;
-    let expiry = seed
-        .get("expiry_unix")
-        .and_then(Value::as_integer)
-        .and_then(|expiry| u64::try_from(expiry).ok())
-        .ok_or_else(fixture_error)?
-        .to_be_bytes();
-    let binding = hash(
-        lane,
-        &[
-            b"CREDB1",
-            &bytes(seed, "pk_issuer_x")?,
-            &bytes(seed, "pk_issuer_y")?,
-            &bytes(seed, "envelope_hash")?,
-            &root,
-            &bytes(seed, "challenge")?,
-            &bytes(seed, "audience_hash")?,
-            &bytes(seed, "transaction_data_hash")?,
-            &expiry,
-        ],
-    )?;
+    let leaf = claim_leaf(lane, &name, prefix, &SALT)?;
+    let tree = ReferenceTree::build(lane, [(index, leaf)])?;
+    let root = tree.root()?;
+    let path = tree.path(index)?;
+    let binding = credential_binding(lane, seed, &root)?;
 
     let mut witness = seed.clone();
     for (key, field) in [
@@ -232,35 +219,96 @@ fn reference_input(
     Ok(witness)
 }
 
-fn reference_tree(
+fn claim_leaf(
     lane: HashLane,
-    claim_leaf: DigestBytes,
-    mut index: usize,
-) -> Result<(DigestBytes, ClaimPath), ClaimAcirError> {
-    let mut level: Vec<_> = (1..=u8::MAX)
-        .take(LEAVES)
-        .map(|byte| [byte; DIGEST_BYTES])
-        .collect();
-    *level.get_mut(index).ok_or_else(fixture_error)? = claim_leaf;
-    let mut path = [[0; DIGEST_BYTES]; DEPTH];
-    // Build parents from adjacent pairs in tree order, independently of the
-    // verifier's reconstruction from individual path direction bits.
-    for sibling in &mut path {
-        *sibling = *level.get(index ^ 1).ok_or_else(fixture_error)?;
-        let (pairs, remainder) = level.as_chunks::<2>();
-        if !remainder.is_empty() {
-            return Err(fixture_error());
+    name: &DigestBytes,
+    prefix: &[u8],
+    salt: &[u8; SALT.len()],
+) -> Result<DigestBytes, ClaimAcirError> {
+    let length = u32::try_from(prefix.len())
+        .map_err(|_| fixture_error())?
+        .to_be_bytes();
+    let inner = hash(lane, &[b"CLM1", &length, prefix, salt])?;
+    hash(lane, &[b"LEAF1", name, &inner])
+}
+
+fn credential_binding(
+    lane: HashLane,
+    seed: &Table,
+    root: &DigestBytes,
+) -> Result<DigestBytes, ClaimAcirError> {
+    hash(
+        lane,
+        &[
+            b"CREDB1",
+            &bytes::<DIGEST_BYTES>(seed, "pk_issuer_x")?,
+            &bytes::<DIGEST_BYTES>(seed, "pk_issuer_y")?,
+            &bytes::<DIGEST_BYTES>(seed, "envelope_hash")?,
+            root,
+            &bytes::<DIGEST_BYTES>(seed, "challenge")?,
+            &bytes::<DIGEST_BYTES>(seed, "audience_hash")?,
+            &bytes::<DIGEST_BYTES>(seed, "transaction_data_hash")?,
+            &expiry(seed)?.to_be_bytes(),
+        ],
+    )
+}
+
+fn expiry(seed: &Table) -> Result<u64, ClaimAcirError> {
+    seed.get("expiry_unix")
+        .and_then(Value::as_integer)
+        .and_then(|expiry| u64::try_from(expiry).ok())
+        .ok_or_else(fixture_error)
+}
+
+struct ReferenceTree {
+    levels: Vec<Vec<DigestBytes>>,
+}
+
+impl ReferenceTree {
+    fn build(
+        lane: HashLane,
+        selected: impl IntoIterator<Item = (usize, DigestBytes)>,
+    ) -> Result<Self, ClaimAcirError> {
+        let mut leaves: Vec<_> = (1..=u8::MAX)
+            .take(LEAVES)
+            .map(|byte| [byte; DIGEST_BYTES])
+            .collect();
+        for (index, leaf) in selected {
+            *leaves.get_mut(index).ok_or_else(fixture_error)? = leaf;
         }
-        level = pairs
-            .iter()
-            .map(|[left, right]| hash(lane, &[b"NODE1", left, right]))
-            .collect::<Result<_, _>>()?;
-        index /= 2;
+        let mut levels = vec![leaves];
+        // Build parents from adjacent pairs in tree order, independently of
+        // the verifier's reconstruction from individual direction bits.
+        for _ in 0..DEPTH {
+            let level = levels.last().ok_or_else(fixture_error)?;
+            let (pairs, remainder) = level.as_chunks::<2>();
+            if !remainder.is_empty() {
+                return Err(fixture_error());
+            }
+            let parents = pairs
+                .iter()
+                .map(|[left, right]| hash(lane, &[b"NODE1", left, right]))
+                .collect::<Result<_, _>>()?;
+            levels.push(parents);
+        }
+        Ok(Self { levels })
     }
-    let [root] = level.as_slice() else {
-        return Err(fixture_error());
-    };
-    Ok((*root, path))
+
+    fn root(&self) -> Result<DigestBytes, ClaimAcirError> {
+        let Some([root]) = self.levels.last().map(Vec::as_slice) else {
+            return Err(fixture_error());
+        };
+        Ok(*root)
+    }
+
+    fn path(&self, mut index: usize) -> Result<ClaimPath, ClaimAcirError> {
+        let mut path = [[0; DIGEST_BYTES]; DEPTH];
+        for (sibling, level) in path.iter_mut().zip(&self.levels) {
+            *sibling = *level.get(index ^ 1).ok_or_else(fixture_error)?;
+            index /= 2;
+        }
+        Ok(path)
+    }
 }
 
 fn hash(lane: HashLane, fields: &[&[u8]]) -> Result<DigestBytes, ClaimAcirError> {
@@ -289,7 +337,7 @@ fn hash(lane: HashLane, fields: &[&[u8]]) -> Result<DigestBytes, ClaimAcirError>
     }
 }
 
-fn bytes(table: &Table, key: &str) -> Result<DigestBytes, ClaimAcirError> {
+fn bytes<const N: usize>(table: &Table, key: &str) -> Result<[u8; N], ClaimAcirError> {
     let field = table.get(key).ok_or_else(fixture_error)?;
     let bytes: Vec<u8> = field.clone().try_into().map_err(|_| fixture_error())?;
     bytes.try_into().map_err(|_| fixture_error())
@@ -302,3 +350,5 @@ fn value<T: serde::Serialize>(input: T) -> Result<Value, ClaimAcirError> {
 fn fixture_error() -> ClaimAcirError {
     ClaimAcirError(Reason::InvalidReferenceFixture)
 }
+#[path = "reference_witnesses/bundle.rs"]
+mod bundle;

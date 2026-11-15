@@ -25,7 +25,12 @@ pub(super) enum ClaimAcirErrorReason {
         index: usize,
         reason: WitnessErrorReason,
     },
-    ReferencePublicInputsMismatch,
+    ReferenceWitnessInputsMismatch,
+    ReferenceBundleRejected {
+        lane: HashLane,
+        lengths: [usize; 4],
+        reason: WitnessErrorReason,
+    },
     PublicInputDecoding,
     UnsupportedField,
     MissingByteRange,

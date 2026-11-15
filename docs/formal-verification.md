@@ -12,11 +12,11 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Both baseline single-claim families have satisfiable reference witnesses at the value and tree boundaries in both lanes. Extend these checks to bundled claims, prepared status and claims, and common-root lineage and status. |
+| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. The baseline single-claim and four-claim stages have satisfiable reference witnesses at the claim length and Merkle tree boundaries in both lanes. Extend these checks to prepared status and claims, and common-root lineage and status. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
-| P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
+| P1 | Witness builders | Both four-claim builders preserve independently generated inputs across every count and the transcript size limits. Extend that comparison to the other typed builders, including signed intervals and malformed inputs. Existing retained fixtures test witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
@@ -360,6 +360,28 @@ padding, compression chaining, and serialized output, or the Poseidon2
 length input, absorption, and canonical output. All 32 digest bytes must
 equal the public bundle digest. The checker rejects a swapped request
 byte, an altered active name write, and a removed public digest equality.
+
+### Four-claim reference witnesses
+
+The `bundle` scope also executes five independently generated bundles for
+each family and lane. The fixtures cover counts one through four, the
+shortest and longest bundle transcripts (152 and 515 bytes), and claim
+leaves at indices 0, 21, 42, and 63. Consecutive name hashes differ only
+in the final byte. The reference builds the full tree, opens each active
+leaf against the same root, and independently derives the public bundle
+digest and credential binding. Both production typed builders must
+generate a satisfiable witness and preserve every decoded ABI input,
+including the private paths and inactive zero slots.
+
+The generic executor checks malformed witnesses directly against the
+compiled constraints. Counts zero and five, reversed and duplicate
+names, and nonzero data in each inactive field must be rejected. The
+count and ordering cases carry the digest of the malformed transcript. The
+tests also reject invalid value lengths, salt and path substitutions,
+index 64, shortened paths, and an incorrect bundle digest. These cases
+exercise the exact compiled artifacts alongside the general constraint
+checks. The four diagnostic circuits are recorded as `outside-index` in
+sealed qualification evidence.
 
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo bundle
@@ -1205,8 +1227,10 @@ transport handoff harnesses took about 161, 29, and 82 seconds.
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
 The four-claim membership and transcript checks took about 79 and 190
-seconds respectively, with a test per hash lane in each scope. These times
-exclude Nargo compilation. The constraint checks run in the 180-minute
+seconds respectively, with a test per hash lane in each scope. The bundle
+scope took about 186 seconds in the local sealed run that added the
+reference witnesses. These times exclude Nargo compilation. The constraint
+checks run in the 180-minute
 production-circuits job with toolchain setup and linked proving and
 verification. A Rust test runner message after 60 seconds reports a test
 that is still running.

@@ -44,10 +44,11 @@ case "$scope" in
     )
     if [[ "$scope" == bundle ]]; then
       test_filter=four_claim_bundle_acir_
+      expected_tests=3
     else
       test_filter=four_claim_bundle_hash_
+      expected_tests=2
     fi
-    expected_tests=2
     ;;
   prepared)
     circuits=(
@@ -134,7 +135,7 @@ for lane in poseidon2 sha256; do
     mkdir -p "$destination"
     cp "$root/circuits/$relative/Nargo.toml" "$destination/"
     cp -R "$root/circuits/$relative/src" "$destination/"
-    if [[ "$scope" == claim || "$scope" == private-claim ]]; then
+    if [[ "$scope" == claim || "$scope" == private-claim || "$scope" == bundle ]]; then
       cp "$root/circuits/$relative/Prover.toml" "$destination/"
     fi
     (
