@@ -16,6 +16,7 @@ use crate::persona_credential_evidence_auth::REQUEST_WIRE_LIMIT;
 use super::{admit, check_size};
 
 mod length_delimited;
+mod payload;
 mod varint;
 
 #[kani::proof]

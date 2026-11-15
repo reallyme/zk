@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the checked framing contracts with generated field dispatch, successful payload copies, and streaming byte admission over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the length and payload-preservation contracts with whole-message dispatch, repeated fields, and streaming byte admission over the complete supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
@@ -600,10 +600,41 @@ returns early and Buffa advances over the unconsumed part of the frame.
 
 A separate proof runs the actual `merge_bytes` on truncated payloads
 over the same length range. It requires the existing destination bytes
-and allocation to stay intact. Any body read fails the harness. The
-length proofs model the body and the nested child loop. Successful
-payload copies and the composition with every generated owner retain
-their own obligations.
+and allocation to stay intact. Any body read fails the harness.
+
+### Successful payload copies
+
+Kani runs the actual Buffa copy with a varint header followed by a
+contiguous symbolic body. It checks every payload length through the
+256 KiB proof cap and arbitrary contents at every payload position.
+The output reuses the reserved allocation and the input retains the
+identical suffix slice. The enclosing body can be as large as the
+operation byte cap.
+
+The generated handlers for compact proofs, common-root raw proofs, and
+issuer credential status proofs each exercise the real copy into their
+proof field. The two generated public-input handlers have separate
+proofs through their compact and raw input caps. All five harnesses check
+the original bytes at every position and the exact suffix after the
+field. They assume allocation succeeds and omit generated-owner
+destruction. Native regressions exercise the enclosing nested field in
+each of the three proof envelopes, including both varint width
+transitions and the maximum input size. They preserve the existing
+proof and the enclosing suffix on success. They require rejection when
+the nested length is one byte short, even when the next enclosing bytes
+are available. The direct symbolic nested-parser attempts reached local
+four- and five-minute harness caps. The remaining obligation is to
+compose the generated nested parser with canonical comparison over
+complete messages.
+
+Z3 separately checks the copy loop's invariant for arbitrary chunk sizes
+and legal protobuf extents. Each step installs the next source bytes in
+the correct destination region, shrinks the remaining count, and leaves
+the enclosing suffix beyond the cursor. The completion check limits
+the published length to initialized bytes. It uses the disjoint byte-copy
+contract and abstracts the allocator. Advancing by the entire chunk,
+reading with the wrong offset, and publishing the allocation's capacity
+each yield a counterexample.
 
 ### Standalone compact proof admission
 

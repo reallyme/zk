@@ -223,6 +223,16 @@ test("formal verification requires the prepared transcript composition checks", 
   assert.doesNotMatch(solver, /continue-on-error/u);
 });
 
+test("formal verification requires the protobuf payload copy checks", () => {
+  const workflow = readWorkflow("formal-verification.yml");
+  const solver = jobSource(workflow, "acir-arithmetic");
+  for (const source of ["scripts/check-protobuf-payload-copy.py", "scripts/test-protobuf-payload-copy.py"]) {
+    assert.equal(count(workflow, `      - "${source}"\n`), 2);
+    assert.ok(solver.includes(`run: python3 ${source}`));
+  }
+  assert.doesNotMatch(solver, /continue-on-error/u);
+});
+
 test("package preflight owns package checks without waiting for unrelated workflows", () => {
   const preflight = readWorkflow("crates-package-preflight.yml");
   assert.doesNotMatch(preflight, /verify_required_ci|REQUIRED_CI|steps[.]required-ci|FUZZ_RUN_ID|RUST_CI_RUN_ID|PROTOBUF_CI_RUN_ID/u);

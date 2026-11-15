@@ -23,6 +23,8 @@ on:
       - "scripts/test-acir-field-lemmas.py"
       - "scripts/check-prepared-transcript-composition.py"
       - "scripts/test-prepared-transcript-composition.py"
+      - "scripts/check-protobuf-payload-copy.py"
+      - "scripts/test-protobuf-payload-copy.py"
       - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
@@ -45,6 +47,8 @@ on:
       - "scripts/test-acir-field-lemmas.py"
       - "scripts/check-prepared-transcript-composition.py"
       - "scripts/test-prepared-transcript-composition.py"
+      - "scripts/check-protobuf-payload-copy.py"
+      - "scripts/test-protobuf-payload-copy.py"
       - "scripts/formal_smt.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
@@ -79,6 +83,10 @@ jobs:
         run: python3 scripts/check-prepared-transcript-composition.py
       - name: Check that broken transcript contracts yield counterexamples
         run: python3 scripts/test-prepared-transcript-composition.py
+      - name: Check protobuf payload copy bounds and preservation
+        run: python3 scripts/check-protobuf-payload-copy.py
+      - name: Check that broken payload copy contracts yield counterexamples
+        run: python3 scripts/test-protobuf-payload-copy.py
 
   kani-crate:
     name: Kani (${{ matrix.package }})
