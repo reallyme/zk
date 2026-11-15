@@ -4,7 +4,7 @@
 
 //! Strict conversion of exact proofs and production proof bundles.
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm,
     claim_bundle::{
@@ -29,8 +29,6 @@ use crate::domain::{
 };
 use crate::release::{bundle_kind_to_proto, production_stage_to_proto};
 
-const ZK_PROOF_PACKAGE_RECURSION_LIMIT: u32 = 16;
-const ZK_PROOF_PACKAGE_UNKNOWN_FIELD_LIMIT: usize = 0;
 const ZK_PROOF_PACKAGE_OVERHEAD_BYTES: usize = 16 * 1024;
 const MAX_ZK_PROOF_PACKAGE_BYTES: usize =
     MAX_PROOF_BYTES + MAX_PUBLIC_INPUT_BYTES + ZK_PROOF_PACKAGE_OVERHEAD_BYTES;
@@ -42,20 +40,8 @@ pub fn encode_exact_proof(proof: &ZkProof) -> Result<Zeroizing<Vec<u8>>, ZkError
 
 /// Decodes one exact canonical proof package from an untrusted byte slice.
 pub fn decode_exact_proof(bytes: &[u8]) -> Result<ZkProof, ZkError> {
-    if bytes.len() > MAX_ZK_PROOF_PACKAGE_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let proof = DecodeOptions::new()
-        .with_recursion_limit(ZK_PROOF_PACKAGE_RECURSION_LIMIT)
-        .with_unknown_field_limit(ZK_PROOF_PACKAGE_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(MAX_ZK_PROOF_PACKAGE_BYTES)
-        .with_max_message_size(MAX_ZK_PROOF_PACKAGE_BYTES)
-        .decode_from_slice::<pb::ZkProofPackage>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    let canonical = encode_canonical_proof(&proof)?;
-    if canonical.as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let proof =
+        crate::canonical::decode(bytes, MAX_ZK_PROOF_PACKAGE_BYTES, encode_canonical_proof)?;
     exact_proof_from_proto(proof)
 }
 

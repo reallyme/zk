@@ -4,7 +4,7 @@
 
 //! Strict artifact-manifest conversion.
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
     artifacts::ZkArtifactManifestDigest,
     capabilities::ZkCircuitCapabilities,
@@ -34,29 +34,19 @@ pub(crate) use capabilities::capabilities_to_proto;
 /// Maximum canonical binary artifact-manifest size.
 pub const MAX_ZK_ARTIFACT_MANIFEST_BYTES: usize = 64 * 1024;
 
-const ARTIFACT_MANIFEST_RECURSION_LIMIT: u32 = 16;
-const ARTIFACT_MANIFEST_UNKNOWN_FIELD_LIMIT: usize = 0;
-const ARTIFACT_MANIFEST_ELEMENT_MEMORY_LIMIT: usize = MAX_ZK_ARTIFACT_MANIFEST_BYTES;
-
 /// Decodes untrusted canonical binary artifact-manifest bytes.
 pub fn decode_artifact_manifest(bytes: &[u8]) -> Result<ProductionArtifactManifest, ZkError> {
     if bytes.is_empty() {
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
-    if bytes.len() > MAX_ZK_ARTIFACT_MANIFEST_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let manifest = DecodeOptions::new()
-        .with_recursion_limit(ARTIFACT_MANIFEST_RECURSION_LIMIT)
-        .with_unknown_field_limit(ARTIFACT_MANIFEST_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(ARTIFACT_MANIFEST_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_ARTIFACT_MANIFEST_BYTES)
-        .decode_from_slice::<pb::ZkArtifactManifest>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    if manifest.encode_to_vec().as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
-    artifact_manifest_from_proto(manifest)
+    let manifest = crate::canonical::decode(
+        bytes,
+        MAX_ZK_ARTIFACT_MANIFEST_BYTES,
+        |manifest: &pb::ZkArtifactManifest| Ok(manifest.encode_to_vec()),
+    )?;
+    // The wire comparison establishes that these exact input bytes are the
+    // canonical encoding of the parsed owner.
+    artifact_manifest_from_canonical_proto(manifest, bytes)
 }
 
 /// Encodes a validated artifact manifest as canonical binary protobuf bytes.
@@ -82,7 +72,14 @@ pub(crate) fn artifact_manifest_from_proto(
     if encoded_manifest.len() > MAX_ZK_ARTIFACT_MANIFEST_BYTES {
         return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
     }
-    let manifest_digest = Digest32::sha256(encoded_manifest.as_slice());
+    artifact_manifest_from_canonical_proto(manifest, &encoded_manifest)
+}
+
+fn artifact_manifest_from_canonical_proto(
+    manifest: pb::ZkArtifactManifest,
+    encoded_manifest: &[u8],
+) -> Result<ProductionArtifactManifest, ZkError> {
+    let manifest_digest = Digest32::sha256(encoded_manifest);
     let manifest_sha256 = ZkArtifactManifestDigest::from_bytes(*manifest_digest.as_bytes());
     let circuit_ref = circuit_ref_from_proto_message(manifest.circuit_ref)?;
     let circuit_id = circuit_id_from_proto(manifest.circuit_id)?;

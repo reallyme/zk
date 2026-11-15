@@ -18,7 +18,7 @@ use reallyme_zk_api::{
     proofs::{ZkPublicInputDescriptor, ZkPublicInputName, ABSENT_TRANSACTION_DATA_HASH},
 };
 use reallyme_zk_artifacts::{
-    ArtifactManifestPin, ProductionArtifactManifest, ProductionArtifactManifestDraft,
+    ArtifactManifestPin, Digest32, ProductionArtifactManifest, ProductionArtifactManifestDraft,
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
     __buffa::oneof::zk_error::Detail as ProtoZkErrorDetail, Digest, ZkArtifactManifest,
@@ -31,6 +31,7 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
 use reallyme_zk_proto_codec::{
     artifact::{artifact_manifest_to_proto, decode_artifact_manifest, seal_artifact_manifest},
     error::{error_reason_to_proto, error_to_proto, error_to_proto_reason},
+    proof::{decode_exact_proof, encode_exact_proof},
 };
 
 #[path = "domain_tests/canonical_admission.rs"]
@@ -569,6 +570,43 @@ fn canonical_artifact_manifest_bytes_decode_to_the_same_identity() -> Result<(),
     let direct = admit_artifact_manifest(source)?;
 
     assert_eq!(decoded, direct);
+    assert_eq!(
+        decoded.manifest_sha256().as_bytes(),
+        Digest32::sha256(&bytes).as_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn exact_proof_wire_round_trip_preserves_metadata_and_original_inputs() -> Result<(), ZkError> {
+    let package = proof_package(ZkClaimProofBundleStage::ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM)?;
+    let bytes = package.encode_to_vec();
+    let proof = decode_exact_proof(&bytes)?;
+    let public_inputs = package
+        .public_inputs
+        .as_option()
+        .ok_or(ZkError::new(ZkErrorReason::EmptyInput))?;
+    assert_eq!(proof.proof_bytes(), package.proof);
+    assert_eq!(proof.public_inputs().as_bytes(), public_inputs.encoded);
+    assert_eq!(encode_exact_proof(&proof)?.as_slice(), bytes);
+
+    // A second circuit ID could merge into the same generated owner.
+    let mut duplicate = bytes;
+    duplicate.extend_from_slice(&[
+        0x08,
+        u8::try_from(package.circuit_id.to_i32())
+            .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?,
+    ]);
+    assert_eq!(
+        decode_exact_proof(&duplicate)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::MalformedProtobuf)
+    );
+    assert_eq!(
+        decode_exact_proof(&[]).err().map(|error| error.reason()),
+        Some(ZkErrorReason::UnknownCircuit)
+    );
     Ok(())
 }
 

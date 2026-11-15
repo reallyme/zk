@@ -12,12 +12,12 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
-| P1 | Encodings and domain separation | Extend the transcript proofs to canonical proof packages, manifests, and release indexes. Compose the proved request and authentication field handlers and merge-loop contracts with the concrete generated owners and canonical re-encoding gate. Check cross-version separation and account for intentionally shared transcripts. The legacy exact-source artifact identity has its own framing and release revision checks. |
-| P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
-| P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check that equivalent independently built witnesses agree on the statement and that each verifier rejects the other lane's circuit identity, key, and encoding. |
+| P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
+| P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, and release indexes. Extend the generated-field proofs to nested owners and compose the prepared request and authentication handlers and merge-loop contracts with their canonical re-encoding gates. Check cross-version separation and account for intentionally shared transcripts. |
+| P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
+| P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check equivalent independently built witnesses and rejection of foreign circuit identities, keys, and proof material. Account for the shared public-input layouts. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
-| P1 | Verification resource bounds | Check accepted and first rejected values for input, field-count, recursion, and allocation limits. Prove invalid requests stop before expensive verification, then measure worst-case accepted work. Verify cancellation and retry at the service deadline and that interrupted release tooling cannot contribute partial evidence. |
+| P1 | Verification resource bounds | Check accepted and first rejected values for input, field-count, recursion, and allocation limits. Prove malformed requests stop before expensive verification, then measure worst-case accepted work and queueing under supported concurrency. Exercise cancellation and authenticated retry around durable commit at the verifier host's configured deadline. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
 ### Evidence by method
@@ -26,6 +26,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | Compiled ACIR constraint analysis and independent SMT | Every registered source circuit and shared arithmetic and memory lemmas | The reviewed equations and bounds establish specific statement implications. A separate satisfiability check executes independent witness inputs against the exact compiled artifact. |
 | Bounded Kani model checking | Rust verifier and transport admission, release pins, proof joins, and verifier-store transitions | Harnesses quantify over their stated domains and model linked proof verification, signature primitives, and durable storage where appropriate. Reachability and mutation checks exercise the assertions. |
+| Relational checks and symbolic protocol analysis | Disclosures and unlinkability | Paired executions check exported values under the disclosure policy. A protocol model captures an observer's view across sessions when making an unlinkability claim. |
 | Native failure injection and cross-implementation conformance | Encrypted verifier store, linked proof backend, and SDK boundaries | Exact compiled bytes, real verification results, persistence, and ownership behavior can be checked outside the solver model. |
 | Fuzzing and mutation checks | Input parsing, proof contracts, and rejection paths | Executable regressions exercise malformed inputs and identify whether particular checks are sensitive to semantic drift. |
 
@@ -471,6 +472,12 @@ The uncredentialed attestation job runs qualification against the same-run
 sealed candidate. The protected job rechecks the index and report digests and
 attests both. See [sealed release attestation](sealed-release-attestation.md).
 
+The local report gate rejects every incomplete byte prefix of each evidence
+stream in a complete synthetic qualification, even when the other stream is
+complete. The workflow publishes its digest only after qualification exits
+successfully. A hosted run still needs to establish runner cancellation and
+retry behavior against the same reviewed index.
+
 ## Implemented Rust checks
 
 | Harness | Checked inputs and property |
@@ -480,6 +487,35 @@ attests both. See [sealed release attestation](sealed-release-attestation.md).
 | `claim_v1_descriptor_enforces_layout_length_and_revision` | The v1 claim descriptor fixes the nonce, audience, and transaction ranges and accepts exactly 332 bytes. Every other revision fails as unsupported. |
 | `compact_public_input_transport_length_is_bounded` | Every `usize` length at the transport gate, including zero and values above the maximum, with the exact typed result. |
 | `bundle_expiry_enforces_a_strict_bounded_lifetime` | Every pair of `u64` timestamps at the API's bundle lifetime helper, compared with a widened signed subtraction. A successful result requires expiry strictly after the verifier clock and within the configured maximum. |
+
+## Canonical exact protobuf admission
+
+The standalone exact proof, artifact manifest, and release index decoders
+use the same wire gate before converting the generated owner to domain
+types. Each route keeps its existing byte and element-memory limits, a
+16-level recursion limit, and a zero unknown-field budget. The manifest
+hashes the original input slice after the gate establishes byte equality
+with the canonical representation. The resulting domain manifest must
+still reconstruct that same encoding.
+
+Kani checks the inclusive size guard for every pair of `usize` lengths.
+A separate harness models the parser and encoder to check the actual
+gate with independent input and output slices of up to eight bytes. The
+parser receives the original slice only within the cap. On a parse error
+the encoder is never called. Only an encoder success with equal length
+and matching bytes releases the same decoded owner. The generated
+release-index version handler has a separate check for every nonzero
+single-byte value and its two-byte alias. Both representations merge
+the same value while consuming exactly the varint.
+
+Native regressions run the concrete codecs with domain-valid fixtures.
+They check original proof and public-input bytes, the original manifest
+digest, canonical release-index round trips, and rejection of duplicate
+singular fields and an overlong release version. Two exploratory
+whole-parser Kani harnesses timed out at 150 seconds each. The bounded gate
+and generated field checks do not establish whole-message parser behavior
+for arbitrary nested payloads. Replacing the gate's byte comparison with
+length equality in an isolated run failed the acceptance assertion.
 
 ## Canonical field decoding
 
@@ -1452,7 +1488,7 @@ the runner cancels externally can still lose the artifact.
 | Artifacts | 5 minutes | 8 minutes | 28 minutes |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes |
-| Protobuf codec | 12 minutes | 15 minutes | 35 minutes |
+| Protobuf codec | 12 minutes | 25 minutes | 45 minutes |
 | Root-status authority | 12 minutes | 15 minutes | 35 minutes |
 
 All 47 harnesses then present passed in a local macOS run of the four suites.
@@ -1498,11 +1534,18 @@ authentication decoder and canonicality gate over a fully symbolic
 message hit its 150-second local harness cap.
 
 The 29-harness codec suite with the parser-loop and operation-budget
-models passed in 12 minutes 54 seconds under the 15-minute local cap.
-The request merge-loop model took about 22 seconds. The existing
-equal-length request comparison remained the longest harness at about
-321 seconds. The expanded 11-harness platform FFI suite passed in
-1 minute 34 seconds.
+models passed in 12 minutes 54 seconds under the former 15-minute suite
+cap. Its request merge-loop model took about 22 seconds, and the
+equal-length request comparison took 321 seconds. The 25-minute cap gives
+the expanded suite more room for compilation and solver variability.
+The per-harness limit is still 12 minutes.
+
+The local 33-harness run under the revised limits passed in 12 minutes
+21 seconds, including compilation. The equal-length request comparison
+was the longest harness at 308 seconds. The three exact wire checks took
+less than four seconds each.
+
+The expanded 11-harness platform FFI suite passed in 1 minute 34 seconds.
 
 The artifact identity suite passed all three harnesses in 41 seconds
 locally. The targeted exact-source release-pin proof took about

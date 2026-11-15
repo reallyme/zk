@@ -109,8 +109,8 @@ jobs:
             stubbing: true
             jobs: 2
             harness_timeout: 12m
-            suite_minutes: 15
-            job_minutes: 35
+            suite_minutes: 25
+            job_minutes: 45
           - package: reallyme-zk-root-status-authority
             features: ""
             stubbing: false

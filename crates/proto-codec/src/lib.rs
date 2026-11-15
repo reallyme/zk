@@ -12,6 +12,7 @@ pub mod artifact;
 
 mod artifact_identity;
 mod binding;
+mod canonical;
 mod claim_tree;
 
 /// Canonical release-wide circuit capability registry.

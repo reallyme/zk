@@ -30,9 +30,6 @@ pub const RELEASE_PERSONA_CREDENTIAL_EVIDENCE_ARTIFACT_COUNT: usize = 12;
 /// Maximum cases admitted to one verification-vector set.
 pub const MAX_RELEASE_VERIFICATION_VECTORS: u32 = 256;
 
-const RELEASE_RECURSION_LIMIT: u32 = 16;
-const RELEASE_UNKNOWN_FIELD_LIMIT: usize = 0;
-const RELEASE_ELEMENT_MEMORY_LIMIT: usize = MAX_ZK_RELEASE_INDEX_BYTES;
 const COMMON_CREDENTIAL_ROOT_STAGES: [ZkCircuitStage; 7] = [
     ZkCircuitStage::RootAttestation,
     ZkCircuitStage::RootStatus,

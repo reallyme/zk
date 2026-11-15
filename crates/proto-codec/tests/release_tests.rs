@@ -470,3 +470,20 @@ fn duplicate_release_index_wire_field_is_rejected() -> Result<(), ZkError> {
     assert_eq!(reason, Some(ZkErrorReason::MalformedProtobuf));
     Ok(())
 }
+
+#[test]
+fn overlong_wire_version_of_a_complete_release_index_is_rejected() -> Result<(), ZkError> {
+    let canonical = encode_release_index(&valid_index()?)?;
+    let suffix = canonical
+        .strip_prefix(&[0x08, 0x01])
+        .ok_or(ZkError::new(ZkErrorReason::ArtifactMismatch))?;
+    let mut overlong = vec![0x08, 0x81, 0x00];
+    overlong.extend_from_slice(suffix);
+    assert_eq!(
+        decode_release_index(&overlong)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::MalformedProtobuf)
+    );
+    Ok(())
+}

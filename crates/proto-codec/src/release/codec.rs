@@ -4,7 +4,7 @@
 
 //! Canonical release-index protobuf codec and matrix validation.
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use reallyme_zk_api::{
     artifacts::ZkArtifactManifestDigest,
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCredentialHashAlgorithm},
@@ -32,9 +32,8 @@ use super::{
     ReleasePersonaCredentialEvidenceArtifactPin, ReleaseVerificationVectorPin,
     COMMON_CREDENTIAL_ROOT_STAGES, MAX_ZK_RELEASE_INDEX_BYTES, PERSONA_CREDENTIAL_EVIDENCE_STAGES,
     RELEASE_ARTIFACT_MANIFEST_COUNT, RELEASE_COMMON_CREDENTIAL_ROOT_ARTIFACT_COUNT,
-    RELEASE_ELEMENT_MEMORY_LIMIT, RELEASE_INDEX_FORMAT_VERSION,
-    RELEASE_PERSONA_CREDENTIAL_EVIDENCE_ARTIFACT_COUNT, RELEASE_RECURSION_LIMIT,
-    RELEASE_UNKNOWN_FIELD_LIMIT, RELEASE_VERIFICATION_VECTOR_SET_COUNT,
+    RELEASE_INDEX_FORMAT_VERSION, RELEASE_PERSONA_CREDENTIAL_EVIDENCE_ARTIFACT_COUNT,
+    RELEASE_VERIFICATION_VECTOR_SET_COUNT,
 };
 
 /// Decodes untrusted canonical binary release-index bytes.
@@ -42,19 +41,11 @@ pub fn decode_release_index(bytes: &[u8]) -> Result<ReleaseIndex, ZkError> {
     if bytes.is_empty() {
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
-    if bytes.len() > MAX_ZK_RELEASE_INDEX_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let index = DecodeOptions::new()
-        .with_recursion_limit(RELEASE_RECURSION_LIMIT)
-        .with_unknown_field_limit(RELEASE_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(RELEASE_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_RELEASE_INDEX_BYTES)
-        .decode_from_slice::<pb::ZkReleaseIndex>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    if index.encode_to_vec().as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let index = crate::canonical::decode(
+        bytes,
+        MAX_ZK_RELEASE_INDEX_BYTES,
+        |index: &pb::ZkReleaseIndex| Ok(index.encode_to_vec()),
+    )?;
     release_index_from_proto(index)
 }
 

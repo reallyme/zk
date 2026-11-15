@@ -56,3 +56,25 @@ test("every independently replayed vector set is required", () => {
   assert.equal(check(acir, linked.map((row) =>
     row.startsWith("vectors-v1") ? row.replace(/\t18$/u, "\t17") : row)), false);
 });
+
+test("interrupted streams are rejected at every position before the final record is complete", () => {
+  const constraints = acir.join("\n");
+  const verification = linked.join("\n");
+
+  // An interruption can leave part of a field, a whole record, or an
+  // entire stream present while the other stream is still incomplete.
+  for (let end = 0; end < constraints.length; end += 1) {
+    assert.equal(
+      reconcileEvidence(constraints.slice(0, end), verification, index, nargo, bb),
+      false,
+      `constraint stream prefix of ${end} bytes`,
+    );
+  }
+  for (let end = 0; end < verification.length; end += 1) {
+    assert.equal(
+      reconcileEvidence(constraints, verification.slice(0, end), index, nargo, bb),
+      false,
+      `verification stream prefix of ${end} bytes`,
+    );
+  }
+});
