@@ -78,6 +78,8 @@ It checks the compiled constraints, regenerates the release-pinned keys, and
 cross-verifies fresh proofs from the linked library with the pinned CLI for
 all 42 packaged circuits. It also runs the 72 shipped verification cases
 through the linked provider and compares each full result or typed error.
+Compact and prepared stages must reject the other hash lane's artifact and
+proof when the original public inputs are preserved.
 The qualification report binds the checked program, key, proof, public-input,
 and vector-set digests to the reviewed index.
 [Formal verification and release qualification](formal-verification.md#constraint-results-and-sealed-release-artifacts)

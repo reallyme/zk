@@ -49,6 +49,8 @@ const FULL_PROVER_G1_PREFIX_BYTES: usize = 67_108_928;
 const BN254_G2_BYTES: usize = 128;
 
 mod compact_lanes;
+mod lane_evidence;
+mod prepared_lanes;
 mod vectors;
 
 /// Inputs for qualifying an exact sealed release with linked Barretenberg.
@@ -160,6 +162,7 @@ fn qualify_index(
         )?);
     }
     compact_lanes::verify_separation(&qualification, root, index, &records)?;
+    prepared_lanes::verify_separation(&qualification, root, index, &records)?;
 
     // A successful prefix is insufficient. Only expose complete results.
     for record in records {

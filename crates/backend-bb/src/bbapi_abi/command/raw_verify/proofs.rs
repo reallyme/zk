@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use reallyme_zk_api::{
-    artifacts::ZkArtifactSetIdentity,
+    artifacts::{ZkArtifactManifestDigest, ZkArtifactSetIdentity},
     capabilities::{PersonaBinding, SubjectBinding, ZkCircuitCapabilities},
     circuits::{ZkCircuitStage, ZkCredentialHashAlgorithm as Lane},
     persona_evidence::{
@@ -15,8 +15,9 @@ use reallyme_zk_api::{
 use reallyme_zk_artifacts::Digest32;
 
 use super::{
-    ArtifactKind, BbExactCircuitArtifacts, BbapiCircuitVerifyCommand, VerifiedArtifactBytes,
-    Zeroizing, ZkCircuitRef, ZkError, ZkErrorReason, ZkProofBytes, ZkProofSuite,
+    check_prepared_artifact_route, ArtifactKind, BbExactCircuitArtifacts,
+    BbapiCircuitVerifyCommand, VerifiedArtifactBytes, Zeroizing, ZkCircuitRef, ZkError,
+    ZkErrorReason, ZkProofBytes, ZkProofSuite,
 };
 
 const STAGES: [Stage; 6] = [
@@ -29,10 +30,14 @@ const STAGES: [Stage; 6] = [
 ];
 
 #[kani::proof]
-#[kani::unwind(48)]
+#[kani::unwind(35)]
 #[kani::stub(
     reallyme_zk_api::persona_credential_evidence_public_inputs::validate,
     admitted_input
+)]
+#[kani::stub(
+    reallyme_zk_api::persona_credential_evidence_public_inputs::stage_from_ref,
+    admitted_source
 )]
 #[kani::stub(
     reallyme_zk_api::capabilities::circuit_ref_capabilities,
@@ -45,14 +50,7 @@ fn prepared_command_uses_only_exact_artifacts_and_original_inputs() {
 }
 
 fn verify_prepared_command() -> Result<(), ZkError> {
-    let (lane, foreign_lane) = if kani::any() {
-        (Lane::Sha256, Lane::Poseidon2)
-    } else {
-        (Lane::Poseidon2, Lane::Sha256)
-    };
-    let position: usize = kani::any();
-    kani::assume(position < STAGES.len());
-    let stage = STAGES[position];
+    let (lane, stage) = source_coordinate();
     let source = stage.source_ref(lane);
     let mode = match stage {
         Stage::PublicClaim => Mode::PublicPersonaV1,
@@ -75,13 +73,7 @@ fn verify_prepared_command() -> Result<(), ZkError> {
         ZkProofBytes::try_copy_from_slice(&proof_bytes)?,
         Inputs::try_copy_from_slice(source, &input)?,
     )?;
-    let same_source: bool = kani::any();
     let same_identity: bool = kani::any();
-    let resolved_source = if same_source {
-        source
-    } else {
-        stage.source_ref(foreign_lane)
-    };
     let resolved_identity = if same_identity {
         identity
     } else {
@@ -90,7 +82,7 @@ fn verify_prepared_command() -> Result<(), ZkError> {
     let bytecode = [0x71];
     let key = [0x6b, kani::any()];
     let artifacts = BbExactCircuitArtifacts::try_new(
-        resolved_source,
+        source,
         resolved_identity,
         VerifiedArtifactBytes::try_copy_from_slice(
             ArtifactKind::AcirBytecode,
@@ -106,8 +98,6 @@ fn verify_prepared_command() -> Result<(), ZkError> {
     let result = BbapiCircuitVerifyCommand::try_new_raw_prepared(&artifacts, &proof);
     let expected = if suite != ZkProofSuite::PRODUCTION {
         Some(ZkErrorReason::UnsupportedProofSuite)
-    } else if !same_source {
-        Some(ZkErrorReason::StageMismatch)
     } else if !same_identity {
         Some(ZkErrorReason::ArtifactMismatch)
     } else {
@@ -130,10 +120,88 @@ fn verify_prepared_command() -> Result<(), ZkError> {
     }
     kani::cover!(expected.is_none() && source == Stage::PublicClaim.source_ref(Lane::Sha256));
     kani::cover!(expected.is_none() && source == Stage::PrivateClaim.source_ref(Lane::Poseidon2));
-    kani::cover!(expected == Some(ZkErrorReason::StageMismatch));
     kani::cover!(expected == Some(ZkErrorReason::ArtifactMismatch));
     kani::cover!(expected == Some(ZkErrorReason::UnsupportedProofSuite));
     Ok(())
+}
+
+#[kani::proof]
+#[kani::unwind(35)]
+fn prepared_artifact_route_rejects_foreign_stage_lane_revision_and_identity() {
+    let (lane, stage) = source_coordinate();
+    let (resolved_lane, resolved_stage) = source_coordinate();
+    let source = stage.source_ref(lane);
+    let mut resolved_source = resolved_stage.source_ref(resolved_lane);
+    resolved_source.revision = kani::any();
+    let expected_bytes: [u8; 32] = kani::any();
+    let resolved_bytes: [u8; 32] = kani::any();
+    let manifest_identity = kani::any();
+    let expected_identity = ZkArtifactSetIdentity::from_bytes(expected_bytes);
+    let resolved_identity = if manifest_identity {
+        ZkArtifactManifestDigest::from_bytes(resolved_bytes).into()
+    } else {
+        ZkArtifactSetIdentity::from_bytes(resolved_bytes).into()
+    };
+    let failure = if stage != resolved_stage
+        || lane != resolved_lane
+        || source.revision != resolved_source.revision
+    {
+        Some(ZkErrorReason::StageMismatch)
+    } else if manifest_identity || expected_bytes != resolved_bytes {
+        Some(ZkErrorReason::ArtifactMismatch)
+    } else {
+        None
+    };
+    let result = check_prepared_artifact_route(
+        source,
+        resolved_source,
+        expected_identity,
+        resolved_identity,
+    );
+    assert_eq!(result.err().map(|error| error.reason()), failure);
+    let same_identity = !manifest_identity && expected_bytes == resolved_bytes;
+    let current_revision = source.revision == resolved_source.revision;
+    kani::cover!(failure.is_none());
+    kani::cover!(
+        failure == Some(ZkErrorReason::StageMismatch)
+            && same_identity
+            && current_revision
+            && stage == resolved_stage
+            && lane == Lane::Sha256
+            && resolved_lane == Lane::Poseidon2
+    );
+    kani::cover!(
+        failure == Some(ZkErrorReason::StageMismatch)
+            && same_identity
+            && current_revision
+            && stage == resolved_stage
+            && lane == Lane::Poseidon2
+            && resolved_lane == Lane::Sha256
+    );
+    kani::cover!(
+        failure == Some(ZkErrorReason::StageMismatch)
+            && same_identity
+            && current_revision
+            && lane == resolved_lane
+            && stage == Stage::IssuerEnvelope
+            && resolved_stage == Stage::ClaimRoot
+    );
+    kani::cover!(
+        failure == Some(ZkErrorReason::ArtifactMismatch)
+            && manifest_identity
+            && expected_bytes == resolved_bytes
+    );
+}
+
+fn source_coordinate() -> (Lane, Stage) {
+    let lane = if kani::any() {
+        Lane::Sha256
+    } else {
+        Lane::Poseidon2
+    };
+    let position: usize = kani::any();
+    kani::assume(position < STAGES.len());
+    (lane, STAGES[position])
 }
 
 fn lane_marker(lane: Lane) -> Result<u8, ZkError> {
@@ -185,6 +253,28 @@ fn model_command(
 fn admitted_input(_: Stage, bytes: &[u8]) -> Result<(), ZkError> {
     assert_eq!(bytes.len(), 3);
     Ok(())
+}
+
+// The command proof begins with a typed, registered source. Model the
+// source lookup without scanning the full registry during every admission
+// check. Exact raw owner construction is exercised against all 12 circuits
+// by the sealed prepared scope and the linked qualification.
+#[allow(dead_code, reason = "Kani resolves the model from the stub attribute")]
+fn admitted_source(reference: ZkCircuitRef) -> Result<Stage, ZkError> {
+    let unsupported = ZkError::new(ZkErrorReason::UnsupportedCircuit);
+    let stage = match reference.stage {
+        ZkCircuitStage::EvidenceIssuerEnvelope => Stage::IssuerEnvelope,
+        ZkCircuitStage::EvidenceClaimRoot => Stage::ClaimRoot,
+        ZkCircuitStage::EvidenceSignedValidity => Stage::SignedValidity,
+        ZkCircuitStage::EvidencePublicClaim => Stage::PublicClaim,
+        ZkCircuitStage::EvidencePrivateClaim => Stage::PrivateClaim,
+        ZkCircuitStage::EvidenceCurrentState => Stage::CurrentState,
+        _ => return Err(unsupported),
+    };
+    if stage.source_ref(reference.credential_hash_algorithm) != reference {
+        return Err(unsupported);
+    }
+    Ok(stage)
 }
 
 #[allow(dead_code, reason = "Kani resolves the model from the stub attribute")]

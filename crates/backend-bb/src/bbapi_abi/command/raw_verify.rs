@@ -5,6 +5,7 @@
 //! Shared BBAPI raw-field framing after each profile validates its own ABI.
 
 use reallyme_zk_api::{
+    artifacts::{ZkArtifactIdentity, ZkArtifactSetIdentity},
     circuits::ZkCircuitRef,
     common_root::ZkCommonCredentialRootRawPublicInputs,
     errors::{ZkError, ZkErrorReason},
@@ -60,12 +61,12 @@ impl BbapiCircuitVerifyCommand {
         suite.require_production()?;
         let public_inputs = proof.public_inputs();
         let circuit_ref = public_inputs.circuit_ref();
-        if artifacts.circuit_ref() != circuit_ref {
-            return Err(ZkError::new(ZkErrorReason::StageMismatch));
-        }
-        if artifacts.artifact_identity() != proof.artifact_set_identity_sha256().into() {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
+        check_prepared_artifact_route(
+            circuit_ref,
+            artifacts.circuit_ref(),
+            proof.artifact_set_identity_sha256(),
+            artifacts.artifact_identity(),
+        )?;
         Self::try_new_raw_fields(
             artifacts.verification_key(),
             circuit_ref,
@@ -112,4 +113,19 @@ impl BbapiCircuitVerifyCommand {
         }
         Ok(Self { encoded })
     }
+}
+
+fn check_prepared_artifact_route(
+    expected_circuit: ZkCircuitRef,
+    resolved_circuit: ZkCircuitRef,
+    expected_identity: ZkArtifactSetIdentity,
+    resolved_identity: ZkArtifactIdentity,
+) -> Result<(), ZkError> {
+    if resolved_circuit != expected_circuit {
+        return Err(ZkError::new(ZkErrorReason::StageMismatch));
+    }
+    if resolved_identity != expected_identity.into() {
+        return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
+    }
+    Ok(())
 }

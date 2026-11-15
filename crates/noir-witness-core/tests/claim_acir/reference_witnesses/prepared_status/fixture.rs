@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use p256::ecdsa::SigningKey;
+use reallyme_zk_api::issuer_status::{ZkIssuerStatusFeed, ZkIssuerStatusPurpose};
 use reallyme_zk_noir_witness_core::{
     circuits::{
         persona_credential_evidence_v1_current_state::{
@@ -24,7 +25,7 @@ use super::super::{
     prepared::{coordinates, key, sign, uint, Binding, Coordinates},
     status_tree::StatusOpening,
 };
-use super::{hash, value, Case, ClaimAcirError, DigestBytes, HashLane, DIGEST_BYTES};
+use super::{hash, value, Case, ClaimAcirError, DigestBytes, HashLane, Interval, DIGEST_BYTES};
 
 const ENVELOPE: DigestBytes = [0x81; DIGEST_BYTES];
 const CLAIM_ROOT: DigestBytes = [0x82; DIGEST_BYTES];
@@ -38,6 +39,21 @@ pub(super) struct SignedStatement {
 }
 
 impl SignedStatement {
+    pub(super) fn feed(
+        &self,
+        root: DigestBytes,
+        length: u64,
+        purpose: ZkIssuerStatusPurpose,
+    ) -> ZkIssuerStatusFeed {
+        ZkIssuerStatusFeed {
+            root,
+            length,
+            list_id: self.slot.status_list_id,
+            url_hash: self.slot.status_url_hash,
+            purpose,
+        }
+    }
+
     pub(super) fn into_inputs(self) -> ValidityInputs {
         ValidityInputs {
             public_inputs: self.slot,
@@ -69,10 +85,7 @@ impl IssuerFixture {
         lane: HashLane,
         case: Case,
     ) -> Result<SignedStatement, ClaimAcirError> {
-        let [issuer_x, issuer_y] = self.issuer_key;
-        let [holder_x, holder_y] = self.holder_key;
-        let [subject_x, subject_y] = self.subject_key;
-        let credential_binding = Binding {
+        let binding = Binding {
             issuer: &self.issuer_key,
             envelope: &ENVELOPE,
             root: &CLAIM_ROOT,
@@ -80,49 +93,68 @@ impl IssuerFixture {
             holder: &self.holder_key,
             nonce: &TOKEN_NONCE,
             window: [case.prepared.from, case.prepared.until],
-        }
-        .digest(lane)?;
-        let signed_digest = hash(
-            HashLane::Sha256,
-            &[
-                b"BINDVLD1",
-                &ENVELOPE,
-                &CLAIM_ROOT,
-                &case.validity.from.to_be_bytes(),
-                &case.validity.until.to_be_bytes(),
-                &LIST_URL,
-                &LIST_ID,
-                &case.index.to_be_bytes(),
-                &[case.purpose],
-            ],
-        )?;
-        let issuer_validity_status_signature = sign(&self.issuer, &signed_digest)?;
-        Ok(SignedStatement {
-            slot: ValidityPublic {
-                issuer_x,
-                issuer_y,
-                holder_x,
-                holder_y,
-                token_nonce: TOKEN_NONCE,
-                prepared_from: case.prepared.from,
-                prepared_until: case.prepared.until,
-                credential_binding,
-                status_list_id: LIST_ID,
-                status_url_hash: LIST_URL,
-                status_purpose: case.purpose,
-            },
-            witness: ValidityPrivate {
-                envelope_hash: ENVELOPE,
-                claims_root: CLAIM_ROOT,
-                subject_x,
-                subject_y,
-                issuer_validity_status_signature,
-                valid_from: case.validity.from,
-                valid_until: case.validity.until,
-                status_index: case.index,
-            },
-        })
+        };
+        signed_validity(
+            lane,
+            &self.issuer,
+            &binding,
+            case.validity,
+            case.index,
+            case.purpose,
+        )
     }
+}
+
+pub(super) fn signed_validity(
+    lane: HashLane,
+    issuer: &SigningKey,
+    binding: &Binding<'_>,
+    issuer_validity: Interval,
+    index: u64,
+    purpose: u8,
+) -> Result<SignedStatement, ClaimAcirError> {
+    let [issuer_x, issuer_y] = *binding.issuer;
+    let [holder_x, holder_y] = *binding.holder;
+    let [subject_x, subject_y] = *binding.subject;
+    let signed_digest = hash(
+        HashLane::Sha256,
+        &[
+            b"BINDVLD1",
+            binding.envelope,
+            binding.root,
+            &issuer_validity.from.to_be_bytes(),
+            &issuer_validity.until.to_be_bytes(),
+            &LIST_URL,
+            &LIST_ID,
+            &index.to_be_bytes(),
+            &[purpose],
+        ],
+    )?;
+    Ok(SignedStatement {
+        slot: ValidityPublic {
+            issuer_x,
+            issuer_y,
+            holder_x,
+            holder_y,
+            token_nonce: *binding.nonce,
+            prepared_from: binding.window[0],
+            prepared_until: binding.window[1],
+            credential_binding: binding.digest(lane)?,
+            status_list_id: LIST_ID,
+            status_url_hash: LIST_URL,
+            status_purpose: purpose,
+        },
+        witness: ValidityPrivate {
+            envelope_hash: *binding.envelope,
+            claims_root: *binding.root,
+            subject_x,
+            subject_y,
+            issuer_validity_status_signature: sign(issuer, &signed_digest)?,
+            valid_from: issuer_validity.from,
+            valid_until: issuer_validity.until,
+            status_index: index,
+        },
+    })
 }
 
 pub(super) fn current(

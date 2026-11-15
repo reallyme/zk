@@ -20,6 +20,8 @@ use fixture::{Authorization, ClaimStatement, IssuerSubject, Opening, NONCE, WIND
 
 #[path = "prepared_claim/fixture.rs"]
 mod fixture;
+#[path = "prepared_claim/paired.rs"]
+mod paired;
 
 const PUBLIC_INPUTS: [&str; 11] = [
     "pk_issuer_x",

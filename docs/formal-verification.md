@@ -15,8 +15,6 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
 | P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, and release indexes. Extend the generated-field proofs to nested owners and compose the prepared request and authentication handlers and merge-loop contracts with their canonical re-encoding gates. Check cross-version separation and account for intentionally shared transcripts. |
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
-| P1 | Hash-lane agreement | The baseline compact and nine-slot common-root presentations have paired compiled witnesses and reject foreign-lane stage admission and linked proof substitution. Extend both checks to prepared presentations. |
-| P1 | Witness builders | Typed reference checks cover the baseline compact and four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend independent typed comparisons to the prepared issuer-envelope and claim-root stages. Retained fixtures also check witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
@@ -24,7 +22,7 @@ both guarantees and an authenticated verification key.
 
 | Method | Repository boundary | Scope of the result |
 | --- | --- | --- |
-| Compiled ACIR constraint analysis and independent SMT | Every registered source circuit and shared arithmetic and memory lemmas | The reviewed equations and bounds establish specific statement implications. A separate satisfiability check executes independent witness inputs against the exact compiled artifact. |
+| Compiled ACIR constraint analysis and independent SMT | Every registered source circuit and shared arithmetic and memory lemmas | The reviewed equations and bounds establish specific statement implications. Independent typed witness checks exercise satisfiability, and paired fixtures relate the compiled public statements for all three presentation families across hash lanes. |
 | Bounded Kani model checking | Rust verifier and transport admission, release pins, proof joins, and verifier-store transitions | Harnesses quantify over their stated domains and model linked proof verification, signature primitives, and durable storage where appropriate. Reachability and mutation checks exercise the assertions. |
 | Relational checks and symbolic protocol analysis | Disclosures and unlinkability | Paired executions check exported values under the disclosure policy. A protocol model captures an observer's view across sessions when making an unlinkability claim. |
 | Native failure injection and cross-implementation conformance | Encrypted verifier store, linked proof backend, and SDK boundaries | Exact compiled bytes, real verification results, persistence, and ownership behavior can be checked outside the solver model. |
@@ -456,7 +454,7 @@ index and verification-key digests when the record is bound to a release.
 Scope names correspond to the checks described above. The four-claim scopes
 cover diagnostic circuits and record `outside-index` for the key.
 
-Run all seven scopes against a complete sealed candidate using its
+Run all eight scopes against a complete sealed candidate using its
 independently reviewed index digest.
 
 ```sh
@@ -480,7 +478,7 @@ bash scripts/check-sealed-release-qualification.sh /absolute/path/to/toolchain \
   /absolute/path/to/sealed-release RELEASE_VERSION REVIEWED_INDEX_SHA256
 ```
 
-The qualification first runs the seven constraint scopes. It then executes
+The qualification first runs the eight constraint scopes. It then executes
 all 18 shipped verification cases for each of the four compact bundle sets.
 The linked production verifier must reproduce the full declared success
 report or the exact typed rejection for each case. Each `vectors-v1`
@@ -585,9 +583,14 @@ in both hash lanes. The common-root harness checks circuit, suite and
 artifact identity for a public session in both lanes. They use tagged
 inputs at the layout and command encoders and check that the encoder receives
 the original proof and public-input bytes and the key from the admitted
-artifacts. The prepared command harness checks all six source stages in both
-lanes. Provider harnesses separately check exact key resolution and stage
-dispatch for the required slots.
+artifacts. The prepared artifact selection harness varies the requested and
+resolved source stages and lanes independently. It reaches rejection for an
+otherwise exact reference in the opposite lane and for an issuer-envelope
+reference paired with the claim-root artifacts, which use the same raw
+layout. The prepared command harness checks the original owners at the
+validated route and models serialization.
+Provider harnesses separately check exact key resolution and stage dispatch
+for the required slots.
 
 The shared handoff harness models CRS readiness and the FFI call. It checks
 that a rejected command never acquires the process lock, an unavailable or
@@ -1197,6 +1200,37 @@ supported range.
 scripts/check-claim-acir.sh /absolute/path/to/nargo prepared
 ```
 
+### Paired prepared presentations
+
+One synthetic identity, claim, and verifier policy are used in SHA-256 and
+Poseidon2. The test independently derives each lane's Merkle root, token
+binding, and authorizations. The public mode uses the persona key and the
+private mode uses a distinct authorized holder key. The typed builders
+preserve all public and private ABI inputs on the five required stages in
+each lane and mode. This includes the issuer envelope and the separately
+signed root edge. Both compiled issuer stages reject a valid signature over
+the other transcript while the credential binding stays the same.
+
+Across lanes, the observed public fields agree after accounting for each
+stage's independently checked credential binding. The production verifier
+decodes the original raw inputs, checks the selected claim and all joins,
+and requires agreement with a separately constructed issuer status policy.
+The injected backend checks which exact stage owner is submitted in order
+and models cryptographic success for those solved witnesses. Every slot
+rejects a same-mode stage from the other hash lane or from a second token
+that has its own valid witnesses. The checks also reject use at the exclusive
+expiry and an independently solved opening for a different snapshot of the
+same signed list.
+
+Linked qualification regenerates the actual keys for all 12 prepared source
+circuits and requires each destination pin to reject the other lane's key.
+The native verifier rejects both foreign circuit metadata and foreign
+artifact identity before using the key. With the exact destination metadata,
+the original foreign proof and field stream are checked under the pinned
+destination key. All 20 substitutions reached linked verification and were
+rejected. The matrix covers both directions, both selected-claim circuits,
+and both modes for shared stages.
+
 ### Prepared proof and status admission
 
 For prepared credential evidence, release-index admission selects the pin for
@@ -1211,9 +1245,12 @@ giving the linked verifier those artifacts.
 The prepared Barretenberg command builder admits only the production suite,
 the proof's exact circuit, and the artifact identity selected by the
 resolver. Kani checks each source stage in both hash lanes with modeled
-command serialization. The admitted key bytes, original proof bytes, and
-original public inputs reach that serializer unchanged. The raw framing and
-linked verifier response checks apply to the resulting command.
+registered-source lookup, raw owner validation, and command serialization.
+The admitted key bytes, original proof bytes, and original public inputs
+reach that serializer unchanged. The sealed and linked matrices exercise
+the actual raw owner constructor for each registered prepared circuit.
+The raw framing and linked verifier response checks apply to the resulting
+command.
 
 Kani exercises the production stage dispatch with both persona modes and
 hash lanes. It tests every subset of rejecting backend proofs. Stage

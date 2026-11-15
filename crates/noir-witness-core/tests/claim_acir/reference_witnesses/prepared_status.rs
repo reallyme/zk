@@ -2,7 +2,11 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceSourceStage as Stage;
+use p256::ecdsa::SigningKey;
+use reallyme_zk_api::{
+    issuer_status::{ZkIssuerStatusFeed, ZkIssuerStatusPurpose},
+    persona_evidence::ZkPersonaCredentialEvidenceSourceStage as Stage,
+};
 use reallyme_zk_noir_witness_core::circuits::{
     persona_credential_evidence_v1_current_state::generate_witness_from_artifact_json as generate_current,
     persona_credential_evidence_v1_signed_validity::generate_witness_from_artifact_json as generate_validity,
@@ -11,12 +15,12 @@ use toml::Value;
 
 use super::{
     fixture_error, hash,
-    prepared::Program,
+    prepared::{Binding, Program, PublicWitness},
     status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH},
     value, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES,
 };
 
-use fixture::{current, reference_input, IssuerFixture};
+use fixture::{current, reference_input, signed_validity, IssuerFixture};
 
 #[path = "prepared_status/fixture.rs"]
 mod fixture;
@@ -55,6 +59,64 @@ impl Case {
             prepared: WINDOW,
         }
     }
+}
+
+pub(super) struct StatusWitnesses {
+    pub(super) validity: PublicWitness,
+    pub(super) current: PublicWitness,
+    pub(super) other_snapshot: PublicWitness,
+    pub(super) feed: ZkIssuerStatusFeed,
+}
+
+pub(super) fn capture_for_credential(
+    lane: HashLane,
+    issuer: &SigningKey,
+    binding: &Binding<'_>,
+) -> Result<StatusWitnesses, ClaimAcirError> {
+    const STATUS_LENGTH: u64 = CHUNK_BITS + 7;
+    const STATUS_INDEX: u64 = STATUS_LENGTH - 1;
+    let purpose = ZkIssuerStatusPurpose::Suspension;
+    let issuer_validity = Interval {
+        from: 80,
+        until: 250,
+    };
+    let validity = Program::load(lane, Stage::SignedValidity, "signed_validity", &["slot"])?;
+    let status = Program::load(lane, Stage::CurrentState, "current_state", &["slot"])?;
+    let signed = signed_validity(
+        lane,
+        issuer,
+        binding,
+        issuer_validity,
+        STATUS_INDEX,
+        purpose.wire_value(),
+    )?;
+    let build_status = |length| -> Result<_, ClaimAcirError> {
+        let (opening, list) = StatusOpening::build(length, STATUS_INDEX, false)?;
+        opening.compare_wallet(&list, length, STATUS_INDEX)?;
+        let public = status.capture(
+            generate_current(status.json()?, &current(&signed, length, &opening)),
+            &reference_input(&signed, Some((length, &opening)))?,
+            STATUS_INDEX,
+        )?;
+        Ok((public, opening.root))
+    };
+    let (current, root) = build_status(STATUS_LENGTH)?;
+    // Both trees clear the signed index. Changing the valid list length
+    // gives a second satisfiable snapshot under the same signed pointer.
+    let (other_snapshot, _) = build_status(STATUS_LENGTH + 1)?;
+    let feed = signed.feed(root, STATUS_LENGTH, purpose);
+    let expected = reference_input(&signed, None)?;
+    let validity = validity.capture(
+        generate_validity(validity.json()?, &signed.into_inputs()),
+        &expected,
+        STATUS_INDEX,
+    )?;
+    Ok(StatusWitnesses {
+        validity,
+        current,
+        other_snapshot,
+        feed,
+    })
 }
 
 #[test]

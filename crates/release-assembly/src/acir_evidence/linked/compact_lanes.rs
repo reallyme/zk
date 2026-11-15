@@ -6,8 +6,8 @@ use std::path::Path;
 
 use reallyme_zk_api::{
     artifacts::ZkArtifactManifestDigest,
-    circuits::{ZkCircuitRef, ZkCredentialHashAlgorithm},
-    errors::{ZkError, ZkErrorReason},
+    circuits::ZkCircuitRef,
+    errors::ZkErrorReason,
     proofs::{ZkProof, ZkProofBytes, ZkProofSuite, ZkSessionBinding, MAX_PROOF_BYTES},
 };
 use reallyme_zk_backend_bb::{
@@ -18,8 +18,12 @@ use reallyme_zk_proto_codec::release::{ReleaseArtifactPin, ReleaseIndex};
 use zeroize::Zeroizing;
 
 use super::{
-    circuit_directory, fixture_binding, fixture_path, load_pinned_manifest, read_bounded,
-    read_verified, ArtifactKind, Error, Qualification, Reason, Record, MAX_FIXTURE_BYTES,
+    circuit_directory, fixture_binding, fixture_path,
+    lane_evidence::{
+        mismatched_evidence, opposite_lane, read_checked, record_for, require_rejection,
+    },
+    load_pinned_manifest, read_verified, ArtifactKind, Error, Qualification, Record,
+    MAX_FIXTURE_BYTES,
 };
 
 pub(super) fn verify_separation(
@@ -31,11 +35,7 @@ pub(super) fn verify_separation(
     let pins = index.artifact_manifests();
     for &target in pins {
         let circuit = target.circuit_ref();
-        let lane = match circuit.credential_hash_algorithm {
-            ZkCredentialHashAlgorithm::Sha256 => ZkCredentialHashAlgorithm::Poseidon2,
-            ZkCredentialHashAlgorithm::Poseidon2 => ZkCredentialHashAlgorithm::Sha256,
-            _ => return Err(mismatched_evidence()),
-        };
+        let lane = opposite_lane(circuit)?;
         let foreign_ref = target.bundle_kind().source_ref(lane, target.stage());
         let foreign_pin = pins
             .iter()
@@ -86,27 +86,28 @@ fn verify_pair(
         ZkErrorReason::ArtifactMismatch,
     )?;
 
-    let source = Zeroizing::new(read_bounded(
+    let source = read_checked(
         &fixture_path(qualification.fixtures, foreign_ref)?,
         MAX_FIXTURE_BYTES,
-    )?);
-    if !foreign_record.fixture.matches_sha256(&source) {
-        return Err(mismatched_evidence());
-    }
+        foreign_record.fixture,
+    )?;
     let binding =
         fixture_binding(core::str::from_utf8(&source).map_err(|_| mismatched_evidence())?)?;
-    let raw = Zeroizing::new(read_bounded(
+    let raw = read_checked(
         &foreign_dir.join("public-inputs"),
         BarretenbergPublicInputCodec::serialized_len(foreign_ref)?,
-    )?);
-    let proof = Zeroizing::new(read_bounded(&foreign_dir.join("proof"), MAX_PROOF_BYTES)?);
-    let target_proof = Zeroizing::new(read_bounded(&target_dir.join("proof"), MAX_PROOF_BYTES)?);
-    if !foreign_record.public_inputs.matches_sha256(&raw)
-        || !foreign_record.proof.matches_sha256(&proof)
-        || !target_record.proof.matches_sha256(&target_proof)
-    {
-        return Err(mismatched_evidence());
-    }
+        foreign_record.public_inputs,
+    )?;
+    let proof = read_checked(
+        &foreign_dir.join("proof"),
+        MAX_PROOF_BYTES,
+        foreign_record.proof,
+    )?;
+    let target_proof = read_checked(
+        &target_dir.join("proof"),
+        MAX_PROOF_BYTES,
+        target_record.proof,
+    )?;
 
     let backend = qualification.backend;
     let verify = |proof: &ZkProof| {
@@ -170,31 +171,4 @@ fn proof_with_original_fields(
         ZkProofBytes::try_copy_from_slice(proof)?,
         inputs,
     )?)
-}
-
-fn record_for(records: &[Record], circuit: ZkCircuitRef) -> Result<&Record, Error> {
-    records
-        .iter()
-        .find(|record| record.circuit == circuit)
-        .ok_or_else(mismatched_evidence)
-}
-
-fn require_rejection<T>(
-    circuit: ZkCircuitRef,
-    result: Result<T, ZkError>,
-    expected: ZkErrorReason,
-) -> Result<(), Error> {
-    let observed = result.err().map(|error| error.reason());
-    if observed != Some(expected) {
-        return Err(Error::new(Reason::QualificationCompactLaneFailure {
-            circuit,
-            expected,
-            observed,
-        }));
-    }
-    Ok(())
-}
-
-fn mismatched_evidence() -> Error {
-    Error::new(Reason::ConstraintEvidenceMismatch)
 }

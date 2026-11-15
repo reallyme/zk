@@ -33,7 +33,7 @@ use super::super::{
 };
 
 const ENVELOPE: DigestBytes = [0x64; DIGEST_BYTES];
-const CLAIM_NAME: DigestBytes = [0x65; DIGEST_BYTES];
+pub(super) const CLAIM_NAME: DigestBytes = [0x65; DIGEST_BYTES];
 
 pub(super) const NONCE: DigestBytes = [0x66; DIGEST_BYTES];
 pub(super) const WINDOW: Window = [100, 200];
@@ -49,6 +49,10 @@ impl IssuerSubject {
             issuer: key(11)?,
             subject: key(13)?,
         })
+    }
+
+    pub(super) fn issuer(&self) -> &SigningKey {
+        &self.issuer
     }
 }
 
@@ -264,6 +268,10 @@ impl ClaimStatement {
 
     pub(super) fn index(&self) -> u64 {
         u64::from(self.private.claim_index)
+    }
+
+    pub(super) fn parts(&self) -> (&ClaimPublic, &ClaimPrivate) {
+        (&self.public, &self.private)
     }
 
     pub(super) fn into_inputs(self) -> ClaimInputs {

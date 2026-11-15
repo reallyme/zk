@@ -40,6 +40,7 @@ pub(super) enum ClaimAcirErrorReason {
     },
     PreparedReferencePublicProjectionMismatch,
     PreparedReferenceInputsMismatch,
+    PreparedPresentationRejected(ZkErrorReason),
     PreparedStatusReferenceMismatch,
     StatusOpeningReferenceMismatch,
     CommonRootReferenceMismatch,
