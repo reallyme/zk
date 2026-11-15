@@ -19,6 +19,8 @@ mod canonical;
 pub(super) mod common_credential_binding;
 #[path = "merkle/common_root_attestation.rs"]
 pub(super) mod common_root_attestation;
+#[path = "merkle/common_root_claim_rules.rs"]
+pub(super) mod common_root_claim_rules;
 #[path = "merkle/common_root_joins.rs"]
 pub(super) mod common_root_joins;
 #[path = "merkle/common_root_lineage.rs"]
@@ -31,6 +33,8 @@ mod equations;
 pub(super) mod inner;
 #[path = "merkle/mutations.rs"]
 mod mutations;
+#[path = "merkle/persona_session.rs"]
+pub(super) mod persona_session;
 #[path = "merkle/poseidon.rs"]
 mod poseidon;
 #[path = "merkle/prepared_authorization.rs"]
@@ -49,6 +53,7 @@ use equations::Equations;
 
 const LEAF_TAG: &[u8; 5] = b"LEAF1";
 const NODE_TAG: &[u8; 5] = b"NODE1";
+const LINEAGE_NAME: &[u8] = b"reallyme.lineage.v1";
 const LEVEL_COUNT: usize = 6;
 const HASH_COUNT: usize = LEVEL_COUNT + 1;
 

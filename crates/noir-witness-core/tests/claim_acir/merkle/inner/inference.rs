@@ -14,7 +14,7 @@ use acir::{
 };
 
 use super::super::{
-    affine::{bit_and, reduce, solve_linear, Affine, Values},
+    affine::{bit_and, evaluate, reduce, solve_linear, Affine, Values},
     equations::RangeBounds,
 };
 
@@ -73,6 +73,19 @@ impl<'a> Inference<'a> {
             }) => {
                 if let Some(value) = bit_and(*lhs, *rhs, *num_bits, &self.values, self.bytes) {
                     self.values.entry(*output).or_insert(value);
+                }
+            }
+            Opcode::BlackBoxFuncCall(BlackBoxFuncCall::XOR {
+                lhs,
+                rhs,
+                num_bits,
+                output,
+            }) if *num_bits == u8::BITS => {
+                // Equal byte operands have zero XOR regardless of their value.
+                if evaluate(*lhs, &self.values)
+                    .is_some_and(|value| evaluate(*rhs, &self.values) == Some(value))
+                {
+                    self.values.entry(*output).or_default();
                 }
             }
             Opcode::MemoryInit {

@@ -7,7 +7,7 @@ use acir::{circuit::Opcode, native_types::Witness, AcirField, FieldElement as F}
 use crate::layout::{CLAIM_TREE_DEPTH, DIGEST_BYTES};
 
 use super::{
-    super::{canonical, poseidon},
+    super::{canonical, poseidon, LINEAGE_NAME},
     byte_constant, digest_range, sha, Affine, ClaimAcirError, ClaimAcirErrorReason, Digest,
     Equations, HashLane, Inputs, Preimage, Stage, BYTE_BITS,
 };
@@ -15,7 +15,6 @@ use super::{
 const CLAIM_TAG: &[u8] = b"CLM1";
 const LEAF_TAG: &[u8] = b"LEAF1";
 const NODE_TAG: &[u8; 5] = b"NODE1";
-const LINEAGE_NAME: &[u8] = b"reallyme.lineage.v1";
 const VALUE_LENGTH: u32 = 2 * DIGEST_BYTES;
 const MEMBERSHIP_HASHES: usize = 8;
 

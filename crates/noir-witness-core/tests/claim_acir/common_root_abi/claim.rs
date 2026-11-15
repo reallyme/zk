@@ -9,7 +9,12 @@ use reallyme_zk_api::circuits::{ZkCircuitRef, ZkCircuitStage as Stage};
 use crate::{
     check_membership,
     layout::{ClaimMembershipInputs, SIGNATURE_BYTES},
-    merkle::{common_credential_binding, common_root_subject_join},
+    merkle::{
+        common_credential_binding, common_root_claim_rules, common_root_subject_join,
+        persona_session::{self, Persona},
+        prepared_authorization::Signer,
+        prepared_signatures::{self, Edge},
+    },
     ClaimAcirError,
 };
 
@@ -41,7 +46,7 @@ pub(super) fn check(
     };
     let envelope = take(Field::digest("envelope_hash"))?;
     let root = take(Field::digest("merkle_root"))?;
-    take(Field {
+    let issuer_signature = take(Field {
         name: "issuer_subject_bind_sig",
         width: Width::Bytes(signature_bytes),
     })?;
@@ -49,11 +54,24 @@ pub(super) fn check(
         take(Field::digest("pk_subject_x"))?,
         take(Field::digest("pk_subject_y"))?,
     ];
-    if source.stage == Stage::PrivatePersonaClaim {
-        take(Field::digest("pk_persona_x"))?;
-        take(Field::digest("pk_persona_y"))?;
-    }
-    take(Field {
+    let (persona, coordinates) = match source.stage {
+        Stage::PrivatePersonaClaim => (
+            Persona::Private,
+            [
+                take(Field::digest("pk_persona_x"))?,
+                take(Field::digest("pk_persona_y"))?,
+            ],
+        ),
+        Stage::PublicPersonaClaim => (
+            Persona::Public,
+            [
+                public.witness_start("pk_persona_x")?,
+                public.witness_start("pk_persona_y")?,
+            ],
+        ),
+        _ => return Err(invalid_abi()),
+    };
+    let link_signature = take(Field {
         name: "subject_link_sig",
         width: Width::Bytes(signature_bytes),
     })?;
@@ -84,7 +102,42 @@ pub(super) fn check(
         request: public.request()?,
     };
     let membership = common_root_subject_join::check(&circuit.opcodes, join)?;
+    common_root_claim_rules::check(
+        &circuit.opcodes,
+        subject[0],
+        coordinates[0],
+        public.witness_start("name_hash")?,
+    )?;
     let lane = hash_lane(source.credential_hash_algorithm)?;
+    let expiry = Witness(public.witness_start("expiry_unix")?);
+    persona_session::check_binding(
+        lane,
+        &circuit.opcodes,
+        persona_session::Inputs {
+            persona,
+            coordinates,
+            request: join.request,
+            expiry,
+            binding: public.witness_start("session_binding")?,
+        },
+    )?;
+    for edge in [
+        Edge::Subject {
+            envelope,
+            subject,
+            signature: issuer_signature,
+        },
+        Edge::SubjectLink {
+            subject: Signer {
+                x: subject[0],
+                y: subject[1],
+                signature: link_signature,
+            },
+            target: coordinates,
+        },
+    ] {
+        prepared_signatures::check_mutations(lane, &circuit.opcodes, edge)?;
+    }
     common_credential_binding::check(
         lane,
         &circuit.opcodes,
@@ -96,7 +149,7 @@ pub(super) fn check(
             envelope,
             root,
             request: join.request,
-            expiry: Witness(public.witness_start("expiry_unix")?),
+            expiry,
             public_binding: public.witness_start("credential_binding")?,
         },
     )?;

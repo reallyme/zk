@@ -109,12 +109,32 @@ fn zero_salt_contradiction(
     constants: &Values,
     salt: &[Witness],
 ) -> Option<usize> {
+    contradicts(
+        program,
+        constants,
+        salt.iter().map(|byte| (*byte, Affine::default())),
+    )
+}
+
+pub(super) fn locate_input_contradiction(
+    opcodes: &[Opcode<F>],
+    constants: &Values,
+    assumptions: impl IntoIterator<Item = (Witness, Affine)>,
+) -> Option<usize> {
+    contradicts(&Program::new(opcodes), constants, assumptions)
+}
+
+fn contradicts(
+    program: &Program<'_>,
+    constants: &Values,
+    assumptions: impl IntoIterator<Item = (Witness, Affine)>,
+) -> Option<usize> {
     let mut values = constants.clone();
-    values.extend(salt.iter().map(|byte| (*byte, Affine::default())));
+    values.extend(assumptions);
     let symbols = Values::new();
     let mut inference = Inference::new(program, values, &symbols);
-    // Salt validation is before the preimage memory is initialized. Check
-    // whether the zero-salt assumption contradicts an emitted equation.
+    // These input checks precede hash memory initialization. Require an
+    // emitted equation contradicted by the assumed forbidden input.
     for (position, opcode) in program.opcodes.iter().enumerate() {
         if matches!(opcode, Opcode::MemoryInit { .. }) {
             break;

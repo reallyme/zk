@@ -30,6 +30,8 @@ mod claim;
 mod issuer_status;
 #[path = "common_root_abi/lineage.rs"]
 mod lineage;
+#[path = "common_root_abi/session.rs"]
+mod session;
 
 const FIELD_BYTES: usize = 32;
 const CLAIM_VALUE_BYTES: usize = 64;
@@ -166,7 +168,14 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 assert_eq!(
                     claim::check(source, &artifact.abi, circuit, count, &fields),
                     Ok(()),
-                    "{source:?} claim membership and subject join"
+                    "{source:?} claim membership, joins, and authorization"
+                );
+            }
+            if matches!(stage, Stage::PublicSession | Stage::Session) {
+                assert_eq!(
+                    session::check(lane, stage, &artifact.abi, circuit, count, &fields),
+                    Ok(()),
+                    "{source:?} authorized persona session"
                 );
             }
             if stage == Stage::Lineage {
