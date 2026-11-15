@@ -31,7 +31,10 @@ process.stdout.write(hashes.join("\t"));
 ' "$root/circuits/toolchain-lock.json" "$platform")"
 IFS=$'\t' read -r nargo_sha256 bb_sha256 <<< "$digests"
 
-bash "$root/scripts/install-modern-ci-toolchain.sh" "$toolchain" >&2
+# Keep phase diagnostics off stdout. Only reconciled evidence may reach it.
+TIMEFORMAT='Qualification phase elapsed: %3R seconds'
+printf 'Qualification phase: install pinned toolchain\n' >&2
+time bash "$root/scripts/install-modern-ci-toolchain.sh" "$toolchain" >&2
 export REALLYME_BARRETENBERG_LIB_DIR="$toolchain/lib/$platform"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/reallyme-release-qualification.XXXXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
@@ -39,10 +42,13 @@ mkdir "$scratch/linked"
 
 cd "$root"
 bash scripts/check-sealed-release-acir.sh --list-obligations > "$scratch/obligations.tsv"
-bash scripts/check-sealed-release-acir.sh "$toolchain/bin/nargo" "$candidate" "$version" "$index_sha256" \
+printf 'Qualification phase: compiled constraints\n' >&2
+time bash scripts/check-sealed-release-acir.sh "$toolchain/bin/nargo" "$candidate" "$version" "$index_sha256" \
   > "$scratch/acir.tsv"
-cargo run --quiet --locked --offline -p reallyme-zk-release-assembly --features native \
+printf 'Qualification phase: linked proofs and vector replay\n' >&2
+time cargo run --quiet --locked --offline -p reallyme-zk-release-assembly --features native \
   --bin prepare-acir-evidence -- linked "$root" "$scratch/linked" "$toolchain" \
   "$nargo_sha256" "$bb_sha256" "$candidate" "$version" "$index_sha256" >&2
-node scripts/verify-sealed-qualification-report.mjs "$scratch/acir.tsv" "$scratch/linked/linked.tsv" \
+printf 'Qualification phase: reconcile release evidence\n' >&2
+time node scripts/verify-sealed-qualification-report.mjs "$scratch/acir.tsv" "$scratch/linked/linked.tsv" \
   "$index_sha256" "$nargo_sha256" "$bb_sha256" "$scratch/obligations.tsv"

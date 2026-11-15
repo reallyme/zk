@@ -7,6 +7,8 @@ use buffa::{
     DecodeError,
 };
 
+mod scalars;
+
 const MAX_VARINT_OCTETS: usize = 10;
 const CONTINUATION_BIT: u8 = 0x80;
 const DATA_MASK: u8 = CONTINUATION_BIT - 1;

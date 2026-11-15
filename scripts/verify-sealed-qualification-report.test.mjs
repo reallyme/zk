@@ -4,9 +4,10 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseObligations, reconcileEvidence } from "./verify-sealed-qualification-report.mjs";
@@ -175,5 +176,122 @@ test("the report command publishes only complete evidence", () => {
     assert.equal(interrupted.stdout, "");
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("interrupted qualification emits no attestation outputs and retry requires reviewed evidence", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/sealed-release-attestation.yml", import.meta.url), "utf8");
+  const step = workflow.split("\n        id: qualification\n", 2)[1];
+  assert.ok(step);
+  const command = /^        run: \|\n((?:^ {10}.*\n)+)/mu.exec(step)?.[1];
+  assert.ok(command);
+
+  const workspace = mkdtempSync(join(tmpdir(), "reallyme-qualification-retry-"));
+  const repo = join(workspace, "zk");
+  const scripts = join(repo, "scripts");
+  const bin = join(workspace, "bin");
+  const scratch = join(workspace, "scratch");
+  const fixtures = join(workspace, "fixtures");
+  try {
+    for (const directory of [scripts, join(repo, "circuits"), bin, scratch, fixtures]) {
+      mkdirSync(directory, { recursive: true });
+    }
+    for (const name of ["check-sealed-release-qualification.sh", "verify-sealed-qualification-report.mjs"]) {
+      copyFileSync(new URL(name, import.meta.url), join(scripts, name));
+    }
+    writeFileSync(join(repo, "circuits", "toolchain-lock.json"), JSON.stringify({
+      candidateMatchedPair: { localBinaryIdentities: { linuxX86_64: {
+        nargoExecutableSha256: nargo,
+        barretenbergExecutableSha256: bb,
+      } } },
+    }));
+    writeFileSync(join(fixtures, "obligations.tsv"), selection);
+    writeFileSync(join(fixtures, "acir.tsv"), `${acir.join("\n")}\n`);
+    writeFileSync(join(fixtures, "linked.tsv"), `${linked.join("\n")}\n`);
+
+    // Run the real qualification driver and digest publication step. Replace
+    // only the work that requires the release toolchain and compiled proofs.
+    writeFileSync(join(bin, "uname"), `#!/bin/bash
+case "$1" in
+  -s) printf 'Linux\\n' ;;
+  -m) printf 'x86_64\\n' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+    writeFileSync(join(scripts, "install-modern-ci-toolchain.sh"), "set -eu\n");
+    writeFileSync(join(scripts, "check-sealed-release-acir.sh"), `set -eu
+if [[ "$1" == --list-obligations ]]; then
+  cat "$FIXTURES/obligations.tsv"
+  exit 0
+fi
+if [[ "$FAIL_PHASE" == acir ]]; then
+  head -1 "$FIXTURES/acir.tsv"
+  kill -TERM "$$"
+fi
+cat "$FIXTURES/acir.tsv"
+`);
+    writeFileSync(join(bin, "cargo"), `#!/bin/bash
+set -eu
+while [[ "$1" != linked ]]; do shift; done
+if [[ "$FAIL_PHASE" == linked ]]; then
+  head -1 "$FIXTURES/linked.tsv" > "$3/linked.tsv"
+  kill -TERM "$$"
+fi
+if [[ "$FAIL_PHASE" == missing-linked ]]; then exit 0; fi
+cp "$FIXTURES/linked.tsv" "$3/linked.tsv"
+`, { mode: 0o755 });
+
+    const output = join(workspace, "outputs");
+    const report = join(workspace, "qualification.tsv");
+    const digest = createHash("sha256").update(
+      readFileSync(join(fixtures, "acir.tsv")),
+    ).update(readFileSync(join(fixtures, "linked.tsv"))).digest("hex");
+    const revision = "7".repeat(40);
+
+    for (const [attempt, phase, review, status] of [
+      [1, "", index, 0],
+      [2, "acir", index, 143],
+      [3, "linked", index, 143],
+      [4, "missing-linked", index, 1],
+      [5, "", other, 1],
+      [6, "", index, 0],
+    ]) {
+      // Each job attempt receives a fresh output descriptor. Leave any
+      // prior report on disk to exercise the step's truncating redirection.
+      writeFileSync(output, "");
+      const run = spawnSync("bash", ["-c", command], {
+        cwd: repo,
+        encoding: "utf8",
+        timeout: 5000,
+        env: {
+          ...process.env,
+          PATH: [bin, process.env.PATH].join(delimiter),
+          TMPDIR: scratch,
+          RUNNER_TEMP: workspace,
+          GITHUB_OUTPUT: output,
+          GITHUB_SHA: revision,
+          GITHUB_WORKSPACE: workspace,
+          GITHUB_RUN_ATTEMPT: String(attempt),
+          RELEASE_VERSION: "0.1.0",
+          EXPECTED_INDEX_SHA256: review,
+          FIXTURES: fixtures,
+          FAIL_PHASE: phase,
+        },
+      });
+      assert.ifError(run.error);
+      assert.equal(run.status, status, run.stderr);
+      assert.match(run.stderr, /Qualification phase elapsed: \d+\.\d+ seconds/u);
+      assert.deepEqual(readdirSync(scratch), []);
+      if (status === 0) {
+        assert.equal(createHash("sha256").update(readFileSync(report)).digest("hex"), digest);
+        assert.equal(readFileSync(output, "utf8"),
+          `sha256=${digest}\nartifact=reallyme-zk-release-qualification-${revision}-${attempt}\n`);
+      } else {
+        assert.equal(readFileSync(report, "utf8"), "");
+        assert.equal(readFileSync(output, "utf8"), "");
+      }
+    }
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
   }
 });

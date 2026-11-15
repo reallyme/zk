@@ -112,6 +112,8 @@ fn check_size(length: usize, maximum: usize) -> Result<(), ZkError> {
     Ok(())
 }
 
+#[cfg(test)]
+mod nested_field_tests;
 #[cfg(kani)]
 mod proofs;
 #[cfg(test)]

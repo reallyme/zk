@@ -99,9 +99,9 @@ jobs:
         run: python3 scripts/check-protobuf-stream-comparison.py
       - name: Check that broken stream comparisons yield counterexamples
         run: python3 scripts/test-protobuf-stream-comparison.py
-      - name: Compose the repeated protobuf proof fields
+      - name: Check generated protobuf proof-message routing and composition
         run: python3 scripts/check-protobuf-repeated-fields.py
-      - name: Check that broken repeated-field transitions yield counterexamples
+      - name: Check counterexamples to broken proof-message routes
         run: python3 scripts/test-protobuf-repeated-fields.py
 
   kani-crate:

@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Require counterexamples for broken repeated-field transitions."""
+"""Require counterexamples for broken proof-message wire contracts."""
 
 import io
 import runpy
@@ -80,6 +80,44 @@ class RepeatedFieldTests(unittest.TestCase):
         self.assertIn(bundle, source)
         substitute = source.replace(bundle, "self.issuer_credential_status.get_or_insert_default()")
         self.assertFalse(check(substitute))
+
+    def test_nested_bytes_must_route_to_the_exact_member(self) -> None:
+        source = MODEL["GENERATED"].read_text(encoding="utf-8")
+        check = MODEL["check_generated_dispatch"]
+        original = "::buffa::types::merge_bytes(&mut self.nonce_hash, buf)?;"
+        self.assertIn(original, source)
+        changed = source.replace(
+            original, "::buffa::types::merge_bytes(&mut self.audience_hash, buf)?;"
+        )
+        self.assertFalse(check(changed))
+
+    def test_identity_variants_must_have_the_exact_distinct_child_types(self) -> None:
+        source = MODEL["GENERATED_ONEOFS"].read_text(encoding="utf-8")
+        check = MODEL["check_identity_types"]
+        self.assertTrue(check(source))
+        changed = source.replace(
+            "Box<super::super::super::ZkArtifactManifestDigest>",
+            "Box<super::super::super::ZkArtifactSetIdentity>",
+        )
+        self.assertNotEqual(source, changed)
+        self.assertFalse(check(changed))
+
+    def test_oneof_writer_cannot_use_the_other_identity_tag(self) -> None:
+        source = MODEL["GENERATED"].read_text(encoding="utf-8")
+        # This tag is the compact package's manifest arm and the raw
+        # package's manifest arm in their respective oneof writers.
+        header = "::buffa::types::put_len_delimited_header(\n                        8u32,"
+        self.assertIn(header, source)
+        changed = source.replace(header, header.replace("8u32", "9u32"))
+        self.assertFalse(MODEL["check_generated_dispatch"](changed))
+
+    def test_oneof_merge_must_discard_the_old_arm_and_wait_for_child_success(self) -> None:
+        self.assert_counterexample(MODEL["merge_identity"](reuse_other_arm=True))
+        self.assert_counterexample(MODEL["merge_identity"](publish_on_error=True))
+
+    def test_exact_wire_matching_counts_alternatives_and_rejects_duplicate_singulars(self) -> None:
+        self.assert_counterexample(MODEL["preserve_occurrence_count"](count_all_alternatives=False))
+        self.assert_counterexample(MODEL["require_unique_singular_field"](repeat_on_write=True))
 
 
 if __name__ == "__main__":

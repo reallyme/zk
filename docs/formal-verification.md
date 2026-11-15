@@ -13,11 +13,19 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Prove implications that currently have only examples, including unused witness branches and field-to-integer bounds. Extend independent witness conformance where only generated fixtures exist, checking satisfiability and the exact public outputs. Requalify the checker for new opcodes or compiler versions. |
-| P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Check that an interrupted qualification produces no publishable evidence and that a retry is tied to the reviewed inputs. Record per-harness and total suite time on the hosted runner. |
-| P1 | Encodings and domain separation | Extend parser and metadata proofs for the remaining exported protobuf codecs. Compose the checked outer dispatch and repeated-field contracts with every generated nested field across the full supported size ranges for compact proofs, common-root raw inputs, and status-qualified presentations. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Use a symbolic multi-session model with explicit issuer, verifier, and status observers for claims about unlinkability, then relate its observations to actual exports. |
 | P1 | Verification resource bounds | Prove bounds and early rejection for the remaining operation families. Measure the largest admitted requests with cold assets and deployment concurrency. Exercise cancellation during queueing, linked verification, and durable commit. Check capacity recovery, commit uniqueness, and authenticated receipt lookup under the deployment's expiry and retry policy. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Test erasure for buffers whose owning allocator and lifetime are under the repository's control. |
+
+When closing a statement obligation, record the exact verifier decision
+that relies on it, the compiled circuit and public fields, and the witness
+cases admitted by the intended policy. Prove sufficiency of the compiled
+constraints for each case. Check independent witness construction for the
+supported cases and include reachable boundary values. Keep separate evidence
+for what the verifier accepts, what each observer learns, and what can
+complete within deployment limits.
 
 ### Evidence by method
 
@@ -25,6 +33,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | Compiled ACIR constraint analysis and independent SMT | Every registered source circuit and shared arithmetic and memory lemmas | The reviewed equations and bounds establish specific statement implications. Independent typed witness checks exercise satisfiability, and paired fixtures relate the compiled public statements for all three presentation families across hash lanes. |
 | Bounded Kani model checking | Rust verifier and transport admission, release pins, proof joins, and verifier-store transitions | Harnesses quantify over their stated domains and model linked proof verification, signature primitives, and durable storage where appropriate. Reachability and mutation checks exercise the assertions. |
+| Transition-system and temporal modeling | Reservation, commit, replay, and recovery across supported writers | Modeled transitions check replay safety and result publication. A liveness argument for distributed recovery requires defined scheduling, cancellation, and storage assumptions. |
 | Relational checks and symbolic protocol analysis | Disclosures and unlinkability | Paired executions check exported values under the disclosure policy. A protocol model captures an observer's view across sessions when making an unlinkability claim. |
 | Native failure injection and cross-implementation conformance | Encrypted verifier store, linked proof backend, and SDK boundaries | Exact compiled bytes, real verification results, persistence, and ownership behavior can be checked outside the solver model. |
 | Fuzzing and mutation checks | Input parsing, proof contracts, and rejection paths | Executable regressions exercise malformed inputs and identify whether particular checks are sensitive to semantic drift. |
@@ -530,9 +539,14 @@ attests both. See [sealed release attestation](sealed-release-attestation.md).
 
 The local report gate rejects every incomplete byte prefix of each evidence
 stream in a complete synthetic qualification, even when the other stream is
-complete. The workflow publishes its digest only after qualification exits
-successfully. A hosted run still needs to establish runner cancellation and
-retry behavior against the same reviewed index.
+complete. A local regression runs the actual qualification and workflow
+output commands with synthetic evidence producers. Terminating either
+producer after a partial write leaves the report and workflow outputs empty.
+A retry requires a fresh linked stream and the configured review digest.
+The successful retry emits the hash of the complete report and an
+attempt-specific artifact name. Phase starts and elapsed times go to the
+workflow log. Hosted cancellation, retry, and phase timings with the real
+toolchain remain to be checked.
 
 ## Implemented Rust checks
 
@@ -699,8 +713,48 @@ every repeated item in the same place, and canonical comparison rejects
 the reordered bytes. The same test runs with the compact bundle nested
 inside the status-qualified envelope. Direct Kani runs of the generated
 nested append paths reached the four-minute harness cap. The source
-check and compositional lemmas cover the outer transition, with
-exhaustive nested field routing still open.
+check and compositional lemmas cover the outer transition.
+
+### Nested proof fields and canonical normalization
+
+The same source check covers every generated child reached from compact
+proofs, common-root raw inputs and presentations, and the
+status-qualified envelope. It checks the complete merge, measure, and
+write methods and pins the field types before checking their parents.
+This includes proof bytes, compact and raw public inputs, circuit
+coordinates, session bindings, named fields, and both artifact identity
+arms in each package that has a `oneof`. The identities have different
+tag assignments in compact and raw packages. The check verifies each
+assignment and the variant's boxed child type.
+
+An identity merge starts from the existing child only when the incoming
+tag selects the same arm. A different arm starts from a default child
+and installs it after successful framing and parsing. Z3 checks these
+state transitions. It also composes the deterministic tag and extent
+contracts at corresponding message offsets. Identical streams must
+count the same occurrences in any singular field or identity group.
+A generated writer emits at most one occurrence, so exact byte
+admission rejects a duplicate even when the parser can normalize it
+into a valid owner.
+
+Kani checks both 32-bit scalar wrappers against every decoded `u64`
+using the checked varint primitives as contracts. Unsigned encoding
+retains the low word. Signed encoding requires the canonical sign
+extension. The harnesses also check that the writer uses the exact varint
+tag before the payload for every one-byte field number and that the size
+helper returns the matching payload width. Noncanonical high bits
+therefore produce different bytes on re-encoding, and the input suffix
+stays intact even when the incoming varint is overlong. Native regressions
+check both orders of competing identities, same-arm updates, two circuit
+reference fragments that normalize into one owner, scalar aliases, and
+invalid UTF-8 inside a proof package.
+
+This composition uses the established tag, frame, payload, repeated
+element, and streaming comparison contracts. It trusts the pinned
+Buffa UTF-8 validation and string-copy contract, the standard Rust
+storage primitives, and Buffa's generated size cache. Metadata role
+admission, proof verification, and erased-memory behavior retain their
+own obligations.
 
 ### Standalone compact proof admission
 
@@ -2384,6 +2438,12 @@ hit its 90-second cap. The shared status-qualified credential join
 passed in about 10 seconds. The pinned common-root constraint gate
 passed all three tests in about 86 seconds, excluding compilation.
 
+A direct run that combined the generated scalar wrappers and varint
+primitives hit the four-minute cap on the unsigned path. The scalar
+checks use the independently verified varint contracts and still range
+over every decoded word and allowed width. Both passed in about 10 seconds
+of solver time with two workers and reached all five cover conditions.
+
 The status-qualified acceptance call-order harness passed in 58 seconds
 after isolating the proved credential and feed checks. Combining it with
 the full comparisons and fixture erasure exceeded the local caps. The
@@ -2427,8 +2487,10 @@ setup and the configured number of solver workers. Compare the slowest
 repeated runs against the harness, suite, and job limits. Apply the same
 measurement to sealed qualification, where the 120-minute job includes
 dependency setup, all eight constraint scopes, key regeneration, and
-linked proof checks. A timeout leaves the affected properties and any
-unreported obligations unverified.
+linked proof checks. The qualification log records phase start and elapsed
+time to identify the furthest completed work if the overall job stops.
+A timeout leaves the affected properties and any unreported obligations
+unverified.
 
 On a timeout, rerun the individual harness using the pinned Kani release.
 Identify the costly solver work and use a typed boundary with its own proof
