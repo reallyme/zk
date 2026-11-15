@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { publicManifestVersions } from "./check-public-crate-baselines.mjs";
 
@@ -21,6 +21,7 @@ const PUBLIC_CRATES = [
 const workflows = [
   "crates-package-preflight.yml",
   "crates-release.yml",
+  "formal-verification.yml",
   "fuzz.yml",
   "protobuf-ci.yml",
   "repository-security.yml",
@@ -89,6 +90,42 @@ test("Rust CI tests the public API without backend features", () => {
     count(rustCi, "cargo test --locked -p reallyme-zk-api --no-default-features"),
     1,
   );
+});
+
+test("formal verification runs every crate's full proof suite under bounded jobs", () => {
+  const workflow = readWorkflow("formal-verification.yml");
+  const matrix = jobSource(workflow, "kani-crate");
+  const rows = [...matrix.matchAll(
+    /^          - package: (\S+)\n(?: {12}[^\n]*\n)*? {12}harness_timeout: (\d+)m\n {12}job_minutes: (\d+)$/gmu,
+  )];
+  const cratesWithHarnesses = readdirSync("crates").flatMap((directory) => {
+    const crate = `crates/${directory}`;
+    const source = `${crate}/src`;
+    if (!existsSync(source)) return [];
+    const hasHarnesses = readdirSync(source, { recursive: true }).some((file) =>
+      file.endsWith(".rs")
+        && /^\s*#\[kani::proof(?:\]|\()/mu.test(readFileSync(`${source}/${file}`, "utf8")),
+    );
+    if (!hasHarnesses) return [];
+    const manifest = readFileSync(`${crate}/Cargo.toml`, "utf8");
+    const name = /^name = "([^"]+)"$/mu.exec(manifest)?.[1];
+    assert.ok(name, crate);
+    return [name];
+  });
+  assert.deepEqual(rows.map((row) => row[1]).sort(), cratesWithHarnesses.sort());
+  for (const [, packageName, harness, job] of rows) {
+    assert.ok(Number(harness) > 0 && Number(job) > Number(harness), packageName);
+  }
+  assert.match(matrix, /timeout-minutes: \$\{\{ matrix[.]job_minutes \}\}/u);
+  assert.match(matrix, /fail-fast: false/u);
+  assert.match(matrix, /--harness-timeout "\$KANI_HARNESS_TIMEOUT"/u);
+  assert.doesNotMatch(matrix, /--harness\s|continue-on-error|--fail-fast/u);
+  const gate = jobSource(workflow, "kani");
+  assert.match(gate, /name: Kani API, verifier, and release admission proofs/u);
+  assert.match(gate, /needs: kani-crate/u);
+  assert.match(gate, /if: always\(\)/u);
+  assert.match(gate, /KANI_RESULT: \$\{\{ needs[.]kani-crate[.]result \}\}/u);
+  assert.match(gate, /test "\$KANI_RESULT" = "success"/u);
 });
 
 test("package preflight owns package checks without waiting for unrelated workflows", () => {
@@ -579,6 +616,7 @@ test("Rust CI proves the hash-pinned toolchain and Noir regressions", () => {
   assert.match(rustCi, /scripts\/install-modern-ci-toolchain[.]sh/u);
   assert.match(rustCi, /scripts\/check-noir-advisory-ancestry[.]sh/u);
   assert.match(production, /scripts\/check-claim-acir[.]sh "\$NARGO"/u);
+  assert.match(production, /scripts\/check-claim-acir[.]sh "\$NARGO" prepared/u);
   assert.match(rustCi, /scripts\/test-modern-production-circuits[.]sh/u);
   assert.match(rustCi, /REALLYME_ZK_ALL_CIRCUITS_V1_ROOT:.*\/zk\/circuits/u);
   assert.match(

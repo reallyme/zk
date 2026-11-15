@@ -8,28 +8,59 @@ specification. A Rust obligation relates the inputs and results of a production
 API or verifier function to the relevant policy. A complete presentation needs
 both guarantees and an authenticated verification key.
 
-## Priorities
-
-| Priority | Target | Method and proof obligation |
-| --- | --- | --- |
-| P0 | Compact public-input binding | Use [Kani](https://model-checking.github.io/kani/) on production Rust to check exact ABI decoding and active nonce, audience, and transaction binding. Extend from the first compact claim ABI to the remaining compact and raw ABIs. |
-| P0 | Circuit statement, claim commitments, and Merkle membership | The compiled credential-subject claim v1 checks cover the issuer-subject, session, and credential bindings, the variable-length claim digest, and Merkle reconstruction in both hash lanes. Consider [NAVe](https://arxiv.org/abs/2601.09372) for finite-field SMT after establishing compatibility with the pinned ACIR format and coverage of the translated opcodes. |
-| P0 | Verification-key authorization and verifier acceptance | The compact and raw Rust verifiers check configured key pins, proof identity, original inputs, and every required proof result. Platform release admission checks the configured index, current metadata, and exact circuit pins. |
-| P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
-| P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
-
 ## Remaining verification obligations
 
-| Area | Outstanding property |
-| --- | --- |
-| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify status path depth and Merkle reconstruction from the compiled constraints in both lanes. |
-| Verifier composition | Verify the baseline claim bundle's decoded cross-stage joins. Verify that prepared presentation acceptance requires canonical signed packages, the authenticated request, the correct live holder key, and a successful replay-state update. |
-| Encodings and domain separation | Extend the exact layout checks to the remaining common-root raw statements. Check the domain-tagged request, credential, status, and artifact transcripts, including their unambiguous length and version encodings. |
-| Witness builders and platform adapters | Compare witness generation to independent statement fixtures. Check that the supported Swift, Kotlin, TypeScript, and WASM boundaries preserve original public inputs and typed verification results. |
+| Priority | Boundary | Outstanding property and method |
+| --- | --- | --- |
+| P0 | Compiled circuit statements | Prove statement implications over the exact compiled artifacts for the gaps in the circuit family table below. Expand the existing ACIR checker first and use finite-field SMT where a second derivation would help review complex branch, byte, or lookup constraints. |
+| P0 | Verifier composition | Check the baseline bundle's decoded cross-stage joins. Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
+| P0 | Public-input admission | Check exact slot layouts for the 14 common-root sources against pinned compiled ABIs. Verify each native adapter forwards the admitted original field stream and verification result. |
+| P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, and release artifact transcripts. Check that each version and domain has a disjoint encoding and that a verifier cannot reinterpret a supported encoding under another statement. |
+| P1 | Privacy boundaries | Check that hidden subject, persona, and status-index witnesses appear in public inputs only through the intended derived values. Verify the one-time token and shared-status policy assumptions at the application boundary. Zero knowledge and unlinkability depend on the proof system, credential and holder behavior, and disclosed metadata. |
+| P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
+| P2 | FFI and SDK contracts | Check size, ownership and lifetime obligations where Rust can model them. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
+
+### Circuit family coverage
+
+The production registry contains 46 source circuits, with 23 in each hash
+lane. The exact verifier dispatch proofs, compiled constraint checks, and
+linked regressions provide evidence at different boundaries.
+
+| Circuit family | Source circuits | Verified constraints and remaining scope |
+| --- | ---: | --- |
+| Credential-subject claim v1 | 10 | The single-claim circuit has compiled proofs of issuer-subject, session, and credential binding, value digest, and Merkle membership in both lanes. Check the remaining session, envelope, root, and four-claim statements, including active slot selection and inactive slot zeroing. |
+| Private-persona claim v1 | 10 | Compact ABI and Rust dispatch coverage applies to this family. Check the compiled hidden-persona authorization, subject separation, request bindings, and claim membership for the relevant stages and both claim sizes. |
+| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The private claim has a holder-authorization proof. Signed validity and current state have exact status transcript, time and index checks, including the current-state selected bit. Verify the remaining issuer and persona signature edges, both claim variants' membership, and the canonical status path depth and reconstruction. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. At the circuit boundary, check attestation and active-set/status membership, lineage and issuer-status binding, both claim variants, and the public session. Compare the raw ABIs to the compiled layouts. |
+
+### Applicability
+
+Use Kani's bounded Rust model checking for acceptance and failure
+propagation, and constraint-level checks for statement soundness and field
+arithmetic. Pair these with known satisfiable witness fixtures and negative
+constraint mutations. Linked proof tests, conformance matrices, and the
+existing fuzz targets check behavior at boundaries the models abstract.
+
+Finite-field SMT is appropriate for independently checking difficult circuit
+relations when the translator supports the pinned artifact and its opcodes.
+For example, NAVe formalizes a subset of ACIR in SMT-LIB. Qualify its
+translation on the exact compiler output before relying on a result for any
+constraint absent from the existing checker. [NAVe paper](https://arxiv.org/abs/2601.09372)
+
+The durable verifier proofs model the supported store and crash boundaries.
+A separate concurrent protocol model is useful if a deployment introduces
+independent store writers, replication, or recovery obligations across
+services. Such a model would need to check both safety and eventual
+progress under its own failure assumptions.
 
 The current circuit registry contains no nullifier or recursive proof stage.
 The verifier composes independently verified proofs in Rust. The obligations
 for those features apply if such a circuit enters the production registry.
+
+Cryptographic soundness of the linked proof system, signature
+unforgeability, hash collision resistance, and faithful backend enforcement
+of the ACIR black-box and memory operations remain explicit assumptions.
+Application-level proofs enforce the exact use of these primitives.
 
 ## Initial circuit statement
 
@@ -498,15 +529,41 @@ and session remain spent. The proof assumes collision resistance for the
 recovery digest. A subprocess test exits after the real encrypted commit
 and before replying, then checks exact recovery and follow-back isolation.
 
-Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
+## Kani execution limits
+
+CI runs the complete library harness suite for each crate in a separate
+matrix job. The aggregate check requires every crate job to succeed. A
+harness timeout fails its crate job and leaves the other jobs running.
+The individual limit gives the log a specific harness and result before
+the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
+
+The workflow policy test checks the matrix against proof annotations in
+the source crates and fails if a crate with harnesses is missing.
+
+| Crate | Harness limit | Job limit |
+| --- | ---: | ---: |
+| API | 30 minutes | 75 minutes |
+| Barretenberg adapter | 25 minutes | 55 minutes |
+| Platform FFI | 25 minutes | 50 minutes |
+| Root-status authority | 12 minutes | 25 minutes |
+
+The five-stage prepared dispatch harness took about 14 minutes on a local
+macOS run. The prepared token join checks took about 8 and 10 minutes,
+and the prepared status join about 5 minutes. These are local observations.
+Job limits also cover toolchain installation, dependency fetch, and build
+time. Use the first hosted runs to check headroom before adjusting limits.
+A timeout leaves the property unverified. Investigate the harness and its
+unwind bounds before changing a limit or simplifying a model.
+
+Run the same suites as CI with Kani 0.68.0 and locked dependencies.
 
 ```sh
 cargo install --locked kani-verifier@0.68.0
 cargo kani setup
 cargo fetch --locked
-CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-api --lib --features native --output-format terse
-CARGO_NET_OFFLINE=true cargo kani -p reallyme-zk-root-status-authority --lib --output-format terse
-CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-backend-bb --lib --output-format terse
-CARGO_NET_OFFLINE=true cargo kani -Z stubbing -p reallyme-zk-platform-ffi --lib --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-api --lib --features native --jobs 2 --harness-timeout 30m --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --harness-timeout 25m --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-platform-ffi --lib --jobs 2 --harness-timeout 25m --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -p reallyme-zk-root-status-authority --lib --jobs 1 --harness-timeout 12m --output-format terse
 git diff --exit-code -- Cargo.lock
 ```
