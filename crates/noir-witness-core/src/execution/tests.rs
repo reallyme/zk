@@ -24,13 +24,14 @@ use reallyme_zk_api::circuits::{ZkCircuitFamily, ZkCircuitRef};
 
 use super::{
     execute_pinned_program, generate_witness, parse_program_artifact, validate_artifact_abi,
-    MAX_ACIR_CALL_DEPTH,
+    AdmittedAbi, InitialWitness, MAX_ACIR_CALL_DEPTH,
 };
 use crate::witness_serialization::serialize_witness_stack;
 use crate::{CompiledProgramArtifactJson, WitnessError, WitnessErrorReason};
 
 mod budget;
 mod resources;
+mod storage;
 
 const ALL_CIRCUITS_V1_ROOT_ENV: &str = "REALLYME_ZK_ALL_CIRCUITS_V1_ROOT";
 const EXPECTED_ALL_CIRCUITS_V1_FIXTURE_COUNT: usize = 20;
@@ -90,10 +91,13 @@ fn calling_circuit(
     }
 }
 
-fn initial_witness(value: u128) -> WitnessMap<FieldElement> {
+fn initial_witness(value: u128) -> InitialWitness {
     let mut initial_witness = WitnessMap::new();
     initial_witness.insert(Witness::new(0), FieldElement::from(value));
-    initial_witness
+    InitialWitness {
+        map: initial_witness,
+        fields: 1,
+    }
 }
 
 fn test_failure() -> WitnessError {
@@ -418,10 +422,7 @@ fn run_all_circuits_v1_fixture_witness_parity(root: &Path) -> Result<usize, Witn
         let input_map = Format::Toml
             .parse(&prover_source, &artifact.abi)
             .map_err(|_| test_failure())?;
-        let initial_witness = artifact
-            .abi
-            .encode(&input_map, None)
-            .map_err(|_| test_failure())?;
+        let initial_witness = AdmittedAbi::new(&artifact.abi)?.encode(&input_map)?;
         let produced = execute_pinned_program(&artifact.bytecode, initial_witness)?;
 
         let retained_bytes = fs::read(retained_witness_path).map_err(|_| test_failure())?;

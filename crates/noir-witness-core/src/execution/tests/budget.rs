@@ -15,7 +15,7 @@ use acir::{
         brillig::{BrilligBytecode, BrilligFunctionId},
         Opcode, Program,
     },
-    native_types::{Expression, Witness, WitnessMap, WitnessStack},
+    native_types::{Expression, Witness, WitnessStack},
 };
 use acvm::FieldElement;
 use bn254_blackbox_solver::Bn254BlackBoxSolver;
@@ -24,7 +24,8 @@ use reallyme_zk_api::circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage};
 use zeroize::Zeroizing;
 
 use super::super::{
-    acir_resources::admit_program, parse_program_artifact, ExecutionBudget, ProgramExecutor,
+    acir_resources::admit_program, parse_program_artifact, AdmittedAbi, ExecutionBudget,
+    ProgramExecutor,
 };
 use super::{
     all_circuits_v1_fixture_root_from_env, calling_circuit, empty_returning_circuit,
@@ -227,10 +228,8 @@ fn measure_fixture(
             .parse(fixture.as_str(), &artifact.abi)
             .map_err(|_| test_failure())?,
     );
-    let witness: WitnessMap<FieldElement> = artifact
-        .abi
-        .encode(input.as_map(), None)
-        .map_err(|_| test_failure())?;
+    let witness = AdmittedAbi::new(&artifact.abi)?.encode(input.as_map())?;
+    let initial_fields = witness.fields;
     drop(input);
     let mut budget = ExecutionBudget::for_pinned_program();
     let initial = budget.remaining();
@@ -247,16 +246,29 @@ fn measure_fixture(
     let encoded = Zeroizing::new(
         fs::read(single_file_with_extension(&stage, "gz")?).map_err(|_| test_failure())?,
     );
-    let expected = WitnessStack::<FieldElement>::deserialize(encoded.as_slice())
+    let mut expected = WitnessStack::<FieldElement>::deserialize(encoded.as_slice())
         .map_err(|_| test_failure())?;
     if solved != expected {
         return Err(test_failure());
     }
+    let mut retained_units = expected.length();
+    while let Some(frame) = expected.pop() {
+        retained_units = retained_units
+            .checked_add(frame.witness.into_iter().count())
+            .ok_or_else(test_failure)?;
+    }
+    assert!(retained_units <= budget.storage.peak());
     let remaining = budget.remaining();
     writeln!(
         io::stdout(),
         "Peak Brillig slots: {}",
         budget.peak_brillig_slots
+    )
+    .map_err(|_| test_failure())?;
+    writeln!(
+        io::stdout(),
+        "Initial ABI fields: {initial_fields}, final retained ACVM units: {retained_units}, peak reserved ACVM storage units: {}",
+        budget.storage.peak()
     )
     .map_err(|_| test_failure())?;
     let acir = initial

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use acir::{
     circuit::{
         brillig::{BrilligInputs, BrilligOutputs},
-        opcodes::BlackBoxFuncCall,
+        opcodes::{BlackBoxFuncCall, MemOpKind},
         Opcode, Program,
     },
     native_types::Expression,
@@ -20,6 +20,7 @@ use crate::error::{WitnessError, WitnessErrorReason};
 use super::{
     brillig_memory::MAX_BRILLIG_SLOTS,
     budget::{bounded_sum, MAX_ACIR_STEPS},
+    witness_storage::{FrameStorage, MAX_WITNESS_STORAGE_UNITS, STORAGE_EXCEEDED},
 };
 
 // Round the pinned maxima of 33 terms and 5,868 block entries and slots
@@ -35,6 +36,7 @@ pub(super) struct AcirResources {
     pub(super) blocks_and_slots: usize,
     pub(super) brillig_inputs: usize,
     pub(super) brillig_outputs: usize,
+    pub(super) frames: Vec<FrameStorage>,
 }
 
 pub(super) fn admit_program(
@@ -42,6 +44,10 @@ pub(super) fn admit_program(
 ) -> Result<AcirResources, WitnessError> {
     let mut report = AcirResources::default();
     let mut program_items = bounded_sum(0, program.functions.len(), MAX_ACIR_STEPS)?;
+    report
+        .frames
+        .try_reserve_exact(program.functions.len())
+        .map_err(|_| STORAGE_EXCEEDED)?;
     for circuit in &program.functions {
         program_items = bounded_sum(program_items, circuit.opcodes.len(), MAX_ACIR_STEPS)?;
         // `PublicInputs::indices` allocates an index vector. Count the
@@ -49,19 +55,25 @@ pub(super) fn admit_program(
         bounded_sum(0, circuit.return_values.0.len(), MAX_ACIR_CALL_FIELDS)?;
         let mut block_sizes = BTreeMap::new();
         let mut storage = 0;
+        let mut call_results = 0;
+        let mut pending_call = 0;
+        let mut insertions = 0;
         for opcode in &circuit.opcodes {
-            match opcode {
+            let writes = match opcode {
                 Opcode::AssertZero(expression) => {
                     report.expression_terms =
                         report.expression_terms.max(add_terms(0, expression)?);
+                    // The pinned expression solver can solve one unknown.
+                    1
                 }
                 Opcode::MemoryInit { block_id, init, .. } => {
                     // Reserving even an empty block costs a map entry.
                     storage = bounded_sum(storage, 1, MAX_BLOCKS_AND_SLOTS_PER_FRAME)?;
                     storage = bounded_sum(storage, init.len(), MAX_BLOCKS_AND_SLOTS_PER_FRAME)?;
                     block_sizes.insert(block_id.as_u32(), init.len());
+                    0
                 }
-                Opcode::MemoryOp { .. } => {}
+                Opcode::MemoryOp { op, .. } => usize::from(matches!(op.operation, MemOpKind::Read)),
                 Opcode::Call {
                     inputs,
                     outputs,
@@ -70,6 +82,15 @@ pub(super) fn admit_program(
                 } => {
                     bounded_sum(inputs.len(), outputs.len(), MAX_ACIR_CALL_FIELDS)?;
                     report.expression_terms = report.expression_terms.max(add_terms(0, predicate)?);
+                    // ACVM retains each completed result and clones the
+                    // one call status that may be pending in this frame.
+                    call_results = bounded_sum(call_results, 1, MAX_WITNESS_STORAGE_UNITS)?;
+                    call_results =
+                        bounded_sum(call_results, outputs.len(), MAX_WITNESS_STORAGE_UNITS)?;
+                    let input_map = bounded_sum(1, inputs.len(), MAX_WITNESS_STORAGE_UNITS)?;
+                    let snapshots = input_map.checked_mul(2).ok_or(STORAGE_EXCEEDED)?;
+                    pending_call = pending_call.max(snapshots);
+                    outputs.len()
                 }
                 Opcode::BrilligCall {
                     inputs,
@@ -84,11 +105,18 @@ pub(super) fn admit_program(
                     report.expression_terms = report.expression_terms.max(terms);
                     report.brillig_inputs = report.brillig_inputs.max(input_slots);
                     report.brillig_outputs = report.brillig_outputs.max(output_slots);
+                    output_slots
                 }
                 Opcode::BlackBoxFuncCall(operation) => check_black_box(operation)?,
-            }
+            };
+            insertions = bounded_sum(insertions, writes, MAX_WITNESS_STORAGE_UNITS)?;
         }
         report.blocks_and_slots = report.blocks_and_slots.max(storage);
+        let temporary = bounded_sum(storage, call_results, MAX_WITNESS_STORAGE_UNITS)?;
+        report.frames.push(FrameStorage {
+            insertions,
+            temporary: bounded_sum(temporary, pending_call, MAX_WITNESS_STORAGE_UNITS)?,
+        });
     }
     Ok(report)
 }
@@ -154,24 +182,24 @@ fn check_brillig_outputs(outputs: &[BrilligOutputs]) -> Result<usize, WitnessErr
     Ok(slots)
 }
 
-fn check_black_box(operation: &BlackBoxFuncCall<FieldElement>) -> Result<(), WitnessError> {
+fn check_black_box(operation: &BlackBoxFuncCall<FieldElement>) -> Result<usize, WitnessError> {
     match operation {
-        BlackBoxFuncCall::AND { num_bits, .. }
-        | BlackBoxFuncCall::XOR { num_bits, .. }
-        | BlackBoxFuncCall::RANGE { num_bits, .. }
+        BlackBoxFuncCall::AND { num_bits, .. } | BlackBoxFuncCall::XOR { num_bits, .. }
             if *num_bits <= FieldElement::max_num_bits() =>
         {
-            Ok(())
+            Ok(1)
+        }
+        BlackBoxFuncCall::RANGE { num_bits, .. } if *num_bits <= FieldElement::max_num_bits() => {
+            Ok(0)
         }
         // These operations have fixed operand and result sizes in the pinned type.
-        BlackBoxFuncCall::Sha256Compression { .. } | BlackBoxFuncCall::EcdsaSecp256r1 { .. } => {
-            Ok(())
-        }
+        BlackBoxFuncCall::Sha256Compression { outputs, .. } => Ok(outputs.len()),
+        BlackBoxFuncCall::EcdsaSecp256r1 { .. } => Ok(1),
         BlackBoxFuncCall::Poseidon2Permutation { inputs, outputs }
             if inputs.len() == POSEIDON2_STATE_FIELDS
                 && outputs.len() == POSEIDON2_STATE_FIELDS =>
         {
-            Ok(())
+            Ok(outputs.len())
         }
         _ => Err(WitnessError::new(
             WitnessErrorReason::UnsupportedAcirBlackBox,

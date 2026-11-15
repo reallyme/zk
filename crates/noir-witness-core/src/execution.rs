@@ -4,7 +4,7 @@
 
 use acir::{
     brillig::Opcode as BrilligOpcode,
-    circuit::{Circuit, Program},
+    circuit::{Circuit, Opcode, Program},
     native_types::{WitnessMap, WitnessStack},
 };
 use acvm::{
@@ -16,17 +16,21 @@ use noirc_abi::{input_parser::Format, Abi, AbiParameter, InputMap};
 
 use crate::domain::{CompiledProgramArtifactJson, SerializedWitnessStack};
 use crate::error::{WitnessError, WitnessErrorReason};
-use crate::input_cleanup::{wipe_abi_error, wipe_parser_error, InputMapOwner};
+use crate::input_cleanup::{wipe_parser_error, InputMapOwner};
 use crate::witness_serialization::serialize_witness_stack;
 
 mod acir_resources;
 mod artifact;
 mod brillig_memory;
 mod budget;
+mod initial_witness;
+mod witness_storage;
 
 use self::artifact::parse_program_artifact;
 use self::brillig_memory::BrilligMemory;
 use self::budget::ExecutionBudget;
+use self::initial_witness::{AdmittedAbi, InitialWitness};
+use self::witness_storage::FrameStorage;
 
 const MAX_ACIR_CALL_DEPTH: usize = 32;
 type WitnessVm<'a> = ACVM<'a, FieldElement, Bn254BlackBoxSolver>;
@@ -39,13 +43,7 @@ pub(crate) fn generate_witness(
     let input_map = InputMapOwner::new(input_map);
     let artifact = parse_program_artifact(artifact_json)?;
     validate_artifact_abi(&artifact.abi, expected_parameters)?;
-    let initial_witness = artifact
-        .abi
-        .encode(input_map.as_map(), None)
-        .map_err(|mut error| {
-            wipe_abi_error(&mut error);
-            WitnessError::new(WitnessErrorReason::AbiEncodingFailed)
-        })?;
+    let initial_witness = AdmittedAbi::new(&artifact.abi)?.encode(input_map.as_map())?;
     drop(input_map);
 
     let witness_stack = execute_pinned_program(&artifact.bytecode, initial_witness)?;
@@ -58,6 +56,7 @@ pub fn generate_witness_from_artifact_json_and_toml(
     prover_toml: &str,
 ) -> Result<SerializedWitnessStack, WitnessError> {
     let artifact = parse_program_artifact(artifact_json)?;
+    let admitted_abi = AdmittedAbi::new(&artifact.abi)?;
     let input_map = Format::Toml
         .parse(prover_toml, &artifact.abi)
         .map_err(|mut error| {
@@ -65,13 +64,7 @@ pub fn generate_witness_from_artifact_json_and_toml(
             WitnessError::new(WitnessErrorReason::AbiEncodingFailed)
         })?;
     let input_map = InputMapOwner::new(input_map);
-    let initial_witness = artifact
-        .abi
-        .encode(input_map.as_map(), None)
-        .map_err(|mut error| {
-            wipe_abi_error(&mut error);
-            WitnessError::new(WitnessErrorReason::AbiEncodingFailed)
-        })?;
+    let initial_witness = admitted_abi.encode(input_map.as_map())?;
     drop(input_map);
 
     let witness_stack = execute_pinned_program(&artifact.bytecode, initial_witness)?;
@@ -79,9 +72,9 @@ pub fn generate_witness_from_artifact_json_and_toml(
     serialize_witness_stack(&witness_stack)
 }
 
-pub(crate) fn execute_pinned_program(
+fn execute_pinned_program(
     program: &Program<acvm::FieldElement>,
-    initial_witness: WitnessMap<acvm::FieldElement>,
+    initial_witness: InitialWitness,
 ) -> Result<WitnessStack<acvm::FieldElement>, WitnessError> {
     let blackbox_solver = Bn254BlackBoxSolver;
     let mut budget = ExecutionBudget::for_pinned_program();
@@ -93,6 +86,7 @@ struct ProgramExecutor<'a> {
     program: &'a Program<acvm::FieldElement>,
     blackbox_solver: &'a Bn254BlackBoxSolver,
     budget: &'a mut ExecutionBudget,
+    frame_storage: Vec<FrameStorage>,
     witness_stack: WitnessStack<acvm::FieldElement>,
 }
 
@@ -108,15 +102,16 @@ impl<'a> ProgramExecutor<'a> {
             program,
             blackbox_solver,
             budget,
+            frame_storage: Vec::new(),
             witness_stack: WitnessStack::default(),
         }
     }
 
     fn execute(
         mut self,
-        initial_witness: WitnessMap<acvm::FieldElement>,
+        initial_witness: InitialWitness,
     ) -> Result<WitnessStack<acvm::FieldElement>, WitnessError> {
-        acir_resources::admit_program(self.program)?;
+        self.frame_storage = acir_resources::admit_program(self.program)?.frames;
         let mut active_functions = Vec::new();
         let main_witness = self.execute_circuit(
             Self::MAIN_FUNCTION_INDEX,
@@ -130,26 +125,32 @@ impl<'a> ProgramExecutor<'a> {
     fn execute_circuit(
         &mut self,
         function_index: usize,
-        initial_witness: WitnessMap<acvm::FieldElement>,
+        initial_witness: InitialWitness,
         active_functions: &mut Vec<usize>,
     ) -> Result<WitnessMap<acvm::FieldElement>, WitnessError> {
+        let execution_failed = WitnessError::new(WitnessErrorReason::CircuitExecutionFailed);
         if active_functions.len() >= MAX_ACIR_CALL_DEPTH
             || active_functions.contains(&function_index)
         {
-            return Err(WitnessError::new(
-                WitnessErrorReason::CircuitExecutionFailed,
-            ));
+            return Err(execution_failed);
         }
         let circuit = self
             .program
             .functions
             .get(function_index)
-            .ok_or(WitnessError::new(
-                WitnessErrorReason::CircuitExecutionFailed,
-            ))?;
+            .ok_or(execution_failed)?;
+        let storage = self
+            .frame_storage
+            .get(function_index)
+            .ok_or(execution_failed)?;
+        let reservation = self
+            .budget
+            .storage
+            .enter(initial_witness.fields, *storage)?;
         active_functions.push(function_index);
-        let result = self.execute_frame(circuit, initial_witness, active_functions);
+        let result = self.execute_frame(circuit, initial_witness.map, active_functions);
         active_functions.pop();
+        self.budget.storage.leave(reservation)?;
         result
     }
 
@@ -159,12 +160,15 @@ impl<'a> ProgramExecutor<'a> {
         initial_witness: WitnessMap<FieldElement>,
         active_functions: &mut Vec<usize>,
     ) -> Result<WitnessMap<FieldElement>, WitnessError> {
+        let execution_failed = WitnessError::new(WitnessErrorReason::CircuitExecutionFailed);
         let mut acvm = ACVM::new(
             self.blackbox_solver,
             &circuit.opcodes,
             initial_witness,
             &self.program.unconstrained_functions,
-            &circuit.assert_messages,
+            // The caller receives a redacted typed failure. Avoid asking
+            // ACVM to assemble and clone a private assertion payload.
+            &[],
         );
 
         let mut status = acvm.get_status().clone();
@@ -172,28 +176,40 @@ impl<'a> ProgramExecutor<'a> {
             status = match status {
                 ACVMStatus::InProgress => self.step_acir(&mut acvm)?,
                 ACVMStatus::Solved => return Ok(acvm.finalize()),
-                ACVMStatus::Failure(_) => {
-                    return Err(WitnessError::new(
-                        WitnessErrorReason::CircuitExecutionFailed,
-                    ));
-                }
+                ACVMStatus::Failure(_) => return Err(execution_failed),
                 ACVMStatus::RequiresForeignCall(_) => {
                     return Err(WitnessError::new(
                         WitnessErrorReason::ForeignCallResolutionFailed,
                     ));
                 }
                 ACVMStatus::RequiresAcirCall(call_info) => {
+                    let Some(Opcode::Call {
+                        id,
+                        inputs,
+                        outputs,
+                        ..
+                    }) = acvm.opcodes().get(acvm.instruction_pointer())
+                    else {
+                        return Err(execution_failed);
+                    };
                     let child_index = call_info.id.as_usize();
-                    let child_circuit =
-                        self.program
-                            .functions
-                            .get(child_index)
-                            .ok_or(WitnessError::new(
-                                WitnessErrorReason::CircuitExecutionFailed,
-                            ))?;
+                    let child_circuit = self
+                        .program
+                        .functions
+                        .get(child_index)
+                        .ok_or(execution_failed)?;
+                    // The caller's reservation is based on its input and
+                    // output descriptors. Check the result width before
+                    // running the callee or materializing its outputs.
+                    if *id != call_info.id || child_circuit.return_values.0.len() != outputs.len() {
+                        return Err(execution_failed);
+                    }
                     let child_witness = self.execute_circuit(
                         child_index,
-                        call_info.initial_witness,
+                        InitialWitness {
+                            map: call_info.initial_witness,
+                            fields: inputs.len(),
+                        },
                         active_functions,
                     )?;
                     let child_outputs =
@@ -211,8 +227,6 @@ impl<'a> ProgramExecutor<'a> {
         &mut self,
         acvm: &mut WitnessVm<'a>,
     ) -> Result<ACVMStatus<FieldElement>, WitnessError> {
-        use acir::circuit::Opcode;
-
         let execution_failed = WitnessError::new(WitnessErrorReason::CircuitExecutionFailed);
         let opcode = acvm
             .opcodes()

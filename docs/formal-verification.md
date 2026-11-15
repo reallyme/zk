@@ -16,7 +16,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Extend the [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -2533,6 +2533,52 @@ guard. The logical bounds use the pinned Noir opcode and memory contracts.
 They do not quantify parser allocations, allocator capacity, upstream
 secret erasure, or wall-clock time spent in an admitted native primitive.
 
+### ACVM witness storage across frames
+
+Before Noir encodes the initial witness, the caller checks the declared
+input types with checked sums and products. It admits up to 8,192 field
+elements, 16,384 expanded value nodes, and 32 levels of ABI types. The
+value count includes empty structures and the array containing them.
+Successful Noir encoding validates these types and enumerates their
+elements into the initial witness map. The generic TOML route checks
+the declaration before parsing the supplied values.
+
+One execution reserves up to 262,144 logical field and record units
+across its active and completed frames. Before entering a frame, it
+charges the initial map, the maximum number of witness insertions from
+its instructions, and one witness-stack entry. It also reserves its
+memory blocks and one pending child call's input map and clone. It
+charges a field slot for each result and a record for every call result
+that the pinned ACVM may retain. The caller checks that a requested
+callee's result width matches that reservation before entering it.
+For a solved frame, the map moves into the witness stack, and the
+reservation releases the temporary units after the ACVM drops. A
+sibling call draws from the same budget with the earlier maps still
+charged. The typed failure path omits ACIR assertion-message payloads.
+
+The instruction bounds follow the pinned ACVM's insertion rules.
+An arithmetic assertion or a memory read can solve one witness. A
+memory write, initialization, or range check adds none. The reviewed
+black boxes use their declared outputs. Brillig and ACIR calls use the
+declared destination widths, including the skipped-call zero writes.
+The reservation charges these potential writes even when they reuse an
+existing witness. Brillig's active memory has its own operand limits.
+
+Kani checks admission over symbolic 16-bit storage costs, preservation of
+the budget on rejection, and reclamation after a frame exits. An 8-bit
+sequence checks the overlap between a caller and siblings. The shared
+checked-sum proof covers every `usize` value. An isolated mutation that
+released a retained stack entry failed the sibling proof. Separate harnesses
+check initial ABI array widths and the value count for arrays of empty
+structures. Native tests compare declared ABI widths with real encoding
+and exercise the exact shared budget and first excess through the ACVM. The corpus gate
+compares the final Nargo witness stacks and checks that all retained
+fields and frame records fit the reservation. The 46 canonical artifacts
+used at most 1,806 initial fields, retained at most 90,408 fields and one
+frame record, and reserved at most 106,658 units. These are logical counts.
+Allocator capacities, raw TOML parsing, and erasure of upstream data
+require separate evidence.
+
 ### Compiled artifact expansion limits
 
 The witness parser admits at most 16 MiB of compiled artifact JSON. Before
@@ -2680,7 +2726,7 @@ the runner cancels externally can still lose the artifact.
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
-| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 19 passed, 1 min 36 s |
+| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 23 passed, 4 min 1 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
 | Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
 | Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |
