@@ -12,11 +12,10 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independent SMT checks cover radix division, packed bytes, canonical field encoding, comparisons, status-bit selection, and refinement of guarded memory writes. Reference witnesses cover baseline claims and bundles, prepared claims and status, and common-root lineage and both status stages in both lanes. Extend independent reference coverage to common-root claim and attestation boundaries. |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
-| P1 | Witness builders | Four-claim, prepared claim and status, and common-root lineage and status builders preserve independently generated inputs at their tested boundaries. Extend typed comparisons to the remaining stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
+| P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
@@ -670,15 +669,45 @@ all 32 bytes of the signed claim root. Mutations change the extract
 chaining state, HMAC pad, relationship context, or envelope, or remove
 the signature success, slot, salt, or root equation.
 
-### Common credential root lineage and status reference witnesses
+### Common credential root reference witnesses
+
+The public and private selected-claim circuits accept independently
+constructed disclosures at the value-length and Merkle index bounds.
+The cases include both sides of the SHA-256 padding transition, both
+compressed persona key prefixes, and an expiry of `u64::MAX`. The typed
+builders preserve the compiled ABI inputs and agree with the wallet's
+mode-specific session binding. Each mode's compiled session circuit
+accepts a separately signed witness with the same request, persona, and
+session binding. A signature over the original session expiry fails after
+the expiry and its corresponding session binding change.
+
+Both claim circuits reject a valid membership opening for the reserved
+lineage name and a subject link signed for a persona that matches the
+subject. The negative cases also exercise length, padding, path, salt,
+and commitment mismatches. In each lane a paired private-claim check
+changes the persona and its authorization while preserving every public
+input except the request-scoped session binding. The public mode exposes
+the persona coordinates as explicit inputs.
 
 The common-root scope constructs the relationship context and both HMAC
 steps of HKDF-SHA-256 independently of Noir and compares the context and
 tag with the wallet derivation. In both hash lanes it builds the reserved
-leaf, derives its six-level opening, and signs the exact issuer root with
-a synthetic P-256 key. The lineage circuit rejects independently signed
-roots for a different leaf slot or claim name. It also rejects altered
-relationship data, joins, signature, or opening.
+leaf and a selected claim in the same tree, derives their six-level
+openings, and signs the exact issuer root with a synthetic P-256 key.
+The compiled lineage and selected-claim witnesses share the issuer,
+root, subject join, and credential binding. The lineage circuit rejects
+independently signed roots for a different leaf slot or claim name. It
+also rejects altered relationship data, joins, signature, or opening.
+
+The attestation reference independently derives the root commitment,
+signed digest, low-S signature, and attestation ID. The wallet and
+authority transcript APIs agree on the ID from their respective input
+forms. Accepted cases exercise inclusive issuance, the strict time
+ordering, both epoch endpoints, and expiry at `u64::MAX`. Rejection
+cases cover equal endpoints, a request before issuance, and mutations to
+the signed transcript or joins. The active-set witness uses the ID of
+the attestation accepted by the compiled circuit and the same root and
+request joins.
 
 The active-set cases include depth zero, both sides of a depth-one tree,
 and openings at depths 19 and 20, including index `2^20 - 1` and mixed

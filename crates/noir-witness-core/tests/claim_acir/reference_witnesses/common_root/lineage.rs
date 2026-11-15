@@ -19,17 +19,16 @@ use reallyme_zk_noir_witness_core::{
     AudienceHash, ChallengeNonceHash, ClaimSalt, CommonCredentialRootLineageCredentialWitness,
     CommonCredentialRootLineagePublicSlot, CredentialBindingHash, EnvelopeHash,
     IssuerRootBindingSignature, JoinSalt, MerkleLeafIndex, MerklePath, MerklePathLength,
-    MerkleRoot, MerkleSiblingHash, P256Coordinate, P256PublicKey, RelationshipDidHash,
-    RelationshipNonce, RootCommitment, RootJoinHash, SecretInputs, SubjectJoinHash,
-    TransactionDataHash, UnixTimestamp,
+    MerkleRoot, MerkleSiblingHash, RelationshipDidHash, RelationshipNonce, RootCommitment,
+    RootJoinHash, SecretInputs, SubjectJoinHash, TransactionDataHash, UnixTimestamp,
 };
 use toml::{Table, Value};
 
 use super::super::{claim_leaf, ClaimPath, ReferenceTree, DEPTH, SALT};
 use super::{
-    coordinates, fixture_error, hash, join, program, replace, request_table, section, sign, uint,
-    value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program, Reason,
-    SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE, JOIN_SALT, ROOT,
+    coordinates, fixture_error, hash, join, program, public_key, replace, request_table, section,
+    sign, uint, value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program,
+    Reason, SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE, JOIN_SALT, ROOT,
     SIGNATURE_BYTES, TRANSACTION,
 };
 
@@ -46,11 +45,27 @@ const NONCE: DigestBytes = [0xb1; DIGEST_BYTES];
 const LINEAGE_INDEX: usize = 0;
 const HMAC_BLOCK: usize = 64;
 
+#[derive(Clone, Copy)]
+struct ReservedLeaf<'a> {
+    did: &'a str,
+    nonce: DigestBytes,
+    name: &'a [u8],
+    index: usize,
+}
+
+const RESERVED: ReservedLeaf<'static> = ReservedLeaf {
+    did: DID,
+    nonce: NONCE,
+    name: NAME,
+    index: LINEAGE_INDEX,
+};
+
 pub(super) fn check<'a>(
     lane: HashLane,
     issuer: &'a SigningKey,
     subject: &Coordinates,
-) -> Result<Credential<'a>, ClaimAcirError> {
+    selected: (usize, DigestBytes),
+) -> Result<(Credential<'a>, ClaimPath), ClaimAcirError> {
     let program = program(
         lane,
         ZkCircuitStage::Lineage,
@@ -58,34 +73,46 @@ pub(super) fn check<'a>(
         "lineage",
         &PUBLIC_FIELDS,
     )?;
-    let base = Lineage::build(lane, issuer, *subject, DID, NONCE, NAME, LINEAGE_INDEX)?;
+    let (base, tree) = Lineage::build(lane, issuer, *subject, RESERVED, Some(selected))?;
     accept(&program, lane, &base, BASE_EXPIRY)?;
-    let second = Lineage::build(
+    let (second, _) = Lineage::build(
         lane,
         issuer,
         *subject,
-        "did:me:reference-employer",
-        [0xb2; DIGEST_BYTES],
-        NAME,
-        LINEAGE_INDEX,
+        ReservedLeaf {
+            did: "did:me:reference-employer",
+            nonce: [0xb2; DIGEST_BYTES],
+            ..RESERVED
+        },
+        None,
     )?;
     accept(&program, lane, &second, u64::MAX - 1)?;
 
     // These two credentials have genuine issuer signatures over their
     // alternate roots. Only a correctly fixed slot and name admit lineage.
-    let wrong_slot = Lineage::build(lane, issuer, *subject, DID, NONCE, NAME, 1)?;
+    let (wrong_slot, _) = Lineage::build(
+        lane,
+        issuer,
+        *subject,
+        ReservedLeaf {
+            index: 1,
+            ..RESERVED
+        },
+        None,
+    )?;
     program.reject(
         &wrong_slot.table(lane, BASE_EXPIRY)?,
         "signed lineage in another slot",
     )?;
-    let wrong_name = Lineage::build(
+    let (wrong_name, _) = Lineage::build(
         lane,
         issuer,
         *subject,
-        DID,
-        NONCE,
-        b"other.claim",
-        LINEAGE_INDEX,
+        ReservedLeaf {
+            name: b"other.claim",
+            ..RESERVED
+        },
+        None,
     )?;
     program.reject(
         &wrong_name.table(lane, BASE_EXPIRY)?,
@@ -127,7 +154,7 @@ pub(super) fn check<'a>(
         replace(section(&mut invalid, group)?, field, changed)?;
         program.reject(&invalid, field)?;
     }
-    Ok(base.credential)
+    Ok((base.credential, tree.path(selected.0)?))
 }
 
 fn accept(
@@ -162,11 +189,15 @@ impl<'a> Lineage<'a> {
         lane: HashLane,
         issuer: &'a SigningKey,
         subject: Coordinates,
-        did: &str,
-        nonce: DigestBytes,
-        name: &[u8],
-        index: usize,
-    ) -> Result<Self, ClaimAcirError> {
+        reserved: ReservedLeaf<'_>,
+        selected: Option<(usize, DigestBytes)>,
+    ) -> Result<(Self, ReferenceTree), ClaimAcirError> {
+        let ReservedLeaf {
+            did,
+            nonce,
+            name,
+            index,
+        } = reserved;
         let [x, y] = coordinates(issuer)?;
         let [subject_x, subject_y] = subject;
         let did_hash = hash(HashLane::Sha256, &[did.as_bytes()])?;
@@ -197,10 +228,10 @@ impl<'a> Lineage<'a> {
         }
         let name_hash = hash(HashLane::Sha256, &[name])?;
         let leaf = claim_leaf(lane, &name_hash, &[context, tag].concat(), &SALT)?;
-        let tree = ReferenceTree::build(lane, [(index, leaf)])?;
+        let tree = ReferenceTree::build(lane, [(index, leaf)].into_iter().chain(selected))?;
         let root = tree.root()?;
         let signature_digest = hash(HashLane::Sha256, &[b"BINDMRK1", &ENVELOPE, &root])?;
-        Ok(Self {
+        let witness = Self {
             credential: Credential::new(issuer, root)?,
             subject,
             did_hash,
@@ -209,7 +240,8 @@ impl<'a> Lineage<'a> {
             depth: u32::try_from(DEPTH).map_err(|_| fixture_error())?,
             path: tree.path(index)?,
             root_signature: sign(issuer, &signature_digest)?,
-        })
+        };
+        Ok((witness, tree))
     }
 
     fn inputs(&self, lane: HashLane, expiry: u64) -> Result<Inputs, ClaimAcirError> {
@@ -298,13 +330,6 @@ impl<'a> Lineage<'a> {
         table.insert("slot".into(), Value::Table(slot));
         table.insert("witness".into(), Value::Table(witness));
         Ok(table)
-    }
-}
-
-fn public_key([x, y]: Coordinates) -> P256PublicKey {
-    P256PublicKey {
-        x: P256Coordinate::new(x),
-        y: P256Coordinate::new(y),
     }
 }
 

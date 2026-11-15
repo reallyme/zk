@@ -24,9 +24,8 @@ use super::{
 
 const MAX_DEPTH: usize = 20;
 const CAPACITY: u32 = 1 << MAX_DEPTH;
-const ATTESTATION: DigestBytes = [0xc1; DIGEST_BYTES];
-const EARLIER_ATTESTATION: DigestBytes = [0xc0; DIGEST_BYTES];
-const LATER_ATTESTATION: DigestBytes = [0xc2; DIGEST_BYTES];
+const EARLIER_ATTESTATION: DigestBytes = [0x01; DIGEST_BYTES];
+const LATER_ATTESTATION: DigestBytes = [u8::MAX; DIGEST_BYTES];
 const PUBLIC_NAMES: [&str; 6] = [
     "challenge",
     "audience_hash",
@@ -36,7 +35,7 @@ const PUBLIC_NAMES: [&str; 6] = [
     "attestation_join",
 ];
 
-pub(super) fn check(lane: HashLane) -> Result<(), ClaimAcirError> {
+pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), ClaimAcirError> {
     let program = program(
         lane,
         ZkCircuitStage::RootStatus,
@@ -53,11 +52,11 @@ pub(super) fn check(lane: HashLane) -> Result<(), ClaimAcirError> {
         (MAX_DEPTH, 0b1010_1010_1010_1010_1010),
         (MAX_DEPTH, CAPACITY - 1),
     ] {
-        let opening = Opening::build(depth, index)?;
+        let opening = Opening::build(attestation, depth, index)?;
         let sorted_ids: &[DigestBytes] = match (depth, index) {
-            (0, 0) => &[ATTESTATION],
-            (1, 0) => &[ATTESTATION, LATER_ATTESTATION],
-            (1, 1) => &[EARLIER_ATTESTATION, ATTESTATION],
+            (0, 0) => &[attestation],
+            (1, 0) => &[attestation, LATER_ATTESTATION],
+            (1, 1) => &[EARLIER_ATTESTATION, attestation],
             _ => &[],
         };
         if !sorted_ids.is_empty() {
@@ -71,9 +70,9 @@ pub(super) fn check(lane: HashLane) -> Result<(), ClaimAcirError> {
         accept(&program, &opening)?;
     }
 
-    let single = Opening::build(0, 0)?.table()?;
-    let max = Opening::build(MAX_DEPTH, CAPACITY - 1)?.table()?;
-    let right = Opening::build(1, 1)?;
+    let single = Opening::build(attestation, 0, 0)?.table()?;
+    let max = Opening::build(attestation, MAX_DEPTH, CAPACITY - 1)?.table()?;
+    let right = Opening::build(attestation, 1, 1)?;
     let mut dirty = [DigestBytes::default(); MAX_DEPTH];
     dirty[MAX_DEPTH - 1][DIGEST_BYTES - 1] = 1;
     for (original, label, field, changed) in [
@@ -125,7 +124,7 @@ pub(super) fn check(lane: HashLane) -> Result<(), ClaimAcirError> {
         program.reject(&invalid, label)?;
     }
     let mut reversed = right.table()?;
-    let wrong_root = branch(&attestation_leaf(&ATTESTATION)?, &right.siblings[0])?;
+    let wrong_root = branch(&attestation_leaf(&attestation)?, &right.siblings[0])?;
     replace(&mut reversed, "active_status_root", value(wrong_root)?)?;
     program.reject(&reversed, "root for the opposite child order")
 }
@@ -140,11 +139,14 @@ fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {
             transaction_data_hash: TransactionDataHash::new(TRANSACTION),
             active_status_root: ActiveStatusRoot::new(opening.status_root),
             root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
-            attestation_join_hash: AttestationJoinHash::new(join(b"RMATJOIN1", &[&ATTESTATION])?),
+            attestation_join_hash: AttestationJoinHash::new(join(
+                b"RMATJOIN1",
+                &[&opening.attestation],
+            )?),
         },
         private_inputs: SecretInputs::new(Private {
             root: RootCommitment::new(ROOT),
-            attestation_id: AttestationId::new(ATTESTATION),
+            attestation_id: AttestationId::new(opening.attestation),
             join_salt: JoinSalt::new(JOIN_SALT),
             status_index: CommonCredentialRootStatusIndex::new(opening.index),
             status_path: CommonCredentialRootStatusPath::new(
@@ -161,6 +163,7 @@ fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {
 }
 
 struct Opening {
+    attestation: DigestBytes,
     index: u32,
     depth: u32,
     status_root: DigestBytes,
@@ -168,10 +171,10 @@ struct Opening {
 }
 
 impl Opening {
-    fn build(depth: usize, index: u32) -> Result<Self, ClaimAcirError> {
+    fn build(attestation: DigestBytes, depth: usize, index: u32) -> Result<Self, ClaimAcirError> {
         let mut siblings = [DigestBytes::default(); MAX_DEPTH];
         let active = siblings.get_mut(..depth).ok_or_else(fixture_error)?;
-        let mut status_root = attestation_leaf(&ATTESTATION)?;
+        let mut status_root = attestation_leaf(&attestation)?;
         let mut position = index;
         for (level, sibling) in active.iter_mut().enumerate() {
             let parent = position / 2;
@@ -205,6 +208,7 @@ impl Opening {
             return Err(fixture_error());
         }
         Ok(Self {
+            attestation,
             index,
             depth: u32::try_from(depth).map_err(|_| fixture_error())?,
             status_root,
@@ -219,10 +223,10 @@ impl Opening {
             ("root_join", value(join(b"RMRJOIN1", &[&ROOT])?)?),
             (
                 "attestation_join",
-                value(join(b"RMATJOIN1", &[&ATTESTATION])?)?,
+                value(join(b"RMATJOIN1", &[&self.attestation])?)?,
             ),
             ("root", value(ROOT)?),
-            ("attestation_id", value(ATTESTATION)?),
+            ("attestation_id", value(self.attestation)?),
             ("join_salt", value(JOIN_SALT)?),
             ("status_index", value(self.index)?),
             ("status_path_len", value(self.depth)?),

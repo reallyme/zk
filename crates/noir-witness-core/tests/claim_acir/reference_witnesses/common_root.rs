@@ -11,6 +11,7 @@ use reallyme_zk_api::{
     },
     keys::ZkIssuerPublicKey,
 };
+use reallyme_zk_noir_witness_core::{P256Coordinate, P256PublicKey};
 use toml::{Table, Value};
 
 use super::{
@@ -21,10 +22,16 @@ use super::{
 
 #[path = "common_root/active_set.rs"]
 mod active_set;
+#[path = "common_root/attestation.rs"]
+mod attestation;
+#[path = "common_root/claim.rs"]
+mod claim;
 #[path = "common_root/issuer_status.rs"]
 mod issuer_status;
 #[path = "common_root/lineage.rs"]
 mod lineage;
+#[path = "common_root/session.rs"]
+mod session;
 
 const FAMILY: &str = "common_credential_root_v1";
 const ROOT: DigestBytes = [0xa1; DIGEST_BYTES];
@@ -37,12 +44,18 @@ const BASE_EXPIRY: u64 = 200;
 
 #[test]
 #[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with common-root"]
-fn common_root_acir_accepts_lineage_and_status_reference_witnesses() -> Result<(), ClaimAcirError> {
+fn common_root_acir_accepts_reference_witnesses() -> Result<(), ClaimAcirError> {
     let issuer = key(11)?;
-    let subject = coordinates(&key(13)?)?;
+    let subject = key(13)?;
+    let subject_coordinates = coordinates(&subject)?;
+    let authority = key(31)?;
     for lane in [HashLane::Sha256, HashLane::Poseidon2] {
-        let credential = lineage::check(lane, &issuer, &subject)?;
-        active_set::check(lane)?;
+        let selected = claim::Selected::joined(lane)?;
+        let (credential, selected_path) =
+            lineage::check(lane, &issuer, &subject_coordinates, selected.leaf())?;
+        claim::check(lane, &credential, &subject, &selected, selected_path)?;
+        let attestation_id = attestation::check(lane, &authority)?;
+        active_set::check(lane, attestation_id)?;
         issuer_status::check(lane, &credential)?;
     }
     Ok(())
@@ -113,11 +126,7 @@ impl<'a> Credential<'a> {
                 issuer_key: ZkIssuerPublicKey { x, y },
                 envelope_hash: ENVELOPE,
                 claims_root: self.claims_root,
-                request: ZkCommonCredentialRootRequestJoinContext {
-                    challenge: CHALLENGE,
-                    audience_hash: AUDIENCE,
-                    transaction_data_hash: TRANSACTION,
-                },
+                request: request(),
                 expiry_unix: expiry,
             },
         )
@@ -126,6 +135,21 @@ impl<'a> Credential<'a> {
             return Err(mismatch);
         }
         Ok(())
+    }
+}
+
+fn request() -> ZkCommonCredentialRootRequestJoinContext {
+    ZkCommonCredentialRootRequestJoinContext {
+        challenge: CHALLENGE,
+        audience_hash: AUDIENCE,
+        transaction_data_hash: TRANSACTION,
+    }
+}
+
+fn public_key([x, y]: Coordinates) -> P256PublicKey {
+    P256PublicKey {
+        x: P256Coordinate::new(x),
+        y: P256Coordinate::new(y),
     }
 }
 
