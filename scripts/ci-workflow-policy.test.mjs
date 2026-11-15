@@ -115,7 +115,17 @@ test("formal verification runs every crate's full proof suite under bounded jobs
     assert.ok(name, crate);
     return [name];
   });
-  assert.deepEqual(rows.map((row) => row[1]).sort(), cratesWithHarnesses.sort());
+  assert.deepEqual([...new Set(rows.map((row) => row[1]))].sort(), cratesWithHarnesses.sort());
+  const codecPackage = "reallyme-zk-proto-codec";
+  const codecRows = rows.filter((row) => row[1] === codecPackage);
+  assert.deepEqual(codecRows.map((row) => /^ {12}shard: (\S+)$/mu.exec(row[0])?.[1]), [
+    "holder-auth", "other",
+  ]);
+  assert.ok(codecRows.every((row) => /^ {12}features: native$/mu.test(row[0])));
+  assert.ok(codecRows.every((row) => /^ {12}stubbing: true$/mu.test(row[0])));
+  const otherRows = rows.filter((row) => row[1] !== codecPackage);
+  assert.equal(new Set(otherRows.map((row) => row[1])).size, otherRows.length);
+  assert.ok(otherRows.every((row) => !/^ {12}shard:/mu.test(row[0])));
   const setup = /name: Prepare the locked Rust and Kani toolchains and dependencies\n {8}timeout-minutes: (\d+)/u.exec(matrix);
   assert.ok(setup);
   for (const [, packageName, harness, suite, job] of rows) {
@@ -126,7 +136,9 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   assert.match(matrix, /fail-fast: false/u);
   assert.doesNotMatch(matrix, /--harness\s|continue-on-error|--fail-fast/u);
   assert.match(matrix, /KANI_SUITE_MINUTES: \$\{\{ matrix[.]suite_minutes \}\}/u);
+  assert.match(matrix, /KANI_SHARD: \$\{\{ matrix[.]shard \}\}/u);
   assert.equal(count(workflow, '      - "scripts/run-kani-suite.sh"\n'), 2);
+  assert.equal(count(workflow, '      - "scripts/run-kani-codec-shard.py"\n'), 2);
   assert.match(matrix, /run: bash scripts\/run-kani-suite[.]sh/u);
   assert.doesNotMatch(readFileSync("scripts/run-kani-suite.sh", "utf8"), /--harness\s|--fail-fast/u);
   assert.match(matrix, /always\(\) && steps[.]proofs[.]outcome != 'skipped'/u);
@@ -137,6 +149,69 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   assert.match(gate, /if: always\(\)/u);
   assert.match(gate, /KANI_RESULT: \$\{\{ needs[.]kani-crate[.]result \}\}/u);
   assert.match(gate, /test "\$KANI_RESULT" = "success"/u);
+});
+
+test("codec proof partitions cover the compiled inventory with exact names", () => {
+  const directory = mkdtempSync(join(tmpdir(), "kani-codec-partitions-"));
+  const names = [
+    "persona_credential_evidence_auth::proofs::verified_holder",
+    "persona_credential_evidence_auth::proofs::verified_holders",
+    "operation::proofs::strict_wire",
+    "persona_credential_evidence_presentation::proofs::verify_exchange",
+  ];
+  try {
+    writeFileSync(join(directory, "cargo"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const args = process.argv.slice(2);
+const crate = "reallyme_zk_proto_codec";
+if (args.includes("--only-codegen")) {
+  const target = args[args.indexOf("--target-dir") + 1];
+  const names = JSON.parse(process.env.TEST_HARNESSES);
+  fs.writeFileSync(path.join(target, crate + "-fixture.kani-metadata.json"), JSON.stringify({
+    crate_name: crate,
+    proof_harnesses: names.map((name) => ({ pretty_name: name })),
+  }));
+} else {
+  if (!args.includes("--exact")) process.exit(1);
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--harness") console.log("verified " + args[index + 1]);
+  }
+}
+`, { mode: 0o755 });
+    const runPartition = (group, inventory = names) => spawnSync("bash", ["scripts/run-kani-suite.sh"], {
+      encoding: "utf8",
+      timeout: 5000,
+      env: {
+        ...process.env,
+        PATH: [directory, process.env.PATH].join(delimiter),
+        RUNNER_TEMP: directory,
+        TEST_HARNESSES: JSON.stringify(inventory),
+        KANI_PACKAGE: "reallyme-zk-proto-codec",
+        KANI_SHARD: group,
+        KANI_FEATURES: "native",
+        KANI_STUBBING: "true",
+        KANI_JOBS: "2",
+        KANI_HARNESS_TIMEOUT: "12m",
+        KANI_SUITE_MINUTES: "1",
+      },
+    });
+    const selections = ["holder-auth", "other"].map((group) => {
+      const result = runPartition(group);
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stdout);
+      assert.equal(result.stdout, readFileSync(join(directory, `kani-reallyme-zk-proto-codec-${group}.log`), "utf8"));
+      return [...result.stdout.matchAll(/^verified (.+)$/gmu)].map((match) => match[1]);
+    });
+    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2)]);
+    const invalid = runPartition("holder-auth", [...names, names[0]]);
+    assert.ifError(invalid.error);
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stdout, /duplicate codec proof harness name/u);
+    assert.doesNotMatch(invalid.stdout, /^verified /mu);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("Kani suite runner retains proof output and propagates verification and timeout failures", () => {

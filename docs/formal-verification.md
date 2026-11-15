@@ -1946,16 +1946,15 @@ and 129 bytes, respectively.
 
 The shared Buffa merge loop is checked with the tag and field-consumption
 contracts. The holder harness runs that loop on a contiguous byte slice
-with arbitrary digest bodies and both modes. The request harness uses
-an explicit byte cursor over the canonical field shape, including every
-timestamp width and the omitted zero issue time. It checks that the loop
-visits the fields in order, consumes their exact widths, and ends at the
-message boundary. The holder harness stops at an arbitrary canonical
-field boundary and resumes with the same owner, cursor, and context. The
-request harness supplies the prefix state from the field contract and
-finishes from any canonical field boundary. This includes the default
-state at the start and the boundary before expiry when zero issue time
-is omitted.
+with arbitrary digest bodies and both modes. The request harnesses use
+an explicit byte cursor over the canonical field shape. The prefix proof
+checks the default owner and every fixed field boundary through byte 208.
+It leaves the exact timestamp suffix, current owner, and context available
+to continue parsing. The suffix proof starts there or at either later
+boundary and uses the generated field proofs' exact consumption spans for
+every timestamp width, including an omitted zero issue time. It checks the
+final owner, cursor, and context. The holder harness stops at an arbitrary
+canonical field boundary and resumes with the same owner, cursor, and context.
 
 For a contiguous input within the request byte limit, Kani also checks
 the actual Buffa digest merge with a 32-byte length prefix and a fresh
@@ -2407,9 +2406,11 @@ request mix, cold artifact access, and competing proof work.
 
 ## Kani execution limits
 
-CI runs the complete library harness suite for each crate in a separate
-matrix job. The aggregate check requires every crate job to succeed. A
-harness timeout fails its crate job and leaves the other jobs running.
+CI runs every library harness in the matrix. The two codec jobs partition
+the compiled inventory by the holder-authentication module. They use exact
+Kani harness names and the same crate features, and the aggregate check
+requires both jobs and every other crate job to pass. A harness timeout
+fails its job and leaves the other jobs running.
 The individual limit gives the log a specific harness and result before
 the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
 
@@ -2433,12 +2434,20 @@ the runner cancels externally can still lose the artifact.
 | Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
 | Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 23 passed, 7 min 51 s |
 | Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
-| Protobuf codec | 12 minutes | 25 minutes | 45 minutes | 38 passed, 14 min 55 s |
+| Protobuf codec, each partition | 12 minutes | 25 minutes | 45 minutes | Earlier unpartitioned run with 38 harnesses took 14 min 55 s |
 | Root-status authority | 12 minutes | 15 minutes | 35 minutes | 1 passed, 17 s |
 
-The measured suites include the proof build. The protobuf result is from
-the preceding codec pass. The other rows use the status-tree and credential
-framing revision. These are local macOS results with the configured
+The measured suites include the proof build. The 99-harness unpartitioned
+codec run reached the 25-minute cap with 60 verified harnesses and zero
+reported solver failures. The longest completed harness took 5 minutes
+28 seconds. Workspace validation ran alongside the first part of this local
+run. The new jobs each retain a 25-minute cap, including compilation and
+proof discovery. The fixed-prefix and timestamp proofs took about 42 and
+5 seconds in the targeted run. The previous combined request loop took
+328 seconds in the unpartitioned run. The exact-byte equality proof still
+executes the full production comparison through the maximum request length.
+The other rows use the status-tree and credential framing revision. These
+are local macOS results with the configured
 two workers per crate, except for the status authority, which uses one.
 The longest proof in the API run was the five-stage prepared dispatch at
 8 minutes 55 seconds.

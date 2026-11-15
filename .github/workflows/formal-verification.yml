@@ -30,6 +30,7 @@ on:
       - "scripts/check-protobuf-repeated-fields.py"
       - "scripts/test-protobuf-repeated-fields.py"
       - "scripts/formal_smt.py"
+      - "scripts/run-kani-codec-shard.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
   push:
@@ -58,6 +59,7 @@ on:
       - "scripts/check-protobuf-repeated-fields.py"
       - "scripts/test-protobuf-repeated-fields.py"
       - "scripts/formal_smt.py"
+      - "scripts/run-kani-codec-shard.py"
       - "scripts/run-kani-suite.sh"
       - ".github/workflows/formal-verification.yml"
 
@@ -105,7 +107,7 @@ jobs:
         run: python3 scripts/test-protobuf-repeated-fields.py
 
   kani-crate:
-    name: Kani (${{ matrix.package }})
+    name: Kani (${{ matrix.package }}${{ matrix.shard && format(' / {0}', matrix.shard) || '' }})
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.job_minutes }}
     strategy:
@@ -141,6 +143,15 @@ jobs:
             suite_minutes: 30
             job_minutes: 50
           - package: reallyme-zk-proto-codec
+            shard: holder-auth
+            features: native
+            stubbing: true
+            jobs: 2
+            harness_timeout: 12m
+            suite_minutes: 25
+            job_minutes: 45
+          - package: reallyme-zk-proto-codec
+            shard: other
             features: native
             stubbing: true
             jobs: 2
@@ -166,12 +177,13 @@ jobs:
           cargo install --locked kani-verifier@0.68.0
           cargo kani setup
           cargo fetch --locked --target x86_64-unknown-linux-gnu
-      - name: Run all library proof harnesses
+      - name: Run the assigned library proof harnesses
         id: proofs
         shell: bash
         env:
           CARGO_NET_OFFLINE: "true"
           KANI_PACKAGE: ${{ matrix.package }}
+          KANI_SHARD: ${{ matrix.shard }}
           KANI_FEATURES: ${{ matrix.features }}
           KANI_STUBBING: ${{ matrix.stubbing }}
           KANI_JOBS: ${{ matrix.jobs }}
@@ -182,8 +194,8 @@ jobs:
         if: ${{ always() && steps.proofs.outcome != 'skipped' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: kani-${{ matrix.package }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/kani-${{ matrix.package }}.log
+          name: kani-${{ matrix.package }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kani-${{ matrix.package }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}.log
           if-no-files-found: error
           retention-days: 30
       - name: Verify the workspace lockfile

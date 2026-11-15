@@ -17,10 +17,20 @@ if [[ "$KANI_STUBBING" == "true" ]]; then
   options+=(-Z stubbing)
 fi
 
+shard="${KANI_SHARD:-}"
+command=(cargo kani "${options[@]}")
+if [[ -n "$shard" ]]; then
+  if [[ "$KANI_PACKAGE" != "reallyme-zk-proto-codec" ]]; then
+    printf 'Codec proof partition selected for another crate.\n' >&2
+    exit 1
+  fi
+  command=(python3 scripts/run-kani-codec-shard.py "$shard" "$RUNNER_TEMP" "${options[@]}")
+fi
+
 TIMEFORMAT='Kani suite elapsed: %3R seconds'
 {
   # Fail inside the suite step so the outer job can still retain its log.
-  if time timeout --kill-after=15s "${KANI_SUITE_MINUTES}m" cargo kani "${options[@]}"; then
+  if time timeout --kill-after=15s "${KANI_SUITE_MINUTES}m" "${command[@]}"; then
     exit 0
   else
     status=$?
@@ -30,4 +40,4 @@ TIMEFORMAT='Kani suite elapsed: %3R seconds'
     fi
     exit "$status"
   fi
-} 2>&1 | tee "$RUNNER_TEMP/kani-$KANI_PACKAGE.log"
+} 2>&1 | tee "$RUNNER_TEMP/kani-$KANI_PACKAGE${shard:+-$shard}.log"

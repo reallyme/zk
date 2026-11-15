@@ -19,10 +19,9 @@ use super::{
     common_credential_root_sha256_persona_session_binding as sha_binding,
     common_credential_root_sha256_subject_persona_link as sha_link,
     ZkCommonCredentialRootPersonaMode as Mode, ZkCommonCredentialRootRequestJoinContext as Request,
-    ZkCommonCredentialRootSubjectPublicKey as Key,
-    PRIVATE_PERSONA_AUTHORIZATION_DOMAIN, PRIVATE_PERSONA_SESSION_BINDING_DOMAIN,
-    PUBLIC_PERSONA_AUTHORIZATION_DOMAIN, PUBLIC_PERSONA_SESSION_BINDING_DOMAIN,
-    SUBJECT_PERSONA_LINK_DOMAIN,
+    ZkCommonCredentialRootSubjectPublicKey as Key, PRIVATE_PERSONA_AUTHORIZATION_DOMAIN,
+    PRIVATE_PERSONA_SESSION_BINDING_DOMAIN, PUBLIC_PERSONA_AUTHORIZATION_DOMAIN,
+    PUBLIC_PERSONA_SESSION_BINDING_DOMAIN, SUBJECT_PERSONA_LINK_DOMAIN,
 };
 
 #[kani::proof]
