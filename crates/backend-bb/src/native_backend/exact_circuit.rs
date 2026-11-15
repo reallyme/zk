@@ -110,23 +110,7 @@ impl NativeBarretenbergBackend {
         proof: &ZkPersonaCredentialEvidenceStageProof,
         artifacts: &crate::BbExactCircuitArtifacts,
     ) -> Result<(), ZkError> {
-        if proof.proof_suite() != ZkProofSuite::PRODUCTION {
-            return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
-        }
-        let circuit_ref = proof.public_inputs().circuit_ref();
-        if artifacts.circuit_ref() != circuit_ref {
-            return Err(ZkError::new(ZkErrorReason::StageMismatch));
-        }
-        if artifacts.artifact_identity() != proof.artifact_set_identity_sha256().into() {
-            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
-        }
-        let command = BbapiCircuitVerifyCommand::try_new_raw_prepared(
-            artifacts.verification_key(),
-            circuit_ref,
-            proof.proof_suite(),
-            proof.proof_bytes(),
-            proof.public_inputs(),
-        )?;
+        let command = BbapiCircuitVerifyCommand::try_new_raw_prepared(artifacts, proof)?;
         let state = lock_bbapi_process_state()?;
         match state.crs {
             BbapiProcessCrsState::Ready(_) => {}

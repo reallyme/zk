@@ -342,6 +342,13 @@ modeled hash matches that entry and preserves the verified key bytes. The
 platform checks the source lock, source closure, and program digest before
 giving the linked verifier those artifacts.
 
+The prepared Barretenberg command builder admits only the production suite,
+the proof's exact circuit, and the artifact identity selected by the
+resolver. Kani checks each source stage in both hash lanes with modeled
+command serialization. The admitted key bytes, original proof bytes, and
+original public inputs reach that serializer unchanged. The raw framing and
+linked verifier response checks apply to the resulting command.
+
 ## Signed root-status admission and rollback protection
 
 The snapshot API harnesses call `verify_root_status_snapshot` with a modeled

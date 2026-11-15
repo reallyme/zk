@@ -8,20 +8,26 @@ use reallyme_zk_api::{
     circuits::ZkCircuitRef,
     common_root::ZkCommonCredentialRootRawPublicInputs,
     errors::{ZkError, ZkErrorReason},
-    persona_evidence::ZkPersonaCredentialEvidenceRawPublicInputs,
+    persona_evidence::ZkPersonaCredentialEvidenceStageProof,
     proofs::{ZkProofBytes, ZkProofSuite},
 };
 use reallyme_zk_artifacts::{ArtifactKind, VerifiedArtifactBytes};
 use zeroize::Zeroizing;
 
 use super::{validate_expected_proof_len, BbapiCircuitVerifyCommand};
-use crate::bbapi_abi::{
-    message::{BbapiLimits, BbapiMessage},
-    pack::{
-        pack_array_header, pack_bin, pack_field_vector, pack_map_header, pack_str,
-        pack_verify_settings,
+use crate::{
+    bbapi_abi::{
+        message::{BbapiLimits, BbapiMessage},
+        pack::{
+            pack_array_header, pack_bin, pack_field_vector, pack_map_header, pack_str,
+            pack_verify_settings,
+        },
     },
+    BbExactCircuitArtifacts,
 };
+
+#[cfg(kani)]
+mod proofs;
 
 impl BbapiCircuitVerifyCommand {
     /// Builds a verify command for common-credential-root raw public inputs.
@@ -46,20 +52,24 @@ impl BbapiCircuitVerifyCommand {
 
     /// Builds a verify command from the separately validated prepared ABI.
     pub(crate) fn try_new_raw_prepared(
-        verification_key: &VerifiedArtifactBytes,
-        circuit_ref: ZkCircuitRef,
-        proof_suite: ZkProofSuite,
-        proof_bytes: &ZkProofBytes,
-        public_inputs: &ZkPersonaCredentialEvidenceRawPublicInputs,
+        artifacts: &BbExactCircuitArtifacts,
+        proof: &ZkPersonaCredentialEvidenceStageProof,
     ) -> Result<Self, ZkError> {
-        if public_inputs.circuit_ref() != circuit_ref {
+        let suite = proof.proof_suite();
+        suite.require_production()?;
+        let public_inputs = proof.public_inputs();
+        let circuit_ref = public_inputs.circuit_ref();
+        if artifacts.circuit_ref() != circuit_ref {
             return Err(ZkError::new(ZkErrorReason::StageMismatch));
         }
+        if artifacts.artifact_identity() != proof.artifact_set_identity_sha256().into() {
+            return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
+        }
         Self::try_new_raw_fields(
-            verification_key,
+            artifacts.verification_key(),
             circuit_ref,
-            proof_suite,
-            proof_bytes,
+            suite,
+            proof.proof_bytes(),
             public_inputs.as_bytes(),
         )
     }
