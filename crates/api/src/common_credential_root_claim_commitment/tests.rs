@@ -6,6 +6,8 @@
 
 mod issuer_root_tests;
 
+use std::collections::BTreeMap;
+
 use super::{
     build_from_parts as build_common_credential_root_sha256_claims_commitment,
     ZkCommonCredentialRootClaim, ZkCommonCredentialRootClaimCommitmentReason,
@@ -495,31 +497,33 @@ fn every_tree_has_the_fixed_depth_and_pads_with_empty_subtrees() {
     let names = (0..63)
         .map(|index| format!("claim-{index}"))
         .collect::<Vec<_>>();
-    for claim_count in [1_usize, 2, 3, 31, 32, 63] {
-        let claims = names
-            .iter()
-            .take(claim_count)
-            .map(|name| ZkCommonCredentialRootClaim {
-                name,
-                value: b"one",
-                salt: &salt,
-            })
-            .collect::<Vec<_>>();
-        for credential_hash_algorithm in [
-            crate::circuits::ZkCredentialHashAlgorithm::Sha256,
-            crate::circuits::ZkCredentialHashAlgorithm::Poseidon2,
-        ] {
+    let claims = names
+        .iter()
+        .map(|name| ZkCommonCredentialRootClaim {
+            name,
+            value: b"one",
+            salt: &salt,
+        })
+        .collect::<Vec<_>>();
+    for credential_hash_algorithm in [
+        crate::circuits::ZkCredentialHashAlgorithm::Sha256,
+        crate::circuits::ZkCredentialHashAlgorithm::Poseidon2,
+    ] {
+        let empty = super::transcript::empty_subtree_digests(credential_hash_algorithm)
+            .expect("bounded empty subtrees");
+        assert_eq!(empty[0], [0_u8; 32]);
+        // Openings converge at shared ancestors. Cache the oracle's exact
+        // ordered hash inputs so every opening still checks its own path.
+        let mut parents = BTreeMap::new();
+        for claim_count in [1_usize, 2, 3, 31, 32, 63] {
             let commitment = super::build_from_parts_for_lane(
                 credential_hash_algorithm,
                 &context,
                 &tag,
                 &salt,
-                &claims,
+                &claims[..claim_count],
             )
             .expect("bounded tree builds");
-            let empty = super::transcript::empty_subtree_digests(credential_hash_algorithm)
-                .expect("bounded empty subtrees");
-            assert_eq!(empty[0], [0_u8; 32]);
             let leaf_count = claim_count + 1;
             for opening in commitment.openings() {
                 assert_eq!(opening.siblings().len(), super::CLAIM_TREE_DEPTH);
@@ -534,20 +538,15 @@ fn every_tree_has_the_fixed_depth_and_pads_with_empty_subtrees() {
                     if (index ^ 1) >= width {
                         assert_eq!(*sibling, empty[level]);
                     }
-                    digest = if index % 2 == 0 {
-                        super::transcript::parent_digest(
-                            credential_hash_algorithm,
-                            &digest,
-                            sibling,
-                        )
+                    let (left, right) = if index % 2 == 0 {
+                        (digest, *sibling)
                     } else {
-                        super::transcript::parent_digest(
-                            credential_hash_algorithm,
-                            sibling,
-                            &digest,
-                        )
-                    }
-                    .expect("bounded parent digest");
+                        (*sibling, digest)
+                    };
+                    digest = *parents.entry((left, right)).or_insert_with(|| {
+                        super::transcript::parent_digest(credential_hash_algorithm, &left, &right)
+                            .expect("bounded parent digest")
+                    });
                     index /= 2;
                     width = width.div_ceil(2);
                 }
