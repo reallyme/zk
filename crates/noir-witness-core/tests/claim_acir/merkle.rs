@@ -43,6 +43,8 @@ mod poseidon;
 pub(super) mod prepared_authorization;
 #[path = "merkle/prepared_binding.rs"]
 pub(super) mod prepared_binding;
+#[path = "merkle/prepared_inputs.rs"]
+pub(super) mod prepared_inputs;
 #[path = "merkle/prepared_signatures.rs"]
 pub(super) mod prepared_signatures;
 #[path = "merkle/request_session.rs"]

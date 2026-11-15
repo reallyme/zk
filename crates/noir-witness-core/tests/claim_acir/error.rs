@@ -13,6 +13,17 @@ use super::merkle::HashLane;
 pub(super) struct ClaimAcirError(pub(super) ClaimAcirErrorReason);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PreparedInput {
+    IssuerKey,
+    HolderKey,
+    SubjectKey,
+    PersonaKey,
+    EnvelopeHash,
+    ClaimsRoot,
+    TokenNonce,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ClaimAcirErrorReason {
     ArtifactUnavailable,
     ArtifactTooLarge,
@@ -94,6 +105,9 @@ pub(super) enum ClaimAcirErrorReason {
         witness: u32,
     },
     InvalidPreparedBindingHash,
+    MissingPreparedNonzeroInput(PreparedInput),
+    MissingPreparedIntervalOrder,
+    MissingPreparedHolderPersonaSeparation,
     InvalidPreparedHolderSignature,
     InvalidPreparedHolderAuthorization,
     InvalidPreparedIssuerSignature,

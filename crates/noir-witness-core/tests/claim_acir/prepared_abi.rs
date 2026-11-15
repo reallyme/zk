@@ -23,7 +23,7 @@ use super::{
     load_artifact,
     merkle::{
         inner::{status_bit, status_depth, status_tree},
-        prepared_authorization, prepared_binding,
+        prepared_authorization, prepared_binding, prepared_inputs,
         prepared_signatures::{self, Edge},
         signed_status, HashLane,
     },
@@ -98,6 +98,11 @@ fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
                 prepared_binding::prove(hash_lane, &circuit.opcodes, hidden),
                 Ok(()),
                 "{lane:?} {stage:?}"
+            );
+            assert_eq!(
+                prepared_inputs::check_shared(&circuit.opcodes, hidden),
+                Ok(()),
+                "{lane:?} {stage:?} required prepared inputs"
             );
             prepared_binding::check_equality_mutation(hash_lane, &circuit.opcodes, hidden)?;
             let signature_end = check_prepared_signatures(
@@ -396,6 +401,17 @@ fn check_prepared_signatures(
             "{lane:?} {stage:?} {edge:?}"
         );
         prepared_signatures::check_mutations(lane, &circuit.opcodes, edge)?;
+    }
+    if matches!(stage, Stage::PublicClaim | Stage::PrivateClaim) {
+        assert_eq!(
+            prepared_inputs::check_claim_roles(
+                &circuit.opcodes,
+                subject_x,
+                token_signer.map(|signer| [signer.x, signer.y]),
+            ),
+            Ok(()),
+            "{lane:?} {stage:?} key roles"
+        );
     }
     if let Some(signer) = token_signer {
         assert_eq!(

@@ -52,7 +52,7 @@ uses its single-claim stage.
 | --- | ---: | --- |
 | Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
 | Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
-| Persona credential evidence v1 | 12 | All stages have compiled public-input layout and credential-binding checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
+| Persona credential evidence v1 | 12 | All stages have compiled public-input layout, credential-binding, nonzero-input, and prepared-interval checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled key-role separation and claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
 ### Production decisions
@@ -1490,6 +1490,20 @@ the emitted range constraints or by the byte-operand semantics of an enabled
 P-256 check whose success is constrained. The proof uses bounded quotient
 and remainder equations to obtain the two unsigned big-endian timestamps.
 
+Every prepared stage requires a nonzero token nonce, hidden envelope hash,
+and hidden claims root. The issuer, subject, and holder key checks each
+require at least one coordinate byte to be nonzero. For each obligation
+the checker sets only those ABI witnesses to zero and derives a
+contradiction in the compiled input constraints. It also finds the
+strict comparison of the two prepared endpoints. The existing SMT
+comparison check establishes that the ranged 64-bit operands and
+remainder imply unsigned order in BN254. Its converse constructs a
+bounded remainder for every ordered pair, with reachable cases at both
+ends of the unsigned range. Widening the complement-form remainder by
+one admits equal endpoints for a strict comparison. The constraint gate
+requires each check in both lanes and verifies that removing its
+identified assertion defeats that check.
+
 For both compiled private claim circuits, the checker also traces the
 `PKAUTH1` SHA-256 digest through both compression blocks to the enabled
 P-256 signature check under the hidden persona key. Bounded equations
@@ -1512,6 +1526,16 @@ persona coordinates used by `PKAUTH1` in the private claim stage. The
 checker verifies both compressed-key prefixes and the canonical
 Poseidon2 digest supplied to P-256. Swapping signed digest bytes or removing
 the signature success constraint fails each edge check.
+
+For the public claim, the compiled input constraints forbid the linked
+holder and subject from sharing an x-coordinate. For the private claim,
+they require a nonzero hidden persona key and forbid that persona from
+sharing an x-coordinate with either the subject or the one-time holder.
+The checker aliases each byte of the two x-coordinates to one independent
+symbol. The contradiction covers every equal x-coordinate, with the y
+coordinates left free. Removing each rejection assertion defeats its
+corresponding check. One-time key selection and subject-to-holder
+separation in the private flow are wallet obligations.
 
 The compiled public and private claim circuits meet the same claim membership
 contract as the baseline single-claim circuit. For all 64 value lengths, the

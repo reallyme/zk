@@ -61,6 +61,29 @@ class FieldLemmaTests(unittest.TestCase):
             ):
                 self.assertEqual(CHECKER["check_lemmas"]([address]), 1)
 
+    def test_widening_the_strict_comparison_remainder_admits_equal_endpoints(self) -> None:
+        for bits in (32, 64):
+            (strict,) = [
+                lemma
+                for lemma in CHECKER["unsigned_comparison_lemmas"]()
+                if lemma.name == f"unsigned {bits}-bit < comparison, complement"
+            ]
+            radix = 1 << bits
+            remainder_bound = CHECKER["bounded"]("remainder", radix)
+            self.assertIn(remainder_bound, strict.premises)
+            mutated = replace(
+                strict,
+                premises=tuple(
+                    CHECKER["bounded"]("remainder", radix + 1)
+                    if premise == remainder_bound
+                    else premise
+                    for premise in strict.premises
+                ),
+            )
+            with self.subTest(bits=bits), redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(CHECKER["check_lemmas"]([mutated]), 1)
+            self.assertIn(f"got {['sat'] * len(strict.expected())}", error.getvalue())
+
     def test_missing_guarded_memory_premises_admit_divergent_reads(self) -> None:
         lemma = CHECKER["guarded_memory_lemma"]()
         for required in (

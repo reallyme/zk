@@ -247,18 +247,35 @@ def unsigned_comparison_lemmas() -> list[Lemma]:
                 ("difference", f"(- upper lower {gap})"),
                 ("complement", f"(+ (- lower upper) {radix - 1 + gap})"),
             ):
+                ordered = f"({operator} lower upper)"
+                endpoints = (
+                    f"(and (= lower 0) (= upper {gap}))",
+                    f"(and (= lower {radix - 1 - gap}) (= upper {radix - 1}))",
+                    f"(and (= lower 0) (= upper {radix - 1}))",
+                )
+                operand_bounds = (bounded("lower", radix), bounded("upper", radix))
                 checks.append(
                     Lemma(
                         f"unsigned {bits}-bit {operator} comparison, {form}",
                         ("lower", "upper", "remainder"),
                         (
-                            bounded("lower", radix),
-                            bounded("upper", radix),
+                            *operand_bounds,
                             bounded("remainder", radix),
                             congruent("remainder", expression),
                         ),
-                        f"(not ({operator} lower upper))",
-                        (f"(and (= lower 0) (= upper {gap}))",),
+                        f"(not {ordered})",
+                        endpoints,
+                    )
+                )
+                # For any ordered pair, the integer expression itself is
+                # a bounded remainder that satisfies the field equation.
+                checks.append(
+                    Lemma(
+                        f"unsigned {bits}-bit {operator} comparison witness, {form}",
+                        ("lower", "upper"),
+                        (*operand_bounds, ordered),
+                        f"(not {bounded(expression, radix)})",
+                        endpoints,
                     )
                 )
     return checks
