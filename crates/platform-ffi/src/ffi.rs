@@ -9,8 +9,6 @@ use std::{panic, ptr};
 
 use reallyme_zk_api::errors::ZkErrorReason;
 #[cfg(feature = "native")]
-use reallyme_zk_proto_codec::operation::MAX_ZK_PROTO_OPERATION_BYTES;
-#[cfg(feature = "native")]
 use reallyme_zk_proto_codec::platform_abi::owned_buffer_from_vec;
 use reallyme_zk_proto_codec::platform_abi::{
     ReallyMeZkPlatformBuffer, ReallyMeZkPlatformResult, ReallyMeZkPlatformStatus,
@@ -28,7 +26,7 @@ use zeroize::Zeroizing;
 use crate::{
     dispatch::dispatch_operation,
     handle::{destroy_context, get_context},
-    input::{borrow_optional_slice, BorrowStatus},
+    input::{with_operation_request, BorrowStatus},
 };
 
 #[cfg(feature = "native")]
@@ -251,17 +249,16 @@ fn dispatch_impl(
             return result_failed(REALLYME_ZK_PLATFORM_STATUS_INVALID_CONTEXT, error.reason());
         }
     };
-    let request =
-        match borrow_optional_slice(request_ptr, request_len, MAX_ZK_PROTO_OPERATION_BYTES) {
-            Ok(bytes) => bytes,
-            Err(status) => return status.into_result(),
-        };
-    match dispatch_operation(entry.inner(), request) {
-        Ok(encoded) => match buffer_from_zeroizing(encoded) {
+    let dispatched = with_operation_request(request_ptr, request_len, |request| {
+        dispatch_operation(entry.inner(), request)
+    });
+    match dispatched {
+        Err(status) => status.into_result(),
+        Ok(Ok(encoded)) => match buffer_from_zeroizing(encoded) {
             Ok(buffer) => result_ok(buffer),
             Err(error) => result_failed(REALLYME_ZK_PLATFORM_STATUS_ENCODE_FAILURE, error.reason()),
         },
-        Err(error) => result_failed(dispatch_failure_status(error.reason()), error.reason()),
+        Ok(Err(error)) => result_failed(dispatch_failure_status(error.reason()), error.reason()),
     }
 }
 

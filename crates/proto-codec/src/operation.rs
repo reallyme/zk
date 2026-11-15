@@ -174,11 +174,7 @@ pub fn decode_operation_request(bytes: &[u8]) -> Result<ZkProviderOperation, ZkE
         return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
     }
 
-    let request = DecodeOptions::new()
-        .with_recursion_limit(ZK_PROTO_RECURSION_LIMIT)
-        .with_unknown_field_limit(ZK_PROTO_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(ZK_PROTO_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_PROTO_OPERATION_BYTES)
+    let request = operation_decode_options()
         .decode_from_slice::<pb::ZkProviderOperationRequest>(bytes)
         .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
     let request = OperationRequestGuard::new(request);
@@ -189,6 +185,18 @@ pub fn decode_operation_request(bytes: &[u8]) -> Result<ZkProviderOperation, ZkE
 
     operation_from_proto(request.into_inner())
 }
+
+fn operation_decode_options() -> DecodeOptions {
+    DecodeOptions::new()
+        .with_recursion_limit(ZK_PROTO_RECURSION_LIMIT)
+        .with_unknown_field_limit(ZK_PROTO_UNKNOWN_FIELD_LIMIT)
+        .with_element_memory_limit(ZK_PROTO_ELEMENT_MEMORY_LIMIT)
+        .with_max_message_size(MAX_ZK_PROTO_OPERATION_BYTES)
+}
+
+#[cfg(kani)]
+#[path = "operation/resource_proofs.rs"]
+mod resource_proofs;
 
 /// Decodes and converts an untrusted ProtoJSON canonical operation request.
 ///

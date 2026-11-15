@@ -82,6 +82,30 @@ fn request_timestamps_roundtrip_across_each_varint_width() {
 }
 
 #[test]
+fn request_roundtrips_every_ordered_pair_of_timestamp_widths() {
+    let first_at_width = |width: u32| 1_u64 << (7 * (width - 1));
+    for expiry_width in 1_u32..=10 {
+        for issued_width in 0_u32..=expiry_width {
+            let mut candidate = request();
+            candidate.issued_at_unix = if issued_width == 0 {
+                0
+            } else {
+                first_at_width(issued_width)
+            };
+            candidate.expires_at_unix = first_at_width(expiry_width);
+            if issued_width == expiry_width {
+                candidate.expires_at_unix += 1;
+            }
+            let wire = candidate.encode().unwrap();
+            let decoded = decode_persona_credential_evidence_verifier_request(&wire).unwrap();
+            assert_eq!(decoded.issued_at_unix, candidate.issued_at_unix);
+            assert_eq!(decoded.expires_at_unix, candidate.expires_at_unix);
+            assert_eq!(decoded.encode().unwrap().as_slice(), wire.as_slice());
+        }
+    }
+}
+
+#[test]
 fn signing_digests_use_the_exact_domains_and_wire_field_order() {
     let mut candidate = request();
     candidate.issued_at_unix = 0;

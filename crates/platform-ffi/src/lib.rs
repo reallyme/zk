@@ -22,7 +22,7 @@ mod dispatch;
 mod ffi;
 #[cfg(feature = "native")]
 mod handle;
-#[cfg(feature = "native")]
+#[cfg(any(feature = "native", kani))]
 #[allow(unsafe_code)]
 mod input;
 #[cfg(feature = "native")]

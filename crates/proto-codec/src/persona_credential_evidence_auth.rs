@@ -351,13 +351,7 @@ fn decode_canonical<Wire: Message>(
     encoded: &[u8],
     limit: usize,
 ) -> Result<Wire, ZkPersonaCredentialEvidenceAuthError> {
-    let wire = DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_element_memory_limit(limit)
-        .with_max_message_size(limit)
-        .with_unknown_field_limit(0)
-        .decode_from_slice::<Wire>(encoded)
-        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))?;
+    let wire = decode_wire::<Wire>(encoded, limit)?;
     // The generated parser accepts protobuf aliases such as repeated
     // singular fields. A signed transcript admits only the canonical bytes.
     if encode_wire(&wire, limit)?.as_slice() != encoded {
@@ -366,6 +360,19 @@ fn decode_canonical<Wire: Message>(
         ));
     }
     Ok(wire)
+}
+
+fn decode_wire<Wire: Message>(
+    encoded: &[u8],
+    limit: usize,
+) -> Result<Wire, ZkPersonaCredentialEvidenceAuthError> {
+    DecodeOptions::new()
+        .with_recursion_limit(RECURSION_LIMIT)
+        .with_element_memory_limit(limit)
+        .with_max_message_size(limit)
+        .with_unknown_field_limit(0)
+        .decode_from_slice::<Wire>(encoded)
+        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidEncoding))
 }
 
 fn signing_digest(

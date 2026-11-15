@@ -17,6 +17,9 @@ use super::{
 #[path = "wire_proofs/decoder.rs"]
 mod decoder;
 
+#[path = "wire_proofs/composition.rs"]
+mod composition;
+
 const REQUEST_DIGESTS_START: usize = 4;
 const REQUEST_INTERVAL_START: usize = 208;
 const AUTH_DIGESTS_START: usize = 2;

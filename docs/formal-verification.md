@@ -13,7 +13,7 @@ both guarantees and an authenticated verification key.
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow. |
-| P1 | Encodings and domain separation | Extend the checked signing domains to the proof and release artifact transcripts. Compose the request and authentication writer, field decoder, typed conversion and canonical admission checks across the full generated parse loop. Check cross-version separation and account for any transcript intentionally shared by several stages. |
+| P1 | Encodings and domain separation | Extend the checked signing domains to the proof and release artifact transcripts. Compose the proved request and authentication field handlers and merge-loop contracts with the concrete generated owners and canonical re-encoding gate. Check cross-version separation and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Extend the explicit disclosure sets and paired witness checks to the remaining modes. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy at the application boundary. Analyze unlinkability under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Hash-lane agreement | Relate the two lanes to the same credential, claim, policy, and request statement after interpreting their lane-specific commitments. Check that equivalent independently built witnesses agree on the statement and that each verifier rejects the other lane's circuit identity, key, and encoding. |
 | P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
@@ -1198,11 +1198,20 @@ round trip, every supported enum has its exact meaning over the full
 codecs reject arbitrary bytes at the first oversized lengths of 257
 and 129 bytes, respectively.
 
+The shared Buffa merge loop is checked with the tag and field-consumption
+contracts. The holder harness runs that loop on a contiguous byte slice
+with arbitrary digest bodies and both modes. The request harness uses
+an explicit byte cursor over the canonical field shape, including every
+timestamp width and the omitted zero issue time. It checks that the loop
+visits the fields in order, consumes their exact widths, and ends at the
+message boundary. The individual field proofs check the actual generated
+handlers, including digest bytes and timestamp values.
+
 Both entry points require the parsed message to re-encode to the exact
-received bytes before typed validation. Native tests check round trips
-across all varint width transitions and reject alternate wire encodings,
-unknown fields, and zero digests in each slot. Composition across the
-full generated parser loop and re-encoding gate remains open.
+received bytes before typed validation. Native tests check all 65 ordered
+pairs of timestamp widths and reject alternate wire encodings, unknown
+fields, and zero digests in each slot. Composition with the concrete
+generated owners and canonical re-encoding gate remains open.
 
 Replacing the verifier-request prefix with the holder-authentication prefix
 in an isolated build failed the framer's exact-byte assertion. Substituting
@@ -1356,6 +1365,37 @@ and session remain spent. The proof assumes collision resistance for the
 recovery digest. A subprocess test exits after the real encrypted commit
 and before replying, then checks exact recovery and follow-back isolation.
 
+## Native operation ingress bounds
+
+The native platform admits at most 20 MiB of request bytes before creating
+a slice over the caller's allocation. Kani quantifies over every oversized
+`usize` declaration with a null pointer or a one-byte allocation. These
+paths return the stable message-too-large status and never invoke the
+operation dispatcher. For small valid buffers, the dispatcher receives
+the original address, length and bytes exactly once. A nonempty null
+buffer is rejected. A native test checks the exact cap and the first
+oversized byte. Passing this byte gate only admits the input to decoding.
+An isolated change that forwarded an empty request after an oversized
+declaration failed the dispatch-order assertion.
+
+The Rust binary operation decoder applies a 32-level nesting allowance,
+rejects unknown fields in every descended context, and configures a shared
+20 MiB element-memory budget. Kani checks the configured values and the
+actual Buffa context operations. Any two registered charges at parent and
+child levels reduce the same remaining allowance. A charge above the
+remainder fails without changing it. The 32nd descent consumes the last
+level and the 33rd fails. The element-memory budget covers allocations
+that register a charge. Whole-operation memory and latency under the
+largest accepted inputs still need measurement.
+
+A local macOS baseline used the pinned linked verifier and the four
+retained common-root requests, from 162,550 to 169,078 bytes. Three runs
+of the existing regression took 4.31 to 4.43 seconds each, with a peak
+process resident set of 13.1 MiB. Each run includes all nine proof
+checks for each accepted request, rejection of mixed valid slots, and
+proof and public-input mutations. The timings cover the entire test
+process and exclude compilation.
+
 ## Kani execution limits
 
 CI runs the complete library harness suite for each crate in a separate
@@ -1424,6 +1464,13 @@ digest field decoder about 88 seconds, and the equal-length request
 comparison about 319 seconds. The attempt to compose the holder
 authentication decoder and canonicality gate over a fully symbolic
 message hit its 150-second local harness cap.
+
+The 29-harness codec suite with the parser-loop and operation-budget
+models passed in 12 minutes 54 seconds under the 15-minute local cap.
+The request merge-loop model took about 22 seconds. The existing
+equal-length request comparison remained the longest harness at about
+321 seconds. The expanded 11-harness platform FFI suite passed in
+1 minute 34 seconds.
 
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
