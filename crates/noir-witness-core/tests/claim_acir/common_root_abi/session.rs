@@ -6,12 +6,8 @@ use acir::{circuit::Circuit, native_types::Witness, FieldElement};
 use noirc_abi::Abi;
 
 use crate::{
-    error::NonzeroInput,
     layout::SIGNATURE_BYTES,
-    merkle::{
-        input_guards::InputGuards,
-        request_session::{self, Authority, Inputs},
-    },
+    merkle::request_session::{self, Authority, Inputs},
     ClaimAcirError,
 };
 
@@ -24,7 +20,6 @@ pub(super) fn check(
     circuit: &Circuit<FieldElement>,
     public_count: u32,
     public: &Probe,
-    guards: &InputGuards<'_>,
 ) -> Result<(), ClaimAcirError> {
     let mut private = abi.parameters.iter().filter(|param| !param.is_public());
     let signature_bytes = usize::try_from(SIGNATURE_BYTES).map_err(|_| invalid_abi())?;
@@ -78,7 +73,6 @@ pub(super) fn check(
     {
         return Err(invalid_abi());
     }
-    guards.check_key(NonzeroInput::PersonaKey, coordinates)?;
     request_session::check(
         hash_lane(lane)?,
         &circuit.opcodes,

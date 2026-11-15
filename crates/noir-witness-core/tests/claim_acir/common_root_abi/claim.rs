@@ -92,13 +92,8 @@ pub(super) fn check(
         public.witness_start("pk_issuer_x")?,
         public.witness_start("pk_issuer_y")?,
     ];
-    guards.check_key(NonzeroInput::IssuerKey, issuer)?;
-    guards.check_key(NonzeroInput::SubjectKey, subject)?;
+    guards.check_claim_credential(issuer, subject, envelope, root)?;
     guards.check_key(NonzeroInput::PersonaKey, coordinates)?;
-    guards.check_digests([
-        (NonzeroInput::EnvelopeHash, envelope),
-        (NonzeroInput::ClaimsRoot, root),
-    ])?;
     let inputs = ClaimMembershipInputs::from_abi_tail(
         abi,
         circuit,

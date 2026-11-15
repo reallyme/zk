@@ -142,11 +142,13 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 .iter()
                 .all(|witness| witness.0 >= count));
             let guards = InputGuards::new(&circuit.opcodes);
-            assert_eq!(
-                guards.check_request(fields.request()?),
-                Ok(()),
-                "{source:?} nonzero request fields"
-            );
+            if !matches!(stage, Stage::PublicSession | Stage::Session) {
+                assert_eq!(
+                    guards.check_request(fields.request()?),
+                    Ok(()),
+                    "{source:?} nonzero request fields"
+                );
+            }
             if stage == Stage::RootAttestation {
                 assert_eq!(
                     attestation::check(&artifact.abi, circuit, count, &fields, &guards),
@@ -180,7 +182,7 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
             }
             if matches!(stage, Stage::PublicSession | Stage::Session) {
                 assert_eq!(
-                    session::check(lane, stage, &artifact.abi, circuit, count, &fields, &guards),
+                    session::check(lane, stage, &artifact.abi, circuit, count, &fields),
                     Ok(()),
                     "{source:?} authorized persona session"
                 );

@@ -11,6 +11,8 @@ use reallyme_zk_api::circuits::{
     ZkCredentialHashAlgorithm as Lane,
 };
 
+use crate::error::NonzeroInput;
+
 use super::{
     claim_circuit,
     layout::{
@@ -23,6 +25,7 @@ use super::{
         bundle_slots::{self, digest, SLOT_COUNT},
         common_credential_binding,
         common_root_claim_rules::check_subject_separation,
+        input_guards::InputGuards,
         prepared_authorization::Signer,
         prepared_signatures::{self, Edge},
         request_session::{self, Authority},
@@ -169,6 +172,9 @@ fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
         let subject = [subject_x, subject_y];
         let expiry = Witness(expiry);
         let opcodes = &circuit.opcodes;
+        let guards = InputGuards::new(opcodes);
+        guards.check_request(request)?;
+        guards.check_claim_credential(issuer, subject, envelope, root)?;
         let slots = read_slots(root, slots)?;
         assert_eq!(
             bundle_slots::check(hash, opcodes, Witness(count), &slots),
@@ -188,6 +194,7 @@ fn check_bundle(lane: Lane, hash: HashLane) -> Result<(), ClaimAcirError> {
         )?;
         let (authority, coordinates) = if let Some([x, y, signature]) = link {
             let persona = [x, y];
+            guards.check_key(NonzeroInput::PersonaKey, persona)?;
             check_subject_separation(opcodes, subject_x, x)?;
             prepared_signatures::check_mutations(
                 hash,

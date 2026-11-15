@@ -4,12 +4,13 @@
 
 use acir::{circuit::Opcode, native_types::Witness, FieldElement as F};
 
+use crate::error::NonzeroInput;
+
 use super::{
     bindings::{expiry_bytes, Preimage},
     common_credential_binding, digest_range, fixed_transcript,
-    inner::locate_nonzero_salt_check,
+    input_guards::InputGuards,
     prepared_authorization::Signer,
-    request_session,
     signed_transcript::{self, Message},
     ClaimAcirError, ClaimAcirErrorReason as Reason, HashLane,
 };
@@ -52,6 +53,10 @@ pub(crate) fn check_issuer(
 ) -> Result<(), ClaimAcirError> {
     let equations = fixed_transcript::equations(opcodes)?;
     let issuer = [inputs.signer.x, inputs.signer.y];
+    let guards = InputGuards::new(opcodes);
+    guards.check_request(inputs.request)?;
+    guards.check_key(NonzeroInput::IssuerKey, issuer)?;
+    guards.check_digests([(NonzeroInput::EnvelopeHash, inputs.envelope)])?;
     let [x, y] = issuer.map(digest_range);
     let envelope = digest_range(inputs.envelope)?;
     let [challenge, audience, transaction] = inputs.request.map(digest_range);
@@ -68,9 +73,6 @@ pub(crate) fn check_issuer(
             &expiry,
         ],
     );
-    request_session::check_nonzero_request(opcodes, inputs.request)?;
-    locate_nonzero_salt_check(opcodes, &equations.constants, &envelope)
-        .ok_or(ClaimAcirError(Reason::MissingNonzeroEnvelope))?;
     fixed_transcript::check_output_equality(
         lane,
         opcodes,
@@ -82,9 +84,8 @@ pub(crate) fn check_issuer(
     match root {
         None => signed_transcript::check(opcodes, inputs.signer, Message::Digest(&envelope)),
         Some(root) => {
+            guards.check_digests([(NonzeroInput::ClaimsRoot, root.witness_start)])?;
             let root_bytes = digest_range(root.witness_start)?;
-            locate_nonzero_salt_check(opcodes, &equations.constants, &root_bytes)
-                .ok_or(ClaimAcirError(Reason::MissingNonzeroCredentialRoot))?;
             let transcript = Preimage::new(ROOT_SIGNATURE_TAG, [&envelope[..], &root_bytes]);
             signed_transcript::check(opcodes, inputs.signer, Message::Hash(lane, &transcript))?;
             common_credential_binding::check(

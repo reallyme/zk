@@ -66,6 +66,21 @@ impl<'a> InputGuards<'a> {
         self.check_nonzero(digest_range(x)?.into_iter().chain(digest_range(y)?), role)
     }
 
+    pub(crate) fn check_claim_credential(
+        &self,
+        issuer: [u32; 2],
+        subject: [u32; 2],
+        envelope: u32,
+        root: u32,
+    ) -> Result<(), ClaimAcirError> {
+        self.check_key(NonzeroInput::IssuerKey, issuer)?;
+        self.check_key(NonzeroInput::SubjectKey, subject)?;
+        self.check_digests([
+            (NonzeroInput::EnvelopeHash, envelope),
+            (NonzeroInput::ClaimsRoot, root),
+        ])
+    }
+
     pub(super) fn check_distinct_x(
         &self,
         left: u32,

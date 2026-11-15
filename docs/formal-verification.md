@@ -50,8 +50,8 @@ uses its single-claim stage.
 
 | Circuit family | Source circuits | Verified constraints and remaining scope |
 | --- | ---: | --- |
-| Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
-| Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
+| Credential-subject claim v1 | 10 | The checker covers required nonzero inputs, session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
+| Private-persona claim v1 | 10 | The checker covers required nonzero inputs, session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout, credential-binding, nonzero-input, and prepared-interval checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled key-role separation and claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
 | Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, required nonzero inputs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
@@ -360,11 +360,10 @@ verify a signature under the public issuer key over the lane hash of
 The envelope and root stages both constrain the public `ENVB1` binding to
 the lane hash of the issuer key, envelope digest, and request. The root
 stage constrains `CREDB1` to those fields with the signed root inserted
-immediately after the envelope. The checker derives nonzero constraints
-for the three request digests, the envelope digest, and the root in the
-stages that use them. It checks each ABI witness's order, type, and
-visibility. Changes to the signed digest, signature success assertion,
-or a public binding equality are rejected by the checker.
+immediately after the envelope. The checker verifies each ABI witness's
+order, type, and visibility. Changes to the signed digest, signature
+success assertion, or a public binding equality are rejected by the
+checker.
 
 The private-persona single-claim circuit verifies `BINDSUB1` under the
 issuer key and `LINK1` under that same credential subject key to authorize
@@ -379,6 +378,28 @@ checks apply to its exact ABI.
 scripts/check-claim-acir.sh /absolute/path/to/nargo split-authorization
 scripts/check-claim-acir.sh /absolute/path/to/nargo private-claim
 ```
+
+### Baseline circuit input guards
+
+In both hash lanes, the session, envelope, root, single-claim, and
+four-claim circuits require each of the challenge, audience hash, and
+transaction-data hash to be nonzero. The compiled checker establishes
+the request and credential witness positions from each circuit's ABI.
+
+| Circuit stage | Additional nonzero inputs checked |
+| --- | --- |
+| Session | Hidden subject key in the credential-subject family or hidden persona key in the private-persona family |
+| Credential envelope | Issuer key and private envelope digest |
+| Credential root | Issuer key, private envelope digest, and private claims root |
+| Single claim and four-claim bundle | Issuer and subject keys, private envelope digest, and private claims root. Private-persona circuits also require the hidden persona key. |
+
+For each field or key, setting just the selected witness bytes to zero
+contradicts an emitted assertion. Removing that assertion must defeat
+the corresponding check. For keys the substitution covers both
+coordinates. The shared session checker covers the same private
+session when the common-root verifier uses it. The four-claim checks
+also enforce the count-dependent slot rules below. All four bundle
+programs are qualified as diagnostics outside the release index.
 
 ### Four-claim authorization, slot constraints, and membership
 

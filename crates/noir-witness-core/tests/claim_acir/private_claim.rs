@@ -10,6 +10,8 @@ use reallyme_zk_api::circuits::{
     ZkCredentialHashAlgorithm as Lane,
 };
 
+use crate::error::NonzeroInput;
+
 use super::{
     check_membership, claim_circuit,
     layout::{
@@ -20,6 +22,7 @@ use super::{
     merkle::{
         common_credential_binding,
         common_root_claim_rules::check_subject_separation,
+        input_guards::InputGuards,
         prepared_authorization::Signer,
         prepared_signatures::{self, Edge},
         request_session::{self, Authority},
@@ -77,6 +80,10 @@ fn private_persona_acir_enforces_single_claim_authorization() -> Result<(), Clai
         let request = [challenge, audience, transaction];
         let expiry = Witness(expiry);
         let persona = [persona_x, persona_y];
+        let guards = InputGuards::new(opcodes);
+        guards.check_request(request)?;
+        guards.check_claim_credential(issuer, [subject_x, subject_y], envelope, root)?;
+        guards.check_key(NonzeroInput::PersonaKey, persona)?;
         assert_eq!(
             check_subject_binding(
                 hash,

@@ -4,10 +4,12 @@
 
 use acir::{circuit::Opcode, native_types::Witness, FieldElement as F};
 
+use crate::error::NonzeroInput;
+
 use super::{
     bindings::{expiry_bytes, Preimage},
     digest_range, fixed_transcript,
-    inner::locate_nonzero_salt_check,
+    input_guards::InputGuards,
     prepared_authorization::Signer,
     signed_transcript::{self, Message},
     ClaimAcirError, ClaimAcirErrorReason as Reason, HashLane,
@@ -96,26 +98,20 @@ pub(crate) fn check_binding(
     Ok(())
 }
 
-pub(crate) fn check_nonzero_request(
-    opcodes: &[Opcode<F>],
-    request: [u32; 3],
-) -> Result<(), ClaimAcirError> {
-    let equations = fixed_transcript::equations(opcodes)?;
-    for input in request {
-        locate_nonzero_salt_check(opcodes, &equations.constants, &digest_range(input)?)
-            .ok_or(ClaimAcirError(Reason::MissingNonzeroRequestField))?;
-    }
-    Ok(())
-}
-
 pub(crate) fn check(
     lane: HashLane,
     opcodes: &[Opcode<F>],
     inputs: Inputs,
     signature: u32,
 ) -> Result<(), ClaimAcirError> {
+    let guards = InputGuards::new(opcodes);
+    guards.check_request(inputs.request)?;
+    let role = match inputs.authority {
+        Authority::Subject => NonzeroInput::SubjectKey,
+        Authority::PublicPersona | Authority::PrivatePersona => NonzeroInput::PersonaKey,
+    };
+    guards.check_key(role, inputs.coordinates)?;
     check_binding(lane, opcodes, inputs)?;
-    check_nonzero_request(opcodes, inputs.request)?;
     let equations = fixed_transcript::equations(opcodes)?;
     let [x, y] = inputs.coordinates;
     let signer = Signer { x, y, signature };
