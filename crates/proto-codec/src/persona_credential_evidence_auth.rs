@@ -24,6 +24,10 @@ pub(crate) const REQUEST_WIRE_LIMIT: usize = 256;
 pub(crate) const AUTH_WIRE_LIMIT: usize = 128;
 pub(crate) const RECURSION_LIMIT: u32 = 4;
 
+#[cfg(all(kani, any(feature = "native", feature = "wasm")))]
+#[path = "persona_credential_evidence_auth/signature_proofs.rs"]
+mod signature_proofs;
+
 /// A supported source protocol for the authenticated verifier request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ZkPersonaCredentialEvidenceRequestProtocol {
@@ -87,6 +91,11 @@ impl ZkPersonaCredentialEvidenceAuthError {
     #[must_use]
     pub const fn reason(self) -> ZkPersonaCredentialEvidenceAuthReason {
         self.reason
+    }
+
+    #[cfg(kani)]
+    pub(crate) const fn modeled(reason: ZkPersonaCredentialEvidenceAuthReason) -> Self {
+        Self { reason }
     }
 }
 
@@ -335,15 +344,31 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
         public_key[0] = 0x04;
         public_key[1..33].copy_from_slice(holder_x);
         public_key[33..65].copy_from_slice(holder_y);
-        let der = crypto_p256::p256_ecdsa_jose_signature_to_der(signature_raw)
-            .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidSignature))?;
+        let der = holder_signature_der(signature_raw)?;
         let digest = self.signing_digest()?;
         // The crypto boundary requires an explicit prehashed value, preventing
         // this digest from being mistaken for message bytes and hashed twice.
         let p256_digest = crypto_p256::P256Sha256Digest::new(*digest.as_bytes());
-        crypto_p256::verify_p256_sha256_digest_low_s_der(&der, &p256_digest, &public_key)
-            .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidSignature))
+        verify_holder_prehash(&der, &p256_digest, &public_key)
     }
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+fn holder_signature_der(
+    signature: &[u8; crypto_p256::P256_ECDSA_JOSE_SIGNATURE_LEN],
+) -> Result<Vec<u8>, ZkPersonaCredentialEvidenceAuthError> {
+    crypto_p256::p256_ecdsa_jose_signature_to_der(signature)
+        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidSignature))
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+fn verify_holder_prehash(
+    signature_der: &[u8],
+    digest: &crypto_p256::P256Sha256Digest,
+    public_key_sec1: &[u8],
+) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
+    crypto_p256::verify_p256_sha256_digest_low_s_der(signature_der, digest, public_key_sec1)
+        .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidSignature))
 }
 
 /// Decode only canonical authentication bytes with the supported mode set.

@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#![cfg_attr(kani, recursion_limit = "256")]
+
 //! Strict conversion from generated ReallyMe ZK protobuf messages into audited
 //! domain types.
 

@@ -167,6 +167,81 @@ fn complete_boundary_requires_five_proofs_signature_and_once_nonce() {
 }
 
 #[test]
+fn complete_boundary_authenticates_exact_packages_in_each_mode_and_lane() {
+    for mode in [
+        ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
+        ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1,
+    ] {
+        for lane in [ZkCredentialHashAlgorithm::Sha256, ZkCredentialHashAlgorithm::Poseidon2] {
+            let fixture = Fixture::new_for_token_and_lane(mode, 7, lane);
+            let verifier = CountingVerifier {
+                calls: AtomicUsize::new(0),
+                reject: false,
+            };
+            let nonce = OnceNonce(AtomicBool::new(false));
+            let original = Zeroizing::new(fixture.presentation.encode_to_vec());
+            let mut noncanonical = Zeroizing::new(original.to_vec());
+            // An extra encoding of the mode decodes to the same value but
+            // has no place in the canonical presentation bytes.
+            noncanonical.extend_from_slice(&original[..2]);
+            let oversized = Zeroizing::new(vec![0; super::MAX_PREPARED_PRESENTATION_BYTES + 1]);
+            for invalid in [&noncanonical, &oversized] {
+                assert_eq!(
+                    verify_persona_credential_evidence_presentation_with(
+                        &verifier,
+                        &nonce,
+                        invalid,
+                        &fixture.request,
+                        fixture.policy(),
+                    )
+                    .err()
+                    .map(ZkPersonaCredentialEvidencePresentationError::reason),
+                    Some(ZkPersonaCredentialEvidencePresentationReason::InvalidEncoding),
+                );
+            }
+            assert_eq!(verifier.calls.load(Ordering::Relaxed), 0);
+
+            for change_status in [false, true] {
+                let mut candidate = fixture.presentation.clone();
+                let package = if change_status {
+                    &mut candidate.current_state
+                } else {
+                    &mut candidate.selected_claim
+                };
+                package.as_option_mut().expect("fixture includes the selected package").proof[0] ^= 1;
+                let encoded = Zeroizing::new(candidate.encode_to_vec());
+                assert_eq!(
+                    verify_persona_credential_evidence_presentation_with(
+                        &verifier,
+                        &nonce,
+                        &encoded,
+                        &fixture.request,
+                        fixture.policy(),
+                    )
+                    .err()
+                    .map(ZkPersonaCredentialEvidencePresentationError::reason),
+                    Some(ZkPersonaCredentialEvidencePresentationReason::HolderAuthenticationFailed),
+                );
+                assert!(!nonce.0.load(Ordering::SeqCst));
+            }
+            assert_eq!(verifier.calls.load(Ordering::Relaxed), 10);
+            let accepted = verify_persona_credential_evidence_presentation_with(
+                &verifier,
+                &nonce,
+                &original,
+                &fixture.request,
+                fixture.policy(),
+            )
+            .expect("canonical packages match the signed request");
+            assert_eq!(accepted.evidence().mode(), mode);
+            assert_eq!(accepted.evidence().credential_hash_algorithm(), lane);
+            assert_eq!(verifier.calls.load(Ordering::Relaxed), 15);
+            assert!(nonce.0.load(Ordering::SeqCst));
+        }
+    }
+}
+
+#[test]
 fn public_prepared_proofs_support_distinct_live_requests_without_reproving() {
     let mut fixture = Fixture::new_for_profile(ZkPersonaCredentialEvidenceMode::PublicPersonaV1);
     let original_claim = fixture

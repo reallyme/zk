@@ -71,6 +71,12 @@ jobs:
             jobs: 2
             harness_timeout: 25m
             job_minutes: 50
+          - package: reallyme-zk-proto-codec
+            features: native
+            stubbing: true
+            jobs: 2
+            harness_timeout: 12m
+            job_minutes: 35
           - package: reallyme-zk-root-status-authority
             features: ""
             stubbing: false

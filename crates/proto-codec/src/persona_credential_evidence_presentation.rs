@@ -12,10 +12,7 @@
 #[cfg(any(feature = "native", feature = "wasm"))]
 use buffa::{DecodeOptions, EnumValue, Message};
 #[cfg(any(feature = "native", feature = "wasm"))]
-use reallyme_zk_api::persona_evidence::{
-    ZkPersonaCredentialEvidenceReplayChallenge, ZkPersonaCredentialEvidenceReplayError,
-    ZkPersonaCredentialEvidenceReplayReason, ZkPersonaCredentialEvidenceReplayStore,
-};
+use reallyme_zk_api::persona_evidence::ZkPersonaCredentialEvidenceReplayStore;
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm,
     issuer_status::ZkIssuerStatusAuthority,
@@ -43,6 +40,8 @@ use zeroize::Zeroizing;
 #[cfg(any(feature = "native", feature = "wasm"))]
 mod build;
 #[cfg(any(feature = "native", feature = "wasm"))]
+mod holder_authentication;
+#[cfg(any(feature = "native", feature = "wasm"))]
 pub use build::{
     build_persona_credential_evidence_presentation,
     build_persona_credential_evidence_presentation_with_signature,
@@ -68,8 +67,6 @@ const MAX_PREPARED_PRESENTATION_BYTES: usize = (5 * MAX_PROOF_BYTES)
     + (32 * 1024);
 #[cfg(any(feature = "native", feature = "wasm"))]
 const PREPARED_PRESENTATION_RECURSION_LIMIT: u32 = 10;
-#[cfg(any(feature = "native", feature = "wasm"))]
-const HOLDER_SIGNATURE_BYTES: usize = 64;
 
 /// Stable, non-sensitive reason for rejecting a prepared presentation.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
@@ -139,23 +136,6 @@ fn request_rejected(
     _error: ZkPersonaCredentialEvidenceAuthError,
 ) -> ZkPersonaCredentialEvidencePresentationError {
     rejected(ZkPersonaCredentialEvidencePresentationReason::RequestRejected)
-}
-
-#[cfg(any(feature = "native", feature = "wasm"))]
-fn replay_rejected(
-    error: ZkPersonaCredentialEvidenceReplayError,
-) -> ZkPersonaCredentialEvidencePresentationError {
-    match error.reason() {
-        ZkPersonaCredentialEvidenceReplayReason::AlreadyConsumed => {
-            rejected(ZkPersonaCredentialEvidencePresentationReason::NonceReplay)
-        }
-        ZkPersonaCredentialEvidenceReplayReason::InvalidChallenge => {
-            rejected(ZkPersonaCredentialEvidencePresentationReason::RequestRejected)
-        }
-        ZkPersonaCredentialEvidenceReplayReason::StoreUnavailable => {
-            rejected(ZkPersonaCredentialEvidencePresentationReason::ReplayStoreUnavailable)
-        }
-    }
 }
 
 /// Prepared presentation accepted under the caller's authenticated request,
@@ -325,30 +305,19 @@ pub fn verify_persona_credential_evidence_presentation_with(
     let auth_canonical = Zeroizing::new(auth_wire.encode_to_vec());
     let auth = decode_persona_credential_evidence_presentation_auth(&auth_canonical)
         .map_err(authentication_rejected)?;
-    auth.validate_verified_packages(
+    holder_authentication::VerifiedPackages {
         mode,
-        &evidence_canonical,
-        &status_canonical,
-        authenticated_request,
-    )
-    .map_err(authentication_rejected)?;
-    let signature =
-        <[u8; HOLDER_SIGNATURE_BYTES]>::try_from(wire.holder_signature_p256_raw.as_slice())
-            .map_err(|_| {
-                rejected(ZkPersonaCredentialEvidencePresentationReason::HolderAuthenticationFailed)
-            })?;
-    let holder_key = verified.holder_key();
-    auth.verify_holder_signature(&holder_key.x, &holder_key.y, &signature)
-        .map_err(authentication_rejected)?;
-    let challenge = ZkPersonaCredentialEvidenceReplayChallenge::try_new(
-        &authenticated_request.nonce,
-        &authenticated_request.audience_sha256,
-        authenticated_request.expires_at_unix,
-    )
-    .map_err(replay_rejected)?;
-    nonce_consumer
-        .consume(&challenge, policy.now_unix)
-        .map_err(replay_rejected)?;
+        evidence: &evidence_canonical,
+        current_state: &status_canonical,
+        request: authenticated_request,
+        holder_key: verified.holder_key(),
+    }
+    .authenticate_and_consume(
+        &auth,
+        &wire.holder_signature_p256_raw,
+        nonce_consumer,
+        policy.now_unix,
+    )?;
     Ok(AcceptedPersonaCredentialEvidencePresentation { evidence: verified })
 }
 

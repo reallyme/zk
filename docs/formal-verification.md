@@ -12,14 +12,16 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. The table below records the statement checks over the exact compiled artifacts. Add reference witnesses for boundary statements that should be satisfiable. |
-| P0 | Verifier composition | Check that prepared presentation acceptance requires canonical signed packages, the authenticated request, a valid live signature under the selected holder key, and successful consumption of the exact replay challenge. Model the external primitives at their typed boundaries and test their actual adapters. |
-| P0 | Public-input admission | Verify each native adapter forwards the admitted original field stream and verification result. The common-root raw public-input layouts are checked against the pinned compiled ABIs. |
-| P0 | Release evidence | Associate each statement result with its circuit identity, compiler and dependency inputs, and compiled bytecode digest. Check that the admitted release artifact was built from those inputs and that its verification key came from the reviewed proof configuration. Use the existing artifact provenance checks and an independent linked verification vector to cover the compiler-to-verifier boundary. |
+| P0 | Compiled circuit statements | Independently check the arithmetic lemmas used for guarded writes, packed bytes, canonical field encoding, and lookup constraints. Use finite-field SMT for the underlying relations and check that the compiled instructions provide every lemma premise. Supply satisfiable reference witnesses at the accepted boundaries. |
+| P0 | Verifier composition | Connect canonical transport admission and all five stage package conversions to the checked holder-authentication and replay handoff. Establish that the evidence and status bytes sent for authentication are derived from the passed proof owners and the holder key comes from the verified claim. Cover exact request equality and rejection at each stage. |
+| P0 | Public-input admission | Connect the existing layout, field framing, key admission, and response decoding results to each reachable native verifier entry point. Establish that it transmits the exact authorized key, proof, and original admitted public fields in order, and returns success only for the same call's accepted response. Model the transport and retain an independent linked regression for each layout. |
+| P0 | Release evidence | Associate each statement result with its circuit identity, source and transitive dependencies, pinned compiler, compiled bytecode digest, and checked property. Compare this evidence with the sealed manifest. Verify the key's circuit and proof configuration with an independent linked vector tied to that artifact set. Check that a missing result or an artifact mismatch cannot satisfy the release evidence requirement. |
+| P0 | Durable status floor | The snapshot API proves rejection below the supplied floor. Check callers such as Identity's single-feed holder admission against their feed-scoped floor contract. Prove they load the persisted floor before admission and acknowledge an advance only after the exact verified sequence and digest are durable. Model failure before and after replacement, and exercise the persistent adapters. |
 | P1 | Encodings and domain separation | Prove exact input framing for the request, credential, status, proof, and release artifact transcripts. At the accepted limits, check that decoding an encoding recovers the original value and re-encoding an accepted canonical input recovers the original bytes. Check that distinct purposes and versions have disjoint preimages, and account for any transcript intentionally shared by several stages. |
 | P1 | Privacy boundaries | Establish an allowed public-input disclosure set for each mode. Trace hidden subject, persona, and status-index witnesses into the intended derived values and check that builders do not export additional data. Verify the one-time token and shared-status policy assumptions at the application boundary. Analyze any unlinkability claim under an explicit observer model that includes disclosed values, issuer and status metadata, and repeated requests. |
 | P1 | Witness builders | Compare builders to an independent statement reference at the acceptance boundaries, including minimum and maximum lengths, both path directions, signed intervals, and malformed inputs. Existing retained fixtures already test witness parity with Noir. New reference checks should establish the intended statement from the inputs as well as matching the compiler output. |
-| P2 | FFI and SDK contracts | Check size, ownership and lifetime obligations where Rust can model them. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
+| P1 | Verification resource bounds | Check the declared input, field-count, recursion, and allocation bounds and prove invalid requests stop at the corresponding admission boundary before invoking expensive verification. Exercise accepted limit values and first rejected values. Measure worst-case accepted work under the supported runtimes. |
+| P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
 ### Circuit family coverage
 
@@ -54,11 +56,29 @@ to the checked part of that relation. Reference witnesses exercise the other
 direction at the supported boundaries. A coverage claim should identify
 which direction was checked and which inputs the evidence quantifies over.
 
+For each acceptance property, identify the supported entry point, which
+input sizes and modes the harness covers, and the assumption at each modeled
+boundary. A composition claim requires evidence for both sides of a modeled
+boundary. Verify reachability of successful acceptance and of the modeled
+rejections, and use isolated mutations of checks already under proof to
+confirm the assertions detect drift. Treat fuzzing, differential tests, and
+sanitizers as additional executable evidence. They sample the behavior of
+actual components across the boundaries used by the proofs.
+
 Finite-field SMT is appropriate for independently checking difficult circuit
 relations when the translator supports the pinned artifact and its opcodes.
 For example, NAVe formalizes a subset of ACIR in SMT-LIB. Qualify its
 translation on the exact compiler output before relying on a result for any
 constraint absent from the existing checker. [NAVe paper](https://arxiv.org/abs/2601.09372)
+
+The bounded radix division lemma already has an independent SMT check. Run
+`python3 scripts/check-acir-radix-lemma.py` with Z3 on `PATH`. The integer
+model expresses BN254 field equality as congruence. For every radix from
+2 through 2^63 that is a power of two, it requires satisfiable bounds and
+rules out wraparound or an incorrect quotient or remainder. The compiled
+checker separately matches the arithmetic equation and verifies its range
+premises in the actual opcodes. The SMT script currently runs separately
+from CI.
 
 A proof assistant becomes useful if a shared arithmetic lemma or a
 checker inference rule needs a reusable, independently checkable proof.
@@ -78,6 +98,13 @@ A separate temporal model is useful if a deployment introduces independent
 store writers, replication, or recovery obligations across services.
 Specify replay safety, when a committed result becomes recoverable, and
 the failure and scheduling assumptions needed for eventual progress.
+
+For an interface with a caller deadline, check the outcomes at each durable
+transition. An interruption before commit must leave no published result.
+An interruption after commit must preserve the committed receipt and its
+authenticated recovery path. Check that a retry during outstanding work
+cannot acquire a second valid lease. Bound any progress claim by assumptions
+about the store, a retrying caller, and the availability of the verifier.
 
 The current circuit registry contains no nullifier or recursive proof stage.
 The verifier composes independently verified proofs in Rust. The obligations
@@ -768,6 +795,44 @@ both stages. The authority receives the verified issuer, that list pointer,
 and the original verifier time. Its authenticated feed must match all five
 current-state fields. An authority error or a mismatch prevents acceptance.
 
+## Prepared presentation admission
+
+The protobuf verifier requires a current authenticated request, a bounded
+canonical presentation, the selected mode and hash lane, and the production
+suite. It compares the presentation's request bytes with the request held
+by the verifier. The four credential packages and the status package are
+serialized for holder authentication from the same messages converted for
+proof verification. The verified claim supplies the only holder key used
+by the live signature check.
+
+Kani checks all six required request digests, protocol and response-mode
+compatibility, and the inclusive issue time and exclusive expiry for an
+arbitrary verifier clock. The holder-authentication harness checks the
+production comparison of the evidence, status, and request digests and the
+mode. It varies mismatches at any digest position and requires a signature
+of the exact JOSE width before the signature adapter is invoked. Neither a
+binding mismatch nor signature failure can consume a nonce. The replay
+adapter receives the original authenticated nonce, audience digest, expiry,
+and verifier time. Its typed failures prevent acceptance.
+
+The P-256 adapter harness checks original signature bytes passed to DER
+transcoding, the returned DER bytes, the exact typed prehash, and the
+uncompressed SEC1 key formed from the original X and Y coordinates. All
+modeled transcoding, digest, and low-S verification failures propagate. The
+harnesses model digest computation and the cryptographic adapters. A
+separate store proof covers durable one-time consumption.
+
+Native regressions use real protobuf and holder signatures in both persona
+modes and both hash lanes. They reject a duplicate encoding of a canonical
+field, an oversized presentation, and changed credential or status package
+bytes even when the injected stage verifier succeeds. These failures occur
+before nonce consumption.
+
+A linked run with the pinned compiler, backend, and CRS checked all 20
+prepared stage proofs and matched the frozen mobile requests to fresh Noir
+witnesses. The same run exercised the prepared proof and tamper cases
+through the mobile protobuf FFI.
+
 ## Signed root-status admission and rollback protection
 
 The snapshot API harnesses call `verify_root_status_snapshot` with a modeled
@@ -894,6 +959,7 @@ the source crates and fails if a crate with harnesses is missing.
 | API | 30 minutes | 75 minutes |
 | Barretenberg adapter | 25 minutes | 55 minutes |
 | Platform FFI | 25 minutes | 50 minutes |
+| Protobuf codec | 12 minutes | 35 minutes |
 | Root-status authority | 12 minutes | 25 minutes |
 
 All 47 harnesses then present passed in a local macOS run of the four suites.
@@ -906,6 +972,15 @@ harnesses for baseline agreement, field mapping, statement construction,
 descriptor lookup, and fixed-width reads passed in a separate local run.
 The longest took about 69 seconds.
 
+The prepared codec's request-time and P-256 adapter harnesses took 23–24
+and 12–18 seconds. The holder-authentication and replay handoff took
+114–124 seconds. An isolated mutation that swapped the replay nonce and
+audience was caught by the harness's exact nonce assertion. Attempts to
+compose those proofs with the generated protobuf type and all five proof
+package conversions hit a six-minute local cap, including after splitting
+the transport and stage obligations. This composition remains open. The
+three measured codec harnesses run in CI.
+
 The baseline and prepared compiled constraint checks took about 31 and
 51 seconds locally. The common-root check took about 72 to 78 seconds.
 The four-claim membership and transcript checks took about 79 and 190
@@ -917,13 +992,20 @@ that is still running.
 
 Kani job limits include toolchain installation, dependency fetch, and build
 time. The prepared status join has taken the largest fraction of its
-harness budget in the measured local runs. Check both hosted per-harness
-durations and job totals before adjusting limits. A timeout leaves the
-property unverified. On a timeout, reproduce the individual harness and
-check for unnecessary solver work or excessive unwind bounds. Preserve
-the proof's input coverage if a large obligation needs to be divided into
-smaller cases. An outer job timeout also leaves any unreported obligations
+harness budget in the measured local runs. Hosted Linux runtimes for the
+expanded matrix remain to be measured. Record the outcome and elapsed time
+for each harness and the job total from the same run. Use the slowest
+repeated measurements to assess headroom under the crate's configured
+limits, including setup and concurrent solver work. A timeout leaves the
+property unverified. An outer job timeout also leaves unreported obligations
 unverified.
+
+On a timeout, rerun the individual harness using the pinned Kani release.
+Identify the costly solver work and use a typed boundary with its own proof
+when splitting the obligation. Preserve the input coverage and rerun the
+success and rejection reachability checks. A larger job budget can address
+measured setup or queueing time. Service deadlines and execution budgets
+need separate evidence from the actual runtime and deployment configuration.
 
 Run the same suites as CI with Kani 0.68.0 and locked dependencies.
 
@@ -934,6 +1016,7 @@ cargo fetch --locked
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-api --lib --features native --jobs 2 --harness-timeout 30m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --harness-timeout 25m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-platform-ffi --lib --jobs 2 --harness-timeout 25m --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-proto-codec --lib --features native --jobs 2 --harness-timeout 12m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -p reallyme-zk-root-status-authority --lib --jobs 1 --harness-timeout 12m --output-format terse
 git diff --exit-code -- Cargo.lock
 ```

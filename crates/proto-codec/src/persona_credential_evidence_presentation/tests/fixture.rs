@@ -18,7 +18,7 @@ use super::{
     ZkPersonaCredentialEvidenceSignerError,
 };
 use crate::{
-    artifact::{circuit_ref_to_proto, proof_suite_to_proto},
+    artifact::{circuit_ref_to_proto, credential_hash_algorithm_to_proto, proof_suite_to_proto},
     persona_credential_evidence_auth::{
         decode_persona_credential_evidence_verifier_request, ZkPersonaCredentialEvidencePresentationAuth, ZkPersonaCredentialEvidenceRequestProtocol,
         ZkPersonaCredentialEvidenceResponseMode, ZkPersonaCredentialEvidenceVerifierRequest,
@@ -62,6 +62,7 @@ fn put_byte(bytes: &mut [u8], field: usize, value: u8) {
 fn package(
     stage: ZkPersonaCredentialEvidenceSourceStage,
     mode: ZkPersonaCredentialEvidenceMode,
+    lane: ZkCredentialHashAlgorithm,
     fields: Vec<u8>,
 ) -> pb::ZkPersonaCredentialEvidenceStageProof {
     let mode = match mode {
@@ -92,7 +93,7 @@ fn package(
             pb::ZkPersonaCredentialEvidenceProofSlot::ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_SELECTED_CLAIM
         }
     };
-    let circuit_ref = circuit_ref_to_proto(stage.source_ref(ZkCredentialHashAlgorithm::Sha256));
+    let circuit_ref = circuit_ref_to_proto(stage.source_ref(lane));
     pb::ZkPersonaCredentialEvidenceStageProof {
         mode: EnumValue::from(mode),
         proof_slot: EnumValue::from(slot),
@@ -192,6 +193,7 @@ impl ZkPersonaCredentialEvidenceReplayStore for UnavailableNonce {
 
 struct Fixture {
     mode: ZkPersonaCredentialEvidenceMode,
+    lane: ZkCredentialHashAlgorithm,
     holder_secret: u8,
     presentation: pb::ZkPersonaCredentialEvidencePresentation,
     request: ZkPersonaCredentialEvidenceVerifierRequest,
@@ -211,6 +213,14 @@ impl Fixture {
     }
 
     fn new_for_token(mode: ZkPersonaCredentialEvidenceMode, holder_secret: u8) -> Self {
+        Self::new_for_token_and_lane(mode, holder_secret, ZkCredentialHashAlgorithm::Sha256)
+    }
+
+    fn new_for_token_and_lane(
+        mode: ZkPersonaCredentialEvidenceMode,
+        holder_secret: u8,
+        lane: ZkCredentialHashAlgorithm,
+    ) -> Self {
         let secret = Zeroizing::new([holder_secret; 32]);
         let (compressed, _) = crypto_p256::generate_p256_keypair_from_secret_key(&secret)
             .expect("test P-256 secret is valid");
@@ -228,7 +238,7 @@ impl Fixture {
         // Derive the exact PRECB2 join used by the circuits. A whole-proof
         // uniqueness test could otherwise hide a stable credential binding.
         let credential_binding = derive_persona_credential_evidence_binding(
-            ZkCredentialHashAlgorithm::Sha256,
+            lane,
             ZkPersonaCredentialEvidenceBindingInputs {
                 issuer_key: ZkIssuerPublicKey {
                     x: [1; 32],
@@ -262,8 +272,10 @@ impl Fixture {
             ZkPersonaCredentialEvidenceMode::PublicPersonaV1 => ZkPersonaCredentialEvidenceSourceStage::PublicClaim,
             ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1 => ZkPersonaCredentialEvidenceSourceStage::PrivateClaim,
         };
-        let claim_package = package(claim_stage, mode, claim);
-        let status_package = package(ZkPersonaCredentialEvidenceSourceStage::CurrentState, mode, status_inputs);
+        let claim_package = package(claim_stage, mode, lane, claim);
+        let status_package = package(
+            ZkPersonaCredentialEvidenceSourceStage::CurrentState, mode, lane, status_inputs,
+        );
         let signed_edge = claim_package
             .public_inputs
             .as_option()
@@ -273,11 +285,13 @@ impl Fixture {
         let issuer_package = package(
             ZkPersonaCredentialEvidenceSourceStage::IssuerEnvelope,
             mode,
+            lane,
             signed_edge.clone(),
         );
         let root_package = package(
             ZkPersonaCredentialEvidenceSourceStage::ClaimRoot,
             mode,
+            lane,
             signed_edge.clone(),
         );
         let mut validity_inputs = vec![0_u8; 259 * FIELD_BYTES];
@@ -288,6 +302,7 @@ impl Fixture {
         let validity_package = package(
             ZkPersonaCredentialEvidenceSourceStage::SignedValidity,
             mode,
+            lane,
             validity_inputs,
         );
         let request = request();
@@ -320,13 +335,14 @@ impl Fixture {
             .expect("test auth decodes");
         Self {
             mode,
+            lane,
             holder_secret,
             presentation: pb::ZkPersonaCredentialEvidencePresentation {
                 mode: EnumValue::from(match mode {
                     ZkPersonaCredentialEvidenceMode::PublicPersonaV1 => pb::ZkPersonaCredentialEvidenceMode::ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1,
                     ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1 => pb::ZkPersonaCredentialEvidenceMode::ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PRIVATE_PERSONA_ONE_TIME_V1,
                 }),
-                credential_hash_algorithm: EnumValue::from(pb::ZkCredentialHashAlgorithm::ZK_CREDENTIAL_HASH_ALGORITHM_SHA256),
+                credential_hash_algorithm: EnumValue::from(credential_hash_algorithm_to_proto(lane)),
                 proof_suite: EnumValue::from(proof_suite_to_proto(ZkProofSuite::PRODUCTION)),
                 issuer_envelope: MessageField::some(issuer_package),
                 claim_root: MessageField::some(root_package),
@@ -359,7 +375,7 @@ impl Fixture {
     fn policy(&self) -> ZkPersonaCredentialEvidencePresentationPolicy<'_> {
         ZkPersonaCredentialEvidencePresentationPolicy {
             mode: self.mode,
-            credential_hash_algorithm: ZkCredentialHashAlgorithm::Sha256,
+            credential_hash_algorithm: self.lane,
             trusted_issuers: &self.issuers,
             status_authority: self,
             expected_claim_name_hash: &self.claim_name_hash,
