@@ -5,7 +5,7 @@
 use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
-#[error("compiled claim verification failed: {0:?}")]
+#[error("compiled Noir check failed: {0:?}")]
 pub(super) struct ClaimAcirError(pub(super) ClaimAcirErrorReason);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +15,7 @@ pub(super) enum ClaimAcirErrorReason {
     InvalidArtifact,
     InvalidCircuit,
     InvalidAbi,
+    PublicInputDecoding,
     UnsupportedField,
     MissingByteRange,
     MissingLengthRange,
@@ -43,4 +44,7 @@ pub(super) enum ClaimAcirErrorReason {
     InvalidCredentialHash,
     MissingSessionEquality { position: u32 },
     MissingCredentialEquality { position: u32 },
+    MissingPreparedBindingDigest,
+    MissingPreparedBindingInputRange { witness: u32 },
+    InvalidPreparedBindingHash,
 }

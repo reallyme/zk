@@ -18,6 +18,19 @@ both guarantees and an authenticated verification key.
 | P1 | Proof joins and replay policy | Model-check the equality and role of commitments across baseline claim, common-credential-root, and persona-evidence stages. Use a protocol state model for token consumption and replay if the implementation spans multiple calls. |
 | P1 | Canonical encodings and domain separation | Model-check field-element admission and compact-to-backend encoding. Prove distinct preimages for different domains and versions, and use existing cross-lane vectors to check agreement with SDKs and witness builders. |
 
+## Remaining verification obligations
+
+| Area | Outstanding property |
+| --- | --- |
+| Compiled constraints | Extend claim membership and digest checks to private-persona, multi-claim, and common-root circuits. Verify the prepared holder authorization, signed status fields, status Merkle path, and interval arithmetic from the compiled constraints in both lanes. |
+| Verifier composition | Verify the baseline claim bundle's decoded cross-stage joins. Verify that prepared presentation acceptance requires canonical signed packages, the authenticated request, the correct live holder key, and a successful replay-state update. |
+| Encodings and domain separation | Extend the exact layout checks to the remaining common-root raw statements. Check the domain-tagged request, credential, status, and artifact transcripts, including their unambiguous length and version encodings. |
+| Witness builders and platform adapters | Compare witness generation to independent statement fixtures. Check that the supported Swift, Kotlin, TypeScript, and WASM boundaries preserve original public inputs and typed verification results. |
+
+The current circuit registry contains no nullifier or recursive proof stage.
+The verifier composes independently verified proofs in Rust. The obligations
+for those features apply if such a circuit enters the production registry.
+
 ## Initial circuit statement
 
 For `credential_subject_claim_v1:claim:v1` in either hash lane, a satisfying
@@ -293,6 +306,24 @@ and claim root, hidden subject key, public holder key, nonce, and both
 big-endian endpoints. These are preimage checks. Binding distinct inputs to
 distinct digest values relies on collision resistance. Native tests check
 the credential-binding digest vectors in both hash lanes.
+
+The compiled check covers all six prepared source stages in each hash lane.
+It matches the named public arguments and private credential-binding operands
+to their ACIR witness positions, checks the original flattened fields through
+the Rust decoder, and rejects a nonzero padding byte at every field position.
+For each stage, it proves the exact `PRECB2` preimage and all 32 equalities
+with the public credential binding. It checks SHA-256 block chaining and
+Poseidon2 sponge absorption and canonical output encoding. Removing the
+last public binding equality invalidates the check in every stage.
+
+Public byte bounds come from Rust admission. Private operands are bounded by
+the emitted range constraints or by the byte-operand semantics of an enabled
+P-256 check whose success is constrained. The proof uses bounded quotient
+and remainder equations to obtain the two unsigned big-endian timestamps.
+
+```sh
+scripts/check-claim-acir.sh /absolute/path/to/nargo prepared
+```
 
 For prepared credential evidence, release-index admission selects the pin for
 the requested revision, hash lane, and source stage under the configured

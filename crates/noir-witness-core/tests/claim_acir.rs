@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Checks the credential-subject claim statement against pinned Noir ACIR.
+//! Checks claim constraints and prepared public-input layouts against pinned Noir artifacts.
 
 use std::{
     env,
@@ -24,6 +24,8 @@ mod layout;
 mod merkle;
 #[path = "claim_acir/mutations.rs"]
 mod mutations;
+#[path = "claim_acir/prepared_abi.rs"]
+mod prepared_abi;
 
 use error::{ClaimAcirError, ClaimAcirErrorReason};
 use layout::ClaimInputs;

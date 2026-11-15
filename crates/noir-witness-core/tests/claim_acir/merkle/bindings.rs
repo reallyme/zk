@@ -181,13 +181,13 @@ pub(crate) fn prove(
     Ok(())
 }
 
-struct Preimage {
-    bytes: Vec<Affine>,
-    symbols: Values,
+pub(super) struct Preimage {
+    pub(super) bytes: Vec<Affine>,
+    pub(super) symbols: Values,
 }
 
 impl Preimage {
-    fn new<'a>(tag: &[u8], fields: impl IntoIterator<Item = &'a [Witness]>) -> Self {
+    pub(super) fn new<'a>(tag: &[u8], fields: impl IntoIterator<Item = &'a [Witness]>) -> Self {
         let mut bytes: Vec<_> = tag
             .iter()
             .copied()
@@ -203,7 +203,7 @@ impl Preimage {
     }
 }
 
-fn expiry_bytes(
+pub(super) fn expiry_bytes(
     equations: &Equations<'_>,
     expiry: Witness,
 ) -> Result<[Witness; EXPIRY_BYTES], ClaimAcirError> {

@@ -1,0 +1,347 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::{env, path::PathBuf};
+
+use acir::native_types::Witness;
+use noirc_abi::{AbiType, Sign};
+use reallyme_zk_api::{
+    circuits::ZkCredentialHashAlgorithm as Lane,
+    errors::ZkErrorReason,
+    issuer_status::ZkIssuerStatusPurpose,
+    persona_evidence::{
+        ZkPersonaCredentialEvidenceRawPublicInputs as PublicInputs,
+        ZkPersonaCredentialEvidenceSourceStage as Stage,
+    },
+    proofs::ZkProofSuite,
+};
+
+use super::{
+    claim_circuit, load_artifact,
+    merkle::{prepared_binding, HashLane},
+    ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
+};
+
+const FIELD_WIDTH: usize = 32;
+const PREPARED_FROM: u64 = 0x0102_0304_0506_0708;
+const PREPARED_UNTIL: u64 = 0x0102_0304_0506_0709;
+const STATUS_LENGTH: u64 = 0x000c_4739;
+
+#[test]
+#[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with prepared"]
+fn prepared_evidence_acir_matches_public_inputs_and_credential_binding(
+) -> Result<(), ClaimAcirError> {
+    let root = env::var_os(CIRCUITS_ROOT_ENV)
+        .map(PathBuf::from)
+        .ok_or(ClaimAcirError(ClaimAcirErrorReason::ArtifactUnavailable))?;
+    for (lane, hash_lane) in [
+        (Lane::Sha256, HashLane::Sha256),
+        (Lane::Poseidon2, HashLane::Poseidon2),
+    ] {
+        for (stage, stage_dir) in [
+            (Stage::IssuerEnvelope, "issuer_envelope"),
+            (Stage::ClaimRoot, "claim_root"),
+            (Stage::SignedValidity, "signed_validity"),
+            (Stage::PublicClaim, "public_claim"),
+            (Stage::PrivateClaim, "private_claim"),
+            (Stage::CurrentState, "current_state"),
+        ] {
+            let family = "persona_credential_evidence_v1";
+            let file_name = format!("credential_{family}_{stage_dir}_{}.json", lane.source_dir());
+            let artifact = load_artifact(
+                &root
+                    .join(lane.source_dir())
+                    .join("families")
+                    .join(family)
+                    .join(stage_dir)
+                    .join("target")
+                    .join(file_name),
+            )?;
+            let layout = layout(stage);
+            let arguments = public_arguments(&artifact.abi)?;
+            assert_eq!(arguments.len(), layout.len(), "{lane:?} {stage:?}");
+            for (argument, (name, value)) in arguments.iter().zip(&layout) {
+                assert_eq!(argument.0, *name, "{lane:?} {stage:?}");
+                assert!(value.matches(argument.1), "{lane:?} {stage:?} {name}");
+            }
+
+            let (mut raw, widths) = encode(&layout);
+            let circuit = claim_circuit(&artifact)?;
+            let count = u32::try_from(widths.len())
+                .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::InvalidAbi))?;
+            assert!(circuit.return_values.0.is_empty());
+            assert!(circuit
+                .public_parameters
+                .0
+                .iter()
+                .copied()
+                .eq((0..count).map(Witness)));
+            let (hidden, private_end) = private_binding_starts(&artifact.abi, stage, count)?;
+            assert!(circuit
+                .private_parameters
+                .iter()
+                .copied()
+                .take_while(|witness| witness.0 < private_end)
+                .eq((count..private_end).map(Witness)));
+            assert_eq!(
+                prepared_binding::prove(hash_lane, &circuit.opcodes, hidden),
+                Ok(()),
+                "{lane:?} {stage:?}"
+            );
+            prepared_binding::check_equality_mutation(hash_lane, &circuit.opcodes, hidden)?;
+            let source = stage.source_ref(lane);
+            let parsed = PublicInputs::try_copy_from_slice(source, &raw)
+                .map_err(|_| ClaimAcirError(ClaimAcirErrorReason::PublicInputDecoding))?;
+            assert_eq!(parsed.as_bytes(), raw);
+            assert_eq!(parsed.stage(), stage);
+            assert_eq!(parsed.circuit_ref(), source);
+            assert_decoded(stage, lane, &parsed)?;
+
+            // At each field, the first padding byte above the allowed numeric
+            // payload must be rejected even when every other field is valid.
+            for (field, width) in widths.into_iter().enumerate() {
+                let padding = field * FIELD_WIDTH + FIELD_WIDTH - width - 1;
+                raw[padding] = 1;
+                assert_eq!(
+                    PublicInputs::try_copy_from_slice(source, &raw)
+                        .err()
+                        .map(|error| error.reason()),
+                    Some(ZkErrorReason::InvalidProofEncoding),
+                    "{lane:?} {stage:?} field {field}"
+                );
+                raw[padding] = 0;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn public_arguments(abi: &noirc_abi::Abi) -> Result<Vec<(&str, &AbiType)>, ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    if abi.return_type.is_some() {
+        return Err(invalid);
+    }
+    let arguments: Vec<_> = abi
+        .parameters
+        .iter()
+        .filter(|parameter| parameter.is_public())
+        .map(|parameter| (parameter.name.as_str(), &parameter.typ))
+        .collect();
+    if let [("slot", AbiType::Struct { fields, .. })] = arguments.as_slice() {
+        return Ok(fields
+            .iter()
+            .map(|(name, typ)| (name.as_str(), typ))
+            .collect());
+    }
+    Ok(arguments)
+}
+
+fn private_binding_starts(
+    abi: &noirc_abi::Abi,
+    stage: Stage,
+    start: u32,
+) -> Result<([u32; 4], u32), ClaimAcirError> {
+    let invalid = ClaimAcirError(ClaimAcirErrorReason::InvalidAbi);
+    let arguments: Vec<_> = abi
+        .parameters
+        .iter()
+        .filter(|parameter| !parameter.is_public())
+        .map(|parameter| (parameter.name.as_str(), &parameter.typ))
+        .collect();
+    let (fields, spec): (Vec<_>, &[(&str, usize)]) = match stage {
+        Stage::SignedValidity | Stage::CurrentState => {
+            let [("witness", AbiType::Struct { fields, .. })] = arguments.as_slice() else {
+                return Err(invalid);
+            };
+            (
+                fields
+                    .iter()
+                    .map(|(name, typ)| (name.as_str(), typ))
+                    .collect(),
+                &[
+                    ("envelope_hash", 32),
+                    ("claims_root", 32),
+                    ("subject_x", 32),
+                    ("subject_y", 32),
+                ],
+            )
+        }
+        Stage::PublicClaim | Stage::PrivateClaim => (
+            arguments,
+            &[
+                ("envelope_hash", 32),
+                ("merkle_root", 32),
+                ("issuer_subject_bind_sig", 64),
+                ("pk_subject_x", 32),
+                ("pk_subject_y", 32),
+            ],
+        ),
+        Stage::IssuerEnvelope | Stage::ClaimRoot => (
+            arguments,
+            &[
+                ("envelope_hash", 32),
+                ("claims_root", 32),
+                ("pk_subject_x", 32),
+                ("pk_subject_y", 32),
+            ],
+        ),
+    };
+    let prefix = fields.get(..spec.len()).ok_or(invalid)?;
+    let mut cursor = start;
+    let mut starts = Vec::new();
+    for ((name, actual), (expected, size)) in prefix.iter().zip(spec) {
+        if name != expected || !FieldValue::Bytes(*size, 0).matches(actual) {
+            return Err(invalid);
+        }
+        if *size == 32 {
+            starts.push(cursor);
+        }
+        cursor = cursor
+            .checked_add(u32::try_from(*size).map_err(|_| invalid)?)
+            .ok_or(invalid)?;
+    }
+    Ok((starts.try_into().map_err(|_| invalid)?, cursor))
+}
+
+#[derive(Clone, Copy)]
+enum FieldValue {
+    Bytes(usize, u8),
+    Byte(u8),
+    U32(u32),
+    U64(u64),
+}
+
+impl FieldValue {
+    fn matches(self, actual: &AbiType) -> bool {
+        fn unsigned(actual: &AbiType, bits: u32) -> bool {
+            matches!(actual, AbiType::Integer { sign: Sign::Unsigned, width } if *width == bits)
+        }
+        match self {
+            Self::Bytes(size, _) => {
+                matches!(actual, AbiType::Array { length, typ } if usize::try_from(*length) == Ok(size) && unsigned(typ, 8))
+            }
+            Self::Byte(_) => unsigned(actual, 8),
+            Self::U32(_) => unsigned(actual, 32),
+            Self::U64(_) => unsigned(actual, 64),
+        }
+    }
+}
+
+fn layout(stage: Stage) -> Vec<(&'static str, FieldValue)> {
+    use FieldValue::{Byte, Bytes, U32, U64};
+    let structured = matches!(stage, Stage::SignedValidity | Stage::CurrentState);
+    let mut layout = vec![
+        (
+            if structured {
+                "issuer_x"
+            } else {
+                "pk_issuer_x"
+            },
+            Bytes(32, 1),
+        ),
+        (
+            if structured {
+                "issuer_y"
+            } else {
+                "pk_issuer_y"
+            },
+            Bytes(32, 2),
+        ),
+        ("holder_x", Bytes(32, 3)),
+        ("holder_y", Bytes(32, 4)),
+        ("token_nonce", Bytes(32, 5)),
+        ("prepared_from", U64(PREPARED_FROM)),
+        ("prepared_until", U64(PREPARED_UNTIL)),
+        ("credential_binding", Bytes(32, 6)),
+    ];
+    if matches!(stage, Stage::PublicClaim | Stage::PrivateClaim) {
+        layout.extend([
+            ("val_len", U32(64)),
+            ("val_pub", Bytes(64, 7)),
+            ("name_hash", Bytes(32, 8)),
+        ]);
+    }
+    if stage == Stage::CurrentState {
+        layout.extend([
+            ("status_root", Bytes(32, 9)),
+            ("status_length", U64(STATUS_LENGTH)),
+        ]);
+    }
+    if structured {
+        layout.extend([
+            ("status_list_id", Bytes(32, 10)),
+            ("status_url_hash", Bytes(32, 11)),
+            ("status_purpose", Byte(2)),
+        ]);
+    }
+    layout
+}
+
+fn value_bytes<const N: usize>(tag: u8) -> [u8; N] {
+    let mut result = [tag; N];
+    for (position, byte) in (0_u8..).zip(&mut result) {
+        *byte = tag.wrapping_add(position);
+    }
+    result
+}
+
+fn encode(layout: &[(&str, FieldValue)]) -> (Vec<u8>, Vec<usize>) {
+    let mut raw = Vec::new();
+    let mut widths = Vec::new();
+    let mut write = |payload: &[u8]| {
+        let mut field = [0; FIELD_WIDTH];
+        field[FIELD_WIDTH - payload.len()..].copy_from_slice(payload);
+        raw.extend_from_slice(&field);
+        widths.push(payload.len());
+    };
+    for (_, value) in layout {
+        match *value {
+            FieldValue::Bytes(size, tag) => {
+                for byte in value_bytes::<64>(tag).into_iter().take(size) {
+                    write(&[byte]);
+                }
+            }
+            FieldValue::Byte(value) => write(&[value]),
+            FieldValue::U32(value) => write(&value.to_be_bytes()),
+            FieldValue::U64(value) => write(&value.to_be_bytes()),
+        }
+    }
+    (raw, widths)
+}
+
+fn assert_decoded(stage: Stage, lane: Lane, inputs: &PublicInputs) -> Result<(), ClaimAcirError> {
+    let error = |_| ClaimAcirError(ClaimAcirErrorReason::PublicInputDecoding);
+    let suite = ZkProofSuite::PRODUCTION;
+    let join = inputs.join(suite).map_err(error)?;
+    assert_eq!(join.credential_hash_algorithm, lane);
+    assert_eq!(join.proof_suite, suite);
+    assert_eq!(join.issuer_key.x, value_bytes(1));
+    assert_eq!(join.issuer_key.y, value_bytes(2));
+    assert_eq!(join.holder_key.x, value_bytes(3));
+    assert_eq!(join.holder_key.y, value_bytes(4));
+    assert_eq!(join.token_nonce, value_bytes(5));
+    assert_eq!(join.credential_binding, value_bytes(6));
+    assert_eq!(join.proof_window.valid_from_unix(), PREPARED_FROM);
+    assert_eq!(join.proof_window.valid_until_unix(), PREPARED_UNTIL);
+    if matches!(stage, Stage::PublicClaim | Stage::PrivateClaim) {
+        inputs
+            .validate_claim(&value_bytes(8), &value_bytes::<64>(7))
+            .map_err(error)?;
+    }
+    if matches!(stage, Stage::SignedValidity | Stage::CurrentState) {
+        let pointer = inputs.status_list_pointer().map_err(error)?;
+        assert_eq!(pointer.list_id, value_bytes(10));
+        assert_eq!(pointer.url_hash, value_bytes(11));
+        assert_eq!(pointer.purpose, ZkIssuerStatusPurpose::Suspension);
+        if stage == Stage::CurrentState {
+            let feed = inputs.status_feed().map_err(error)?;
+            assert_eq!(feed.root, value_bytes(9));
+            assert_eq!(feed.length, STATUS_LENGTH);
+            assert_eq!(feed.list_id, pointer.list_id);
+            assert_eq!(feed.url_hash, pointer.url_hash);
+            assert_eq!(feed.purpose, pointer.purpose);
+        }
+    }
+    Ok(())
+}
