@@ -53,7 +53,7 @@ uses its single-claim stage.
 | Credential-subject claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization, and single-claim issuer-subject, session, and credential bindings, value digest, and Merkle membership. The four-claim checker covers authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
 | Private-persona claim v1 | 10 | In both lanes, the checker covers session, envelope, and root authorization and the single claim's issuer-subject signature, subject-to-persona link, subject separation, request bindings, value digest, and Merkle path. The four-claim checker covers the same authorization, count, slot constraints, ordering, each active claim's digest and membership, and the exact bundle transcript and digest. |
 | Persona credential evidence v1 | 12 | All stages have compiled public-input layout, credential-binding, nonzero-input, and prepared-interval checks. The checker covers issuer, subject link, and hidden persona authorization signatures. Both claim variants have compiled key-role separation and claim membership checks. Signed validity and current state have exact status transcript, time and index checks. Current state verifies the selected bit, canonical path depth, and public status root. |
-| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
+| Common credential root v1 | 14 | Rust verifies exact pins for the nine-slot composition and checks request, role, and snapshot joins. The compiled checker covers the raw ABIs, required nonzero inputs, claim and session authorizations, claim membership, subject and root joins, root attestation and active-set membership, issuer credential status, and the credential binding shared by claim, lineage, and status. It also covers lineage derivation and reserved-leaf membership in the issuer-signed root. |
 
 ### Production decisions
 
@@ -935,6 +935,29 @@ and the issuer-status key, list pointer, binding, and validation time.
 ```sh
 scripts/check-claim-acir.sh /absolute/path/to/nargo common-root
 ```
+
+### Common credential root input guards
+
+Each of the seven raw circuits per lane and the reused private-persona
+session requires a nonzero challenge, audience hash, and transaction-data
+hash. The compiled checker maps the guards to the ABI witnesses established
+by the same layout check. It substitutes zero for one required input at a
+time and requires an ACIR equation that contradicts the substitution.
+Removing that equation must defeat the corresponding check.
+
+| Circuit stage | Additional nonzero inputs checked |
+| --- | --- |
+| Root attestation | Attestation authority key, wallet root, and assurance policy ID |
+| Root status | Wallet root, attestation ID, and public active-set root |
+| Lineage | Wallet root, issuer and subject keys, envelope hash, claims root, relationship DID hash, and relationship nonce |
+| Issuer credential status | Issuer key, envelope hash, and claims root |
+| Public and private persona claims | Issuer, subject, and persona keys, envelope hash, and claims root |
+| Public and private persona sessions | Persona key in its corresponding public or private witness position |
+
+A key guard requires at least one nonzero byte across both coordinates.
+The signature checks establish the required use of those coordinates.
+Claim and join salt guards are checked with their respective membership
+and transcript equations.
 
 ### Common credential root claim membership and subject join
 

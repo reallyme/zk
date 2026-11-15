@@ -35,6 +35,8 @@ mod equations;
 mod fixed_transcript;
 #[path = "merkle/inner.rs"]
 pub(super) mod inner;
+#[path = "merkle/input_guards.rs"]
+pub(super) mod input_guards;
 #[path = "merkle/mutations.rs"]
 mod mutations;
 #[path = "merkle/poseidon.rs"]

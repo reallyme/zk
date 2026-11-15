@@ -13,14 +13,24 @@ use super::merkle::HashLane;
 pub(super) struct ClaimAcirError(pub(super) ClaimAcirErrorReason);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PreparedInput {
+pub(super) enum NonzeroInput {
     IssuerKey,
     HolderKey,
     SubjectKey,
     PersonaKey,
+    AttestationAuthorityKey,
     EnvelopeHash,
     ClaimsRoot,
     TokenNonce,
+    Challenge,
+    AudienceHash,
+    TransactionDataHash,
+    WalletRoot,
+    AssurancePolicy,
+    AttestationId,
+    ActiveStatusRoot,
+    RelationshipDidHash,
+    RelationshipNonce,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,7 +115,7 @@ pub(super) enum ClaimAcirErrorReason {
         witness: u32,
     },
     InvalidPreparedBindingHash,
-    MissingPreparedNonzeroInput(PreparedInput),
+    MissingNonzeroInput(NonzeroInput),
     MissingPreparedIntervalOrder,
     MissingPreparedHolderPersonaSeparation,
     InvalidPreparedHolderSignature,

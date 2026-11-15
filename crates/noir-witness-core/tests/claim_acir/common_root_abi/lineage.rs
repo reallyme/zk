@@ -7,12 +7,14 @@ use noirc_abi::{Abi, AbiType};
 use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm as Lane;
 
 use crate::{
+    error::NonzeroInput,
     layout::{CLAIM_TREE_DEPTH, DIGEST_BYTES, SALT_BYTES, SIGNATURE_BYTES},
     merkle::{
         common_credential_binding,
         common_root_joins::{self, RootJoinInputs},
         common_root_lineage,
         common_root_subject_join::{self, SubjectJoinInputs},
+        input_guards::InputGuards,
         prepared_authorization::Signer,
     },
     ClaimAcirError,
@@ -26,6 +28,7 @@ pub(super) fn check_bindings(
     circuit: &Circuit<FieldElement>,
     public_count: u32,
     public: &Probe,
+    guards: &InputGuards<'_>,
 ) -> Result<(), ClaimAcirError> {
     let mut private = abi
         .parameters
@@ -85,6 +88,19 @@ pub(super) fn check_bindings(
     {
         return Err(invalid_abi());
     }
+    let issuer = [
+        public.witness_start("issuer_x")?,
+        public.witness_start("issuer_y")?,
+    ];
+    guards.check_key(NonzeroInput::IssuerKey, issuer)?;
+    guards.check_key(NonzeroInput::SubjectKey, subject)?;
+    guards.check_digests([
+        (NonzeroInput::WalletRoot, public_count),
+        (NonzeroInput::EnvelopeHash, envelope),
+        (NonzeroInput::ClaimsRoot, root),
+        (NonzeroInput::RelationshipDidHash, did_hash),
+        (NonzeroInput::RelationshipNonce, relationship_nonce),
+    ])?;
     let leaf_index = Witness(cursor);
     let path_length = Witness(cursor.checked_add(1).ok_or(invalid_abi())?);
     let path_start = path_length.0.checked_add(1).ok_or(invalid_abi())?;
@@ -121,10 +137,6 @@ pub(super) fn check_bindings(
         },
     )?;
     let lane = hash_lane(lane)?;
-    let issuer = [
-        public.witness_start("issuer_x")?,
-        public.witness_start("issuer_y")?,
-    ];
     let [issuer_x, issuer_y] = issuer;
     common_root_lineage::check(
         lane,

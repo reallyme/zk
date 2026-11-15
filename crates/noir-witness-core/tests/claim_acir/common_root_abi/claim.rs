@@ -8,9 +8,11 @@ use reallyme_zk_api::circuits::{ZkCircuitRef, ZkCircuitStage as Stage};
 
 use crate::{
     check_membership,
+    error::NonzeroInput,
     layout::{ClaimMembershipInputs, SIGNATURE_BYTES},
     merkle::{
         common_credential_binding, common_root_claim_rules, common_root_subject_join,
+        input_guards::InputGuards,
         prepared_authorization::Signer,
         prepared_signatures::{self, Edge},
         request_session::{self, Authority},
@@ -26,6 +28,7 @@ pub(super) fn check(
     circuit: &Circuit<FieldElement>,
     public_count: u32,
     public: &Probe,
+    guards: &InputGuards<'_>,
 ) -> Result<(), ClaimAcirError> {
     let signature_bytes = usize::try_from(SIGNATURE_BYTES).map_err(|_| invalid_abi())?;
     let mut private = abi.parameters.iter().filter(|param| !param.is_public());
@@ -85,6 +88,17 @@ pub(super) fn check(
     {
         return Err(invalid_abi());
     }
+    let issuer = [
+        public.witness_start("pk_issuer_x")?,
+        public.witness_start("pk_issuer_y")?,
+    ];
+    guards.check_key(NonzeroInput::IssuerKey, issuer)?;
+    guards.check_key(NonzeroInput::SubjectKey, subject)?;
+    guards.check_key(NonzeroInput::PersonaKey, coordinates)?;
+    guards.check_digests([
+        (NonzeroInput::EnvelopeHash, envelope),
+        (NonzeroInput::ClaimsRoot, root),
+    ])?;
     let inputs = ClaimMembershipInputs::from_abi_tail(
         abi,
         circuit,
@@ -142,10 +156,7 @@ pub(super) fn check(
         lane,
         &circuit.opcodes,
         common_credential_binding::Inputs {
-            issuer: [
-                public.witness_start("pk_issuer_x")?,
-                public.witness_start("pk_issuer_y")?,
-            ],
+            issuer,
             envelope,
             root,
             request: join.request,

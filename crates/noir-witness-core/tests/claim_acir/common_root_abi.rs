@@ -18,8 +18,9 @@ use reallyme_zk_api::{
 };
 
 use super::{
-    claim_circuit, load_artifact, merkle::HashLane, ClaimAcirError, ClaimAcirErrorReason,
-    CIRCUITS_ROOT_ENV,
+    claim_circuit, load_artifact,
+    merkle::{input_guards::InputGuards, HashLane},
+    ClaimAcirError, ClaimAcirErrorReason, CIRCUITS_ROOT_ENV,
 };
 
 #[path = "common_root_abi/attestation.rs"]
@@ -140,23 +141,29 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 .private_parameters
                 .iter()
                 .all(|witness| witness.0 >= count));
+            let guards = InputGuards::new(&circuit.opcodes);
+            assert_eq!(
+                guards.check_request(fields.request()?),
+                Ok(()),
+                "{source:?} nonzero request fields"
+            );
             if stage == Stage::RootAttestation {
                 assert_eq!(
-                    attestation::check(&artifact.abi, circuit, count, &fields),
+                    attestation::check(&artifact.abi, circuit, count, &fields, &guards),
                     Ok(()),
                     "{source:?} attestation signature and joins"
                 );
             }
             if stage == Stage::RootStatus {
                 assert_eq!(
-                    attestation::check_active_set(&artifact.abi, circuit, count, &fields),
+                    attestation::check_active_set(&artifact.abi, circuit, count, &fields, &guards),
                     Ok(()),
                     "{source:?} active-set membership and joins"
                 );
             }
             if stage == Stage::IssuerCredentialStatus {
                 assert_eq!(
-                    issuer_status::check(lane, &artifact.abi, circuit, count, &fields),
+                    issuer_status::check(lane, &artifact.abi, circuit, count, &fields, &guards),
                     Ok(()),
                     "{source:?} issuer-status signature, membership, and credential binding"
                 );
@@ -166,21 +173,21 @@ fn common_root_acir_matches_raw_public_input_layouts() -> Result<(), ClaimAcirEr
                 Stage::PublicPersonaClaim | Stage::PrivatePersonaClaim
             ) {
                 assert_eq!(
-                    claim::check(source, &artifact.abi, circuit, count, &fields),
+                    claim::check(source, &artifact.abi, circuit, count, &fields, &guards),
                     Ok(()),
                     "{source:?} claim membership, joins, and authorization"
                 );
             }
             if matches!(stage, Stage::PublicSession | Stage::Session) {
                 assert_eq!(
-                    session::check(lane, stage, &artifact.abi, circuit, count, &fields),
+                    session::check(lane, stage, &artifact.abi, circuit, count, &fields, &guards),
                     Ok(()),
                     "{source:?} authorized persona session"
                 );
             }
             if stage == Stage::Lineage {
                 assert_eq!(
-                    lineage::check_bindings(lane, &artifact.abi, circuit, count, &fields),
+                    lineage::check_bindings(lane, &artifact.abi, circuit, count, &fields, &guards),
                     Ok(()),
                     "{source:?} lineage derivation, membership, and bindings"
                 );

@@ -6,9 +6,10 @@ use acir::{circuit::Circuit, native_types::Witness, FieldElement};
 use noirc_abi::{Abi, AbiType};
 
 use crate::{
+    error::NonzeroInput,
     layout::{DIGEST_BYTES, SIGNATURE_BYTES},
     merkle::{
-        common_root_attestation, common_root_joins, inner::status_tree,
+        common_root_attestation, common_root_joins, inner::status_tree, input_guards::InputGuards,
         prepared_authorization::Signer,
     },
     ClaimAcirError,
@@ -21,6 +22,7 @@ pub(super) fn check(
     circuit: &Circuit<FieldElement>,
     count: u32,
     public: &Probe,
+    guards: &InputGuards<'_>,
 ) -> Result<(), ClaimAcirError> {
     let signature_bytes = usize::try_from(SIGNATURE_BYTES).map_err(|_| invalid_abi())?;
     let [root, issued, expires, epoch, signature, salt] = private_fields(
@@ -56,6 +58,14 @@ pub(super) fn check(
         presentation_expires: Witness(public.witness_start("presentation_expiry_unix")?),
         joins: join_inputs(public, root, salt)?,
     };
+    guards.check_key(
+        NonzeroInput::AttestationAuthorityKey,
+        [inputs.authority.x, inputs.authority.y],
+    )?;
+    guards.check_digests([
+        (NonzeroInput::WalletRoot, root),
+        (NonzeroInput::AssurancePolicy, inputs.policy),
+    ])?;
     common_root_attestation::check(&circuit.opcodes, inputs)
 }
 
@@ -64,6 +74,7 @@ pub(super) fn check_active_set(
     circuit: &Circuit<FieldElement>,
     count: u32,
     public: &Probe,
+    guards: &InputGuards<'_>,
 ) -> Result<(), ClaimAcirError> {
     let invalid = invalid_abi();
     let [root, id, salt, index, length] = private_fields(
@@ -110,6 +121,12 @@ pub(super) fn check_active_set(
     {
         return Err(invalid);
     }
+    let active_status_root = public.witness_start("active_status_root")?;
+    guards.check_digests([
+        (NonzeroInput::WalletRoot, root),
+        (NonzeroInput::AttestationId, id),
+        (NonzeroInput::ActiveStatusRoot, active_status_root),
+    ])?;
     let after_status = common_root_joins::check_status_joins(
         &circuit.opcodes,
         join_inputs(public, root, salt)?,
@@ -119,7 +136,7 @@ pub(super) fn check_active_set(
     status_tree::check_active_set(
         membership,
         status_tree::ActiveSetInputs {
-            root_start: public.witness_start("active_status_root")?,
+            root_start: active_status_root,
             attestation_id: id,
             status_index: Witness(index),
             path_length: Witness(length),

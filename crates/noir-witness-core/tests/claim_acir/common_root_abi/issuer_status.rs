@@ -7,10 +7,12 @@ use noirc_abi::{Abi, AbiType};
 use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm as Lane;
 
 use crate::{
+    error::NonzeroInput,
     layout::{DIGEST_BYTES, SIGNATURE_BYTES},
     merkle::{
         common_credential_binding,
         inner::{status_bit, status_depth, status_purpose, status_tree},
+        input_guards::InputGuards,
         prepared_authorization::Signer,
         signed_status::{self, SignedStatusInputs, StatusScope},
     },
@@ -25,6 +27,7 @@ pub(super) fn check(
     circuit: &Circuit<FieldElement>,
     count: u32,
     public: &Probe,
+    guards: &InputGuards<'_>,
 ) -> Result<(), ClaimAcirError> {
     let [envelope, root, signature, from, until, index, chunk, length] =
         private_fields(abi, circuit, count)?;
@@ -36,6 +39,11 @@ pub(super) fn check(
         public.witness_start("issuer_x")?,
         public.witness_start("issuer_y")?,
     ];
+    guards.check_key(NonzeroInput::IssuerKey, issuer)?;
+    guards.check_digests([
+        (NonzeroInput::EnvelopeHash, envelope),
+        (NonzeroInput::ClaimsRoot, root),
+    ])?;
     let [x, y] = issuer;
     let now = Witness(public.witness_start("verifier_now")?);
     let expiry = Witness(public.witness_start("presentation_expiry")?);
