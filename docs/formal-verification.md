@@ -15,8 +15,8 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | The attestation workflow requires the constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same reviewed index. Qualify a reviewed release in the hosted workflow and check interruption and retry behavior. |
 | P1 | Encodings and domain separation | The shared wire gate covers exact proof packages, manifests, and release indexes. Extend the generated-field proofs to nested owners and compose the prepared request and authentication handlers and merge-loop contracts with their canonical re-encoding gates. Check cross-version separation and account for intentionally shared transcripts. |
 | P1 | Privacy boundaries | Extend the disclosure sets and paired witness checks to the remaining modes, including SDK exports and diagnostics. Trace hidden subject, persona, and status-index witnesses into the intended derived values. Verify one-time key freshness, role separation, and shared-status policy. Analyze unlinkability across repeated requests under an explicit issuer, verifier, and status observer model. |
-| P1 | Hash-lane agreement | The nine-slot common-root presentation has paired compiled witnesses and linked checks for cross-lane substitution. Extend these checks to the baseline compact and prepared presentations, including their shared public-input layouts and lane-specific commitments. |
-| P1 | Witness builders | Typed reference checks cover the four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend typed comparisons to the remaining baseline and prepared credential stages. Existing retained fixtures test witness parity with Noir across supported circuits. |
+| P1 | Hash-lane agreement | The baseline compact and nine-slot common-root presentations have paired compiled witnesses and reject foreign-lane stage admission. The common-root checks include linked cryptographic rejection. Extend the paired checks to prepared presentations and the linked substitution checks to baseline and prepared stages. |
+| P1 | Witness builders | Typed reference checks cover the baseline compact and four-claim stages, prepared claims and status, and the common-root composition's circuit sources. Extend independent typed comparisons to the prepared issuer-envelope and claim-root stages. Retained fixtures also check witness parity with Noir across supported circuits. |
 | P1 | Verification resource bounds | Extend the bounds and early-rejection checks to the remaining resource limits and operation families. Measure worst-case accepted work and queueing under deployment concurrency, and exercise service cancellation in addition to the checked caller deadline and retry behavior. |
 | P2 | FFI and SDK contracts | Model length and status mapping, ownership transfer, and single release on success or partial failure where Rust can express the contract. Use native sanitizer and conformance tests for the linked library, Swift and Kotlin facades. Check the TypeScript and WASM adapters against the same public input and rejection vectors. |
 
@@ -178,6 +178,33 @@ salts, a changed direction, shortened paths, lengths 0 and 65, index 64, and
 a mismatched credential binding. The reference uses SHA-256 and the pinned
 Poseidon2 permutation. The fixture path exercises the generic witness
 executor. Production typed witness builders have their own parity checks.
+
+### Paired baseline claim presentations
+
+The `baseline-paired` scope independently derives and signs both lanes'
+session, envelope, credential-root, and claim transcripts for the same
+synthetic request and keys. The subject and private-persona profiles each
+open a one-byte claim at leaf zero and a 64-byte claim at the last leaf of
+a different issuer-signed root. The expiry exercises the unsigned 64-bit
+encoding with distinct bytes. The production typed builders preserve the
+complete public and private ABI inputs in all 32 solved stage witnesses.
+
+Corresponding public inputs agree after accounting for the separately
+derived session, envelope, and credential bindings. The original field
+streams round-trip byte for byte through the production compact codec.
+The bundle constructor and statement decoder check the exact issuer,
+disclosed name and value, expiry, session link, and credential binding.
+Both profiles omit the persona key. In each lane and profile, the structural
+check rejects each foreign-lane stage, a root or claim from the other
+signed root, and a changed request nonce. This check ends at the structural
+boundary. A separate Kani harness checks the selected manifest in both
+lanes, both profiles, and all four stages. It rejects an otherwise exact
+reference with only the lane changed, even when the manifest digest and
+suite agree. Linked verification has its own release evidence.
+
+Sealed qualification requires paired evidence for all 16 baseline circuits.
+Each record must match the independent constraint record's source closure,
+dependency digest, program bytes, and pinned key for the same reviewed index.
 
 ## Initial circuit statement
 

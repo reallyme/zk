@@ -19,7 +19,7 @@ export REALLYME_ZK_ACIR_INDEX_SHA256="$4"
 # release. A subset of passing scopes is insufficient release evidence.
 stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/reallyme-release-acir.XXXXXXXX")"
 trap 'rm -rf -- "$stage_dir"' EXIT
-for scope in claim split-authorization private-claim bundle bundle-hash prepared common-root; do
+for scope in claim split-authorization private-claim baseline-paired bundle bundle-hash prepared common-root; do
   "$root/scripts/check-claim-acir.sh" "$1" "$scope" |
     tee -a "$stage_dir/checks.log" |
     awk -F '\t' '$1 != "acir-v1" { print }' >&2

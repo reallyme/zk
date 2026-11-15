@@ -308,6 +308,11 @@ fn covers(scope: &str, circuit: ZkCircuitRef) -> bool {
                 Stage::CredentialEnvelope | Stage::CredentialRoot,
             )
             | (
+                "baseline-paired",
+                Family::CredentialSubjectClaimV1 | Family::PrivatePersonaClaimV1,
+                Stage::Session | Stage::CredentialEnvelope | Stage::CredentialRoot | Stage::Claim,
+            )
+            | (
                 "bundle" | "bundle-hash",
                 Family::CredentialSubjectClaimV1 | Family::PrivatePersonaClaimV1,
                 Stage::ClaimBundle4,

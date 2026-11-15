@@ -1572,6 +1572,7 @@ dependencies = [
  "noirc_artifacts",
  "p256",
  "reallyme-zk-api",
+ "reallyme-zk-backend-bb",
  "rmp-serde",
  "secrecy",
  "serde",

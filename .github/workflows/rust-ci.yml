@@ -1115,6 +1115,10 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" private-claim
 
+      - name: Check paired baseline statements across hash lanes
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" baseline-paired
+
       - name: Verify compiled four-claim authorization, ordering, and membership
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" bundle

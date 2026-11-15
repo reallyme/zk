@@ -6,10 +6,11 @@ use super::{
     check_pin, covers, validate_scope, ArtifactPin, Digest32, Reason, SourcePin, ZkCircuitRef,
 };
 
-const SCOPES: [(&str, usize); 7] = [
+const SCOPES: [(&str, usize); 8] = [
     ("claim", 2),
     ("split-authorization", 10),
     ("private-claim", 2),
+    ("baseline-paired", 16),
     ("bundle", 4),
     ("bundle-hash", 4),
     ("prepared", 12),

@@ -12,6 +12,7 @@ const diagnosticRecords = 8;
 const vectorSets = 4;
 const vectorsPerSet = "18";
 const compactProfiles = new Set(["credential_subject_claim_v1", "private_persona_claim_v1"]);
+const compactStages = new Set(["session", "credential_envelope", "credential_root", "claim"]);
 const lanes = new Set(["poseidon2", "sha256"]);
 
 function records(text) {
@@ -20,6 +21,7 @@ function records(text) {
 
 export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256) {
   const constraints = new Map();
+  const pairedBaseline = new Map();
   const diagnostics = new Set();
   const linkedCircuits = new Set();
   const verifiedVectors = new Set();
@@ -41,9 +43,27 @@ export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha2
       }
       diagnostics.add(diagnostic);
     } else {
-      if (!digest.test(key) || constraints.has(circuit)) return false;
-      constraints.set(circuit, { program, key });
+      if (!digest.test(key)) return false;
+      const evidence = { closure, dependencies, program, key };
+      if (scope === "baseline-paired") {
+        const [, profile, stage] = circuit.split(":");
+        if (!compactProfiles.has(profile) || !compactStages.has(stage) || pairedBaseline.has(circuit)) {
+          return false;
+        }
+        pairedBaseline.set(circuit, evidence);
+      } else {
+        if (constraints.has(circuit)) return false;
+        constraints.set(circuit, evidence);
+      }
     }
+  }
+  // The paired run supplements the independent constraint checks. Both must
+  // identify the same artifact and source closure for each compact circuit.
+  if (pairedBaseline.size !== compactProfiles.size * compactStages.size * lanes.size) return false;
+  for (const [circuit, paired] of pairedBaseline) {
+    const primary = constraints.get(circuit);
+    if (!primary || primary.closure !== paired.closure || primary.dependencies !== paired.dependencies ||
+        primary.program !== paired.program || primary.key !== paired.key) return false;
   }
   for (const row of records(linked)) {
     if (row[0] === "vectors-v1") {

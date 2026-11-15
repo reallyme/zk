@@ -360,6 +360,8 @@ fn value<T: serde::Serialize>(input: T) -> Result<Value, ClaimAcirError> {
 fn fixture_error() -> ClaimAcirError {
     ClaimAcirError(Reason::InvalidReferenceFixture)
 }
+#[path = "reference_witnesses/baseline.rs"]
+mod baseline;
 #[path = "reference_witnesses/bundle.rs"]
 mod bundle;
 #[path = "reference_witnesses/common_root.rs"]

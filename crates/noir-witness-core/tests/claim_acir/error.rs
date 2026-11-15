@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::circuits::ZkCircuitStage;
+use reallyme_zk_api::{circuits::ZkCircuitStage, errors::ZkErrorReason};
 use reallyme_zk_noir_witness_core::WitnessErrorReason;
 use thiserror::Error;
 
@@ -43,6 +43,7 @@ pub(super) enum ClaimAcirErrorReason {
     PreparedStatusReferenceMismatch,
     StatusOpeningReferenceMismatch,
     CommonRootReferenceMismatch,
+    BaselineReferenceRejected(ZkErrorReason),
     PublicInputDecoding,
     UnsupportedField,
     MissingByteRange,

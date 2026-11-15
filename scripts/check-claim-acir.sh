@@ -37,6 +37,20 @@ case "$scope" in
     test_filter=private_persona_acir_
     expected_tests=2
     ;;
+  baseline-paired)
+    circuits=(
+      credential_subject_claim_v1/session
+      credential_subject_claim_v1/credential_envelope
+      credential_subject_claim_v1/credential_root
+      credential_subject_claim_v1/claim
+      private_persona_claim_v1/session
+      private_persona_claim_v1/credential_envelope
+      private_persona_claim_v1/credential_root
+      private_persona_claim_v1/claim
+    )
+    test_filter=baseline_paired_acir_
+    expected_tests=1
+    ;;
   bundle|bundle-hash)
     circuits=(
       credential_subject_claim_v1/claim_bundle_4
@@ -76,7 +90,7 @@ case "$scope" in
     test_filter=common_root_acir_
     expected_tests=3
     ;;
-  *) fail 'scope must be claim, split-authorization, private-claim, bundle, bundle-hash, prepared, or common-root' ;;
+  *) fail 'scope must be claim, split-authorization, private-claim, baseline-paired, bundle, bundle-hash, prepared, or common-root' ;;
 esac
 
 if [[ "$nargo" == --list-circuits ]]; then

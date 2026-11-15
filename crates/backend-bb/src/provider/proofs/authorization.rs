@@ -59,9 +59,9 @@ fn proof_identity_must_match_the_selected_manifest_with_its_type_and_suite() {
 }
 
 fn check_proof_identity() -> Result<(), ZkError> {
-    let profile = ZkClaimProofBundleKind::PrivatePersonaClaimV1;
-    let lane = ZkCredentialHashAlgorithm::Poseidon2;
-    let stage = ZkClaimProofBundleStage::Claim;
+    let profile = arbitrary_profile();
+    let lane = arbitrary_lane();
+    let stage = arbitrary_stage();
     let suite = ZkProofSuite::PRODUCTION;
     let mut pin: [u8; 32] = kani::any();
     pin[0] |= 1;
@@ -100,7 +100,23 @@ fn check_proof_identity() -> Result<(), ZkError> {
         && claims_manifest
         && bytes == pin;
     assert_eq!(result.is_ok(), exact);
+    let opposite_lane = match lane {
+        ZkCredentialHashAlgorithm::Sha256 => ZkCredentialHashAlgorithm::Poseidon2,
+        ZkCredentialHashAlgorithm::Poseidon2 => ZkCredentialHashAlgorithm::Sha256,
+        _ => return Err(ZkError::new(ZkErrorReason::UnsupportedCircuit)),
+    };
+    let lane_only_mismatch = request_profile == profile
+        && request_stage == stage
+        && reference == profile.source_ref(opposite_lane, stage)
+        && request_suite == suite
+        && claims_manifest
+        && bytes == pin;
+    if lane_only_mismatch {
+        assert_eq!(result, Err(ZkError::new(ZkErrorReason::ArtifactMismatch)));
+    }
     kani::cover!(exact && result.is_ok());
+    kani::cover!(lane_only_mismatch && lane == ZkCredentialHashAlgorithm::Sha256);
+    kani::cover!(lane_only_mismatch && lane == ZkCredentialHashAlgorithm::Poseidon2);
     kani::cover!(bytes == pin && !claims_manifest && result.is_err());
     Ok(())
 }
