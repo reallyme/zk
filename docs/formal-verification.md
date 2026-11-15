@@ -337,6 +337,29 @@ CARGO_NET_OFFLINE=true cargo kani -p reallyme-identity-openid4vp-product-store \
   --lib --harness session_lease::proofs --jobs 2 --output-format terse
 ```
 
+## Authenticated response-code recovery
+
+An Identity verifier host can persist the launch with
+`store_authorization_request_launch_with_recovery` and deliver the issued
+secret to the authenticated launch owner over a separate channel. The
+encrypted store retains a digest scoped to that launch key. The durable
+response transaction moves the digest into the response record with the
+original code, consumes the reservation, and clears its response key.
+
+`recover_response_code` checks the session scope and secret against the
+committed receipt before returning the original, unexpired code. The lookup
+does not accept a presentation or release a pending follow-back result.
+Launches enrolled before recovery credentials were supported cannot acquire
+recovery rights retroactively. The v8 store format reserves receipts for new
+enrollments and preserves the replay ledger when reading v7 snapshots.
+
+Kani models the outcomes of atomic replacement and checks that an authorized
+lookup after restart returns exactly the original code. An absent commit,
+missing or different digest, or expired response yields no code. The nonce
+and session remain spent. The proof assumes collision resistance for the
+recovery digest. A subprocess test exits after the real encrypted commit
+and before replying, then checks exact recovery and follow-back isolation.
+
 Run the same harnesses as CI with Kani 0.68.0 and locked dependencies.
 
 ```sh
