@@ -8,7 +8,7 @@ use crypto_hkdf::{DeriveRequest, HkdfInfo, HkdfInputKeyMaterial, HkdfSalt, HkdfS
 use crypto_sha2_256::digest as sha256;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     common_root::{ZkCommonCredentialRootClaimsCommitment, ZkCommonCredentialRootSubjectPublicKey},
@@ -72,6 +72,8 @@ pub struct ZkCommonCredentialRootPrivateLineageMaterial {
     relationship_did: Zeroizing<String>,
     nonce: Zeroizing<[u8; FIELD_BYTES]>,
 }
+
+impl ZeroizeOnDrop for ZkCommonCredentialRootPrivateLineageMaterial {}
 
 impl ZkCommonCredentialRootPrivateLineageMaterial {
     /// Admit private lineage inputs only when they reconstruct the prepared tree.

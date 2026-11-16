@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
-| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs, including Wallet credential records. Extend [root-assurance record](#wallet-root-assurance-attestation-record) evidence to the generated field handlers. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Extend the [root-assurance](#wallet-root-assurance-attestation-record) and [Wallet credential record](#wallet-credential-and-prepared-claim-records) evidence to the generated field handlers. Check the composition of every restored claim path with the reserved-lineage check. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
@@ -1036,6 +1036,64 @@ cover the corresponding circuit transcript.
 The combined constructor harness reached the two-minute local cap. The
 separate scalar and constructor proofs passed in about 33 and 56 seconds.
 The wire projection proof passed in about 71 seconds.
+
+### Wallet credential and prepared claim records
+
+The stored credential decoder uses the bounded streaming comparison at
+both protobuf layers. It admits format v2, a nonempty issuer envelope of
+at most 1 MiB, and a nonempty prepared-claim payload of at most 32 KiB.
+The entire envelope must equal the caller's authenticated envelope. The
+separate prepared payload has its own 32 KiB cap and requires format v1
+and 2 to 64 openings. Both parsers use 16 levels of recursion and a zero
+unknown-field budget.
+
+Kani quantifies over all version and length values for the header
+limits. The envelope comparison proof checks arbitrary byte sequences
+and lengths through 64 bytes, including unequal sequences of the same
+length and matching prefixes with different lengths. The size proof
+covers the full 1 MiB bound, and the larger comparison relies on Rust
+slice equality. Native tests compare an entire envelope at that bound
+and change its final byte.
+
+Prepared metadata requires the exact 32-byte issuer claims root and
+32-byte issuance binding. The lane check ranges over every protobuf
+enum value and both authenticated lanes. It accepts only the known
+SHA-256 or Poseidon2 value matching the caller's lane. Unknown and
+unspecified values have a typed encoding error once the fixed bindings
+match. Native restoration uses those authenticated values for the
+actual opening checks.
+
+For a fixed-width opening, Kani ranges over arbitrary name hashes,
+salts, up to 64 value bytes, every leaf index, and every byte in the
+six ordered siblings. The projection transfers the original value
+allocation and preserves each of those fields. The shared depth guard
+allows only six siblings. The fixed-array conversion checks exact
+16- and 32-byte widths and preserves the admitted bytes. Its proof
+ranges over input lengths through 64 bytes. Larger invalid widths
+rely on Rust's slice-to-array conversion contract. Native tests
+exercise wrong name, salt, and path widths and reject an overlong
+digest in each sibling position in both lanes.
+
+The lineage projection checks presence, the 32-byte root and nonce,
+and the relationship identifier's byte count through the 2,048-byte
+limit. It preserves both fixed fields and transfers the original UTF-8
+allocation. The generated owners erase the private fields left behind.
+Native vectors restore the original envelope, openings, and lineage
+under the correct lane, reject duplicate fields in either layer, and
+exercise a multibyte identifier at the byte cap. Substituting the
+issuer, subject, nonce, or claims binding fails at the corresponding
+restore boundary.
+
+The Wallet supplies authenticated decryption and a validated issuer
+receipt. The codec checks correspondence to those trusted inputs.
+The shared gate and projection proofs assume the pinned generated
+parser supplies its typed fields. Merkle hashing and lineage derivation
+are exercised by native tests and the compiled common-root checks.
+
+Attempts to combine malformed layouts, allocation cleanup, and exact
+field projection reached two-minute local caps. The fixed-width opening
+projection passed in about 81 seconds. The width and depth guards have
+separate proofs, with native regressions for their use inside the decoder.
 
 ### Bulk active-set publication
 

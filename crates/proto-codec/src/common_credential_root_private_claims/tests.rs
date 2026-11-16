@@ -28,6 +28,9 @@ use crate::wallet_stored_credential::{
     encode_wallet_stored_credential, ZkWalletStoredCredentialReason,
 };
 
+#[path = "tests/record_boundaries.rs"]
+mod record_boundaries;
+
 fn prepared() -> reallyme_zk_api::common_root::ZkCommonCredentialRootClaimsCommitment {
     let lineage = derive_common_credential_root_v1_lineage(
         &[1_u8; 32],
@@ -153,6 +156,12 @@ fn encrypted_poseidon2_wallet_record_requires_the_signed_issuer_lane() {
     assert_eq!(
         restored.prepared_claims().credential_hash_algorithm(),
         ZkCredentialHashAlgorithm::Poseidon2
+    );
+    assert_eq!(restored.credential_envelope_pb(), credential);
+    assert_exact_openings(&claims, restored.prepared_claims());
+    assert_eq!(
+        restored.private_lineage().relationship_did(),
+        "did:me:issuer-relationship"
     );
     let wrong_lane = decode_wallet_stored_credential_for_lane(
         &encoded,
@@ -336,10 +345,13 @@ fn wallet_record_payload_round_trips_only_for_the_authenticated_credential() {
     )
     .expect("exact credential and private claims decode");
     assert_eq!(restored.credential_envelope_pb(), credential);
-    assert_eq!(restored.prepared_claims().root(), claims.root());
-    assert_eq!(restored.prepared_claims().openings().len(), 2);
+    assert_exact_openings(&claims, restored.prepared_claims());
     assert_eq!(restored.private_lineage().root(), &[1_u8; 32]);
     assert_eq!(restored.private_lineage().nonce(), &[6_u8; 32]);
+    assert_eq!(
+        restored.private_lineage().relationship_did(),
+        lineage.relationship_did()
+    );
 
     let error = decode_wallet_stored_credential(
         &encoded,
@@ -383,6 +395,25 @@ fn wallet_record_payload_round_trips_only_for_the_authenticated_credential() {
         error.reason(),
         ZkWalletStoredCredentialReason::PrivateClaimMismatch
     );
+}
+
+fn assert_exact_openings(
+    original: &reallyme_zk_api::common_root::ZkCommonCredentialRootClaimsCommitment,
+    restored: &reallyme_zk_api::common_root::ZkCommonCredentialRootClaimsCommitment,
+) {
+    assert_eq!(restored.root(), original.root());
+    assert_eq!(
+        restored.credential_hash_algorithm(),
+        original.credential_hash_algorithm()
+    );
+    assert_eq!(restored.openings().len(), original.openings().len());
+    for (expected, actual) in original.openings().iter().zip(restored.openings()) {
+        assert_eq!(actual.name_hash(), expected.name_hash());
+        assert_eq!(actual.value(), expected.value());
+        assert_eq!(actual.salt(), expected.salt());
+        assert_eq!(actual.leaf_index(), expected.leaf_index());
+        assert_eq!(actual.siblings(), expected.siblings());
+    }
 }
 
 #[test]

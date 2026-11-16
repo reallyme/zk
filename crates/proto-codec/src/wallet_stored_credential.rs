@@ -8,7 +8,7 @@
 //! evidence, but encryption, key custody, and receipt verification belong to
 //! the Wallet. Neither this message nor its encoded bytes may be stored bare.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{Message, MessageField};
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm,
     common_root::{
@@ -19,10 +19,13 @@ use reallyme_zk_api::{
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use thiserror::Error;
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-use crate::common_credential_root_private_claims::{
-    decode_prepared_claims_for_lane, encode_prepared_claims,
+use crate::{
+    canonical,
+    common_credential_root_private_claims::{
+        decode_prepared_claims_for_lane, encode_prepared_claims,
+    },
 };
 
 /// Current wallet-encrypted ZK credential record format.
@@ -36,25 +39,7 @@ const MAX_STORED_CREDENTIAL_BYTES: usize = MAX_CREDENTIAL_ENVELOPE_PROTO_BYTES
     + MAX_COMMON_CREDENTIAL_ROOT_RELATIONSHIP_DID_BYTES
     + 1024;
 const PROTO_RECURSION_LIMIT: u32 = 16;
-
-// Encoding and decoding through Buffa allocate separate owned copies of the
-// encrypted-record plaintext. Keep the generated message behind an owner that
-// wipes both byte fields on normal return and on validation failures.
-struct SensitiveStoredMessage(pb::ZkWalletStoredCredential);
-
-impl Drop for SensitiveStoredMessage {
-    fn drop(&mut self) {
-        self.0.credential_pb.zeroize();
-        self.0.prepared_claims_pb.zeroize();
-        if let Some(lineage) = self.0.private_lineage.as_option_mut() {
-            lineage.root.zeroize();
-            lineage.relationship_did.zeroize();
-            lineage.nonce.zeroize();
-        }
-    }
-}
-
-impl ZeroizeOnDrop for SensitiveStoredMessage {}
+const LINEAGE_FIELD_BYTES: usize = 32;
 
 /// Stable, non-sensitive reason for rejecting wallet-private record bytes.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
@@ -95,6 +80,8 @@ pub struct ZkWalletStoredCredential {
     prepared_claims: ZkCommonCredentialRootClaimsCommitment,
     private_lineage: ZkCommonCredentialRootPrivateLineageMaterial,
 }
+
+impl ZeroizeOnDrop for ZkWalletStoredCredential {}
 
 impl ZkWalletStoredCredential {
     /// Borrow the original credential-envelope protobuf for issuer validation.
@@ -148,16 +135,16 @@ pub fn encode_wallet_stored_credential(
         .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateLineageMismatch))?;
     let encoded_claims = encode_prepared_claims(prepared_claims, issuance_binding)
         .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateClaimMismatch))?;
-    let mut message = SensitiveStoredMessage(pb::ZkWalletStoredCredential::default());
-    message.0.format_version = ZK_WALLET_STORED_CREDENTIAL_FORMAT_VERSION;
-    message.0.credential_pb = credential_envelope_pb.to_vec();
-    message.0.prepared_claims_pb = encoded_claims.to_vec();
+    let mut message = pb::ZkWalletStoredCredential::default();
+    message.format_version = ZK_WALLET_STORED_CREDENTIAL_FORMAT_VERSION;
+    message.credential_pb = credential_envelope_pb.to_vec();
+    message.prepared_claims_pb = encoded_claims.to_vec();
     let mut lineage_wire = pb::ZkCommonCredentialRootPrivateLineageMaterial::default();
     lineage_wire.root = private_lineage.root().to_vec();
     lineage_wire.relationship_did = private_lineage.relationship_did().to_owned();
     lineage_wire.nonce = private_lineage.nonce().to_vec();
-    message.0.private_lineage = MessageField::some(lineage_wire);
-    let bytes = Zeroizing::new(message.0.encode_to_vec());
+    message.private_lineage = MessageField::some(lineage_wire);
+    let bytes = Zeroizing::new(message.encode_to_vec());
     if bytes.len() > MAX_STORED_CREDENTIAL_BYTES {
         return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
     }
@@ -198,75 +185,112 @@ pub fn decode_wallet_stored_credential_for_lane(
     issuer_root: [u8; 32],
     issuance_binding: [u8; 32],
 ) -> Result<ZkWalletStoredCredential, ZkWalletStoredCredentialError> {
-    if plaintext.is_empty() || plaintext.len() > MAX_STORED_CREDENTIAL_BYTES {
+    if plaintext.is_empty() {
         return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
     }
-    let mut message = SensitiveStoredMessage(
-        DecodeOptions::new()
-            .with_recursion_limit(PROTO_RECURSION_LIMIT)
-            .with_element_memory_limit(MAX_STORED_CREDENTIAL_BYTES)
-            .with_max_message_size(MAX_STORED_CREDENTIAL_BYTES)
-            .with_unknown_field_limit(0)
-            .decode_from_slice::<pb::ZkWalletStoredCredential>(plaintext)
-            .map_err(|_| invalid(ZkWalletStoredCredentialReason::InvalidEncoding))?,
-    );
-    if Zeroizing::new(message.0.encode_to_vec()).as_slice() != plaintext {
-        return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
-    }
-    if message.0.format_version != ZK_WALLET_STORED_CREDENTIAL_FORMAT_VERSION
-        || message.0.credential_pb.is_empty()
-        || message.0.credential_pb.len() > MAX_CREDENTIAL_ENVELOPE_PROTO_BYTES
-        || message.0.credential_pb != expected_credential_envelope_pb
-        || message.0.prepared_claims_pb.is_empty()
-        || message.0.prepared_claims_pb.len() > MAX_PREPARED_CLAIMS_PROTO_BYTES
-    {
-        return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
-    }
+    // The generated record and its lineage child own erasure independently.
+    // Compare the encoding in place before transferring their private fields.
+    let mut message = canonical::decode_generated_bounded::<pb::ZkWalletStoredCredential>(
+        plaintext,
+        MAX_STORED_CREDENTIAL_BYTES,
+        PROTO_RECURSION_LIMIT,
+    )
+    .map_err(|_| invalid(ZkWalletStoredCredentialReason::InvalidEncoding))?;
+    require_issuer_envelope(
+        message.format_version,
+        &message.credential_pb,
+        message.prepared_claims_pb.len(),
+        expected_credential_envelope_pb,
+    )?;
     let prepared_claims = decode_prepared_claims_for_lane(
-        &message.0.prepared_claims_pb,
+        &message.prepared_claims_pb,
         expected_credential_hash_algorithm,
         issuer_root,
         issuance_binding,
     )
     .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateClaimMismatch))?;
-    let lineage_wire = message
-        .0
-        .private_lineage
-        .as_option_mut()
-        .ok_or_else(|| invalid(ZkWalletStoredCredentialReason::InvalidEncoding))?;
-    if lineage_wire.root.len() != 32
-        || lineage_wire.nonce.len() != 32
-        || lineage_wire.relationship_did.is_empty()
-        || lineage_wire.relationship_did.len() > MAX_COMMON_CREDENTIAL_ROOT_RELATIONSHIP_DID_BYTES
-    {
-        return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
-    }
-    let root = lineage_wire
-        .root
-        .as_slice()
-        .try_into()
-        .map_err(|_| invalid(ZkWalletStoredCredentialReason::InvalidEncoding))?;
-    let nonce = lineage_wire
-        .nonce
-        .as_slice()
-        .try_into()
-        .map_err(|_| invalid(ZkWalletStoredCredentialReason::InvalidEncoding))?;
-    let private_lineage = ZkCommonCredentialRootPrivateLineageMaterial::new(
-        root,
-        core::mem::take(&mut lineage_wire.relationship_did),
-        nonce,
-        issuer_key,
-        subject_key,
-        &prepared_claims,
-    )
-    .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateLineageMismatch))?;
+    let private_lineage = LineageParts::take_from(message.private_lineage.as_option_mut())?
+        .validate(issuer_key, subject_key, &prepared_claims)?;
     Ok(ZkWalletStoredCredential {
-        credential_envelope_pb: Zeroizing::new(core::mem::take(&mut message.0.credential_pb)),
+        credential_envelope_pb: Zeroizing::new(core::mem::take(&mut message.credential_pb)),
         prepared_claims,
         private_lineage,
     })
 }
 
+fn require_issuer_envelope(
+    version: u32,
+    stored: &[u8],
+    prepared_len: usize,
+    authenticated: &[u8],
+) -> Result<(), ZkWalletStoredCredentialError> {
+    require_payload_shape(version, stored.len(), prepared_len)?;
+    if stored != authenticated {
+        return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
+    }
+    Ok(())
+}
+
+fn require_payload_shape(
+    version: u32,
+    credential_len: usize,
+    prepared_len: usize,
+) -> Result<(), ZkWalletStoredCredentialError> {
+    if version != ZK_WALLET_STORED_CREDENTIAL_FORMAT_VERSION
+        || !(1..=MAX_CREDENTIAL_ENVELOPE_PROTO_BYTES).contains(&credential_len)
+        || !(1..=MAX_PREPARED_CLAIMS_PROTO_BYTES).contains(&prepared_len)
+    {
+        return Err(invalid(ZkWalletStoredCredentialReason::InvalidEncoding));
+    }
+    Ok(())
+}
+
+struct LineageParts {
+    root: Zeroizing<[u8; LINEAGE_FIELD_BYTES]>,
+    nonce: Zeroizing<[u8; LINEAGE_FIELD_BYTES]>,
+    relationship_did: Zeroizing<String>,
+}
+
+impl LineageParts {
+    fn take_from(
+        lineage: Option<&mut pb::ZkCommonCredentialRootPrivateLineageMaterial>,
+    ) -> Result<Self, ZkWalletStoredCredentialError> {
+        let malformed = invalid(ZkWalletStoredCredentialReason::InvalidEncoding);
+        let lineage = lineage.ok_or(malformed)?;
+        if !(1..=MAX_ZK_RELATIONSHIP_DID_BYTES).contains(&lineage.relationship_did.len()) {
+            return Err(malformed);
+        }
+        let root = Zeroizing::new(lineage.root.as_slice().try_into().map_err(|_| malformed)?);
+        let nonce = Zeroizing::new(lineage.nonce.as_slice().try_into().map_err(|_| malformed)?);
+        Ok(Self {
+            root,
+            nonce,
+            relationship_did: Zeroizing::new(core::mem::take(&mut lineage.relationship_did)),
+        })
+    }
+
+    fn validate(
+        mut self,
+        issuer_key: ZkIssuerPublicKey,
+        subject_key: ZkCommonCredentialRootSubjectPublicKey,
+        claims: &ZkCommonCredentialRootClaimsCommitment,
+    ) -> Result<ZkCommonCredentialRootPrivateLineageMaterial, ZkWalletStoredCredentialError> {
+        ZkCommonCredentialRootPrivateLineageMaterial::new(
+            *self.root,
+            core::mem::take(&mut *self.relationship_did),
+            *self.nonce,
+            issuer_key,
+            subject_key,
+            claims,
+        )
+        .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateLineageMismatch))
+    }
+}
+
 const fn invalid(reason: ZkWalletStoredCredentialReason) -> ZkWalletStoredCredentialError {
     ZkWalletStoredCredentialError { reason }
 }
+
+#[cfg(kani)]
+#[path = "wallet_stored_credential/tests/proofs.rs"]
+mod proofs;
