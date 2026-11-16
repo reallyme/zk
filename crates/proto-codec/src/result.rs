@@ -358,6 +358,7 @@ fn common_credential_root_verification_from_proto(
         return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
     }
     let proof_suite = proof_suite_from_proto(verification.proof_suite)?;
+    proof_suite.require_production()?;
     Ok(ZkCommonCredentialRootVerificationReport {
         persona_mode: profile,
         verified_proof_count,
@@ -445,3 +446,7 @@ fn stage_verification_from_proto(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "result/tests/proofs.rs"]
+mod proofs;

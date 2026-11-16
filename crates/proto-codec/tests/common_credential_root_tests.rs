@@ -40,6 +40,8 @@ use reallyme_zk_proto_codec::common_credential_root::{
 
 #[path = "common_credential_root_tests/canonical_admission.rs"]
 mod canonical_admission;
+#[path = "common_credential_root_tests/verification_report.rs"]
+mod verification_report;
 use canonical_admission::{
     admit_presentation, admit_raw_public_inputs, admit_verification_request,
 };

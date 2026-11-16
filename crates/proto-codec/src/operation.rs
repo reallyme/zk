@@ -429,6 +429,9 @@ fn verify_common_credential_root_from_proto(
         .ok_or(ZkError::new(ZkErrorReason::InvalidClaimProofBundle))
         .and_then(common_credential_root_presentation_from_proto)?;
     let expected_proof_suite = proof_suite_from_proto(operation.expected_proof_suite())?;
+    // Agreement with the supplied proofs is meaningful only for a suite the
+    // complete verifier can run. Diagnostic suites belong to stage operations.
+    expected_proof_suite.require_production()?;
     if presentation.proof_suite() != expected_proof_suite {
         return Err(ZkError::new(ZkErrorReason::UnsupportedProofSuite));
     }

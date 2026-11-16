@@ -963,6 +963,28 @@ Status-qualified tests preserve all five original proof and input payloads
 for both claim families and both hash lanes. That decoder rejects duplicate
 status packages and the same nested-source substitutions.
 
+Complete common-root verification requests and success reports require the
+production Keccak UltraHonk suite. Kani ranges over every signed 32-bit wire
+mode and suite value and every unsigned 32-bit proof count at the report
+conversion. Only the two supported persona modes, production suite, and
+exact count of nine can produce a report. The proof also checks the typed
+errors for unknown modes, counts outside the accepted integer width,
+in-range count mismatches, and unsupported suites. All seven cover
+conditions passed, including successful conversion in both persona modes.
+
+Canonical exchange tests independently construct the response envelope and
+request digest. They reject a response carried to another request, the
+opposite persona mode, and the wrong proof count. A request and response
+that agree on a diagnostic suite are rejected with `UnsupportedProofSuite`,
+even when all nine proof packages declare that suite. The exchange check
+correlates the bytes and metadata returned by the trusted provider. The
+verifier and the linked backend establish verification of the nine proofs.
+The linked mobile fixture test passed in both hash lanes and persona modes
+against staged index SHA-256
+`9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7`.
+It exercises the full provider dispatch, including mixed valid slots and
+independent proof and public-input changes in every slot.
+
 The status-qualified credential join uses one predicate in transport
 admission and live verification. Kani checks it over arbitrary issuer key
 coordinates, expiry times, and credential commitments. These checks concern

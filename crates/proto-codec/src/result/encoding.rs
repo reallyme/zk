@@ -326,6 +326,7 @@ pub fn encode_common_credential_root_verification_response(
     persona_mode: reallyme_zk_api::common_root::ZkCommonCredentialRootPersonaMode,
     proof_suite: reallyme_zk_api::proofs::ZkProofSuite,
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
+    proof_suite.require_production()?;
     let verified_proof_count =
         u8::try_from(reallyme_zk_api::common_root::COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT)
             .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?;
