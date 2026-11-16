@@ -1600,6 +1600,13 @@ changes the persona and its authorization while preserving every public
 input except the request-scoped session binding. The public mode exposes
 the persona coordinates as explicit inputs.
 
+The root attestation, active-set membership, lineage, and both selected-claim
+circuits accept a join salt with only the final bit set. For each circuit
+and hash lane, the reference recomputes every affected public commitment
+for an all-zero salt and holds the credential, request fields, signatures,
+and Merkle openings fixed. The compiled constraints reject that witness
+even with matching public commitments.
+
 The common-root scope constructs the relationship context and both HMAC
 steps of HKDF-SHA-256 independently of Noir and compares the context and
 tag with the wallet derivation. In both hash lanes it builds the reserved

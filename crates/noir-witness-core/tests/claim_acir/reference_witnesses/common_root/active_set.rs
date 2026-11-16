@@ -22,7 +22,8 @@ use toml::Table;
 
 use super::{
     fixture_error, hash, program, replace, value, ClaimAcirError, DigestBytes, HashLane, Program,
-    PublicWitness, Reason, Request, AUDIENCE, BASE_REQUEST, DIGEST_BYTES, ROOT, TRANSACTION,
+    PublicWitness, Reason, Request, AUDIENCE, BASE_REQUEST, DIGEST_BYTES, ROOT,
+    SINGLE_BIT_JOIN_SALT_REQUEST, TRANSACTION, ZERO_JOIN_SALT_REQUEST,
 };
 
 const MAX_DEPTH: usize = 20;
@@ -148,10 +149,16 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
                 return Err(mismatch);
             }
         }
-        accept(&program, &opening)?;
+        accept(&program, &opening, BASE_REQUEST)?;
     }
 
-    let single = Opening::build(attestation, 0, 0)?.table(BASE_REQUEST)?;
+    let singleton = Opening::build(attestation, 0, 0)?;
+    accept(&program, &singleton, SINGLE_BIT_JOIN_SALT_REQUEST)?;
+    program.reject(
+        &singleton.table(ZERO_JOIN_SALT_REQUEST)?,
+        "zero salt with correctly derived root and attestation joins",
+    )?;
+    let single = singleton.table(BASE_REQUEST)?;
     let max = Opening::build(attestation, MAX_DEPTH, CAPACITY - 1)?.table(BASE_REQUEST)?;
     let right = Opening::build(attestation, 1, 1)?;
     let mut dirty = [DigestBytes::default(); MAX_DEPTH];
@@ -228,10 +235,10 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
     Ok(())
 }
 
-fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {
+fn accept(program: &Program, opening: &Opening, request: Request) -> Result<(), ClaimAcirError> {
     program.check(
-        generate(program.json()?, &opening.inputs(BASE_REQUEST)?),
-        &opening.table(BASE_REQUEST)?,
+        generate(program.json()?, &opening.inputs(request)?),
+        &opening.table(request)?,
         u64::from(opening.index),
     )
 }

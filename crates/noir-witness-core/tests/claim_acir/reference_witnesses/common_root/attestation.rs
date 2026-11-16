@@ -29,7 +29,8 @@ use toml::Table;
 use super::{
     coordinates, hash, program, public_key, replace, sign, uint, value, ClaimAcirError,
     Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason, Request, SigningKey,
-    AUDIENCE, BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES, ROOT, SIGNATURE_BYTES, TRANSACTION,
+    AUDIENCE, BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES, ROOT, SIGNATURE_BYTES,
+    SINGLE_BIT_JOIN_SALT_REQUEST, TRANSACTION, ZERO_JOIN_SALT_REQUEST,
 };
 
 const NAMES: [&str; 10] = [
@@ -96,7 +97,11 @@ pub(super) fn capture(
 pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestBytes, ClaimAcirError> {
     let program = load(lane)?;
     let base = Attestation::new(authority, BASE, POLICY, 1)?;
-    accept(&program, &base)?;
+    accept(&program, &base, SINGLE_BIT_JOIN_SALT_REQUEST)?;
+    program.reject(
+        &base.table(ZERO_JOIN_SALT_REQUEST)?,
+        "zero salt with correctly derived root and attestation joins",
+    )?;
     for (times, epoch) in [
         (
             Times {
@@ -120,6 +125,7 @@ pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestByte
         accept(
             &program,
             &Attestation::new(authority, times, POLICY, epoch)?,
+            BASE_REQUEST,
         )?;
     }
     for (label, times) in [
@@ -179,11 +185,15 @@ pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestByte
     Ok(base.id)
 }
 
-fn accept(program: &Program, attestation: &Attestation) -> Result<(), ClaimAcirError> {
+fn accept(
+    program: &Program,
+    attestation: &Attestation,
+    request: Request,
+) -> Result<(), ClaimAcirError> {
     attestation.compare_derivations()?;
     program.check(
-        generate(program.json()?, &attestation.inputs(BASE_REQUEST)?),
-        &attestation.table(BASE_REQUEST)?,
+        generate(program.json()?, &attestation.inputs(request)?),
+        &attestation.table(request)?,
         attestation.times.request,
     )
 }

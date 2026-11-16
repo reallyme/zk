@@ -32,7 +32,7 @@ use super::{
     coordinates, fixture_error, hash, key, public_key, replace, sign, uint, value, ClaimAcirError,
     Coordinates, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, Request,
     SigningKey, AUDIENCE, BASE_EXPIRY, BASE_REQUEST, ENVELOPE, FAMILY, SIGNATURE_BYTES,
-    TRANSACTION,
+    SINGLE_BIT_JOIN_SALT_REQUEST, TRANSACTION, ZERO_JOIN_SALT_REQUEST,
 };
 
 const CLAIM_NAME: &[u8] = b"reference.claim";
@@ -145,6 +145,20 @@ pub(super) fn check(
         };
         let reference = Statement::new(&base, credential, path)?;
         let original = reference.accept(&program, &base, selected)?;
+        let single_bit = Case {
+            request: SINGLE_BIT_JOIN_SALT_REQUEST,
+            ..base
+        };
+        Statement::new(&single_bit, credential, path)?.accept(&program, &single_bit, selected)?;
+        let zero = Case {
+            request: ZERO_JOIN_SALT_REQUEST,
+            ..base
+        };
+        // Rebuild the subject join so the salt guard must reject a valid join digest.
+        program.reject(
+            &Statement::new(&zero, credential, path)?.table(selected)?,
+            "zero salt with correctly derived subject join",
+        )?;
         super::session::check(
             lane,
             mode,

@@ -29,7 +29,7 @@ use super::{
     coordinates, fixture_error, hash, program, public_key, replace, section, sign, uint, value,
     ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason,
     Request, SigningKey, AUDIENCE, BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES, ENVELOPE, ROOT,
-    SIGNATURE_BYTES, TRANSACTION,
+    SIGNATURE_BYTES, SINGLE_BIT_JOIN_SALT_REQUEST, TRANSACTION, ZERO_JOIN_SALT_REQUEST,
 };
 
 const PUBLIC_FIELDS: [&str; 5] = [
@@ -102,7 +102,17 @@ pub(super) fn check<'a>(
 ) -> Result<(Credential<'a>, ClaimPath), ClaimAcirError> {
     let program = load(lane)?;
     let (base, tree) = Lineage::build(lane, issuer, *subject, RESERVED, Some(selected))?;
-    accept(&program, lane, &base, BASE_EXPIRY)?;
+    accept(
+        &program,
+        lane,
+        &base,
+        BASE_EXPIRY,
+        SINGLE_BIT_JOIN_SALT_REQUEST,
+    )?;
+    program.reject(
+        &base.table(lane, BASE_EXPIRY, ZERO_JOIN_SALT_REQUEST)?,
+        "zero salt with correctly derived root and subject joins",
+    )?;
     let (second, _) = Lineage::build(
         lane,
         issuer,
@@ -114,7 +124,7 @@ pub(super) fn check<'a>(
         },
         None,
     )?;
-    accept(&program, lane, &second, u64::MAX - 1)?;
+    accept(&program, lane, &second, u64::MAX - 1, BASE_REQUEST)?;
 
     // These two credentials have genuine issuer signatures over their
     // alternate roots. Only a correctly fixed slot and name admit lineage.
@@ -150,7 +160,6 @@ pub(super) fn check<'a>(
     let original = base.table(lane, BASE_EXPIRY, BASE_REQUEST)?;
     for (field, changed) in [
         ("root", value([0xb3_u8; DIGEST_BYTES])?),
-        ("join_salt", value(DigestBytes::default())?),
         ("root_join", value(DigestBytes::default())?),
     ] {
         let mut invalid = original.clone();
@@ -190,19 +199,17 @@ fn accept(
     lane: HashLane,
     lineage: &Lineage<'_>,
     expiry: u64,
+    request: Request,
 ) -> Result<(), ClaimAcirError> {
     lineage.credential.compare_binding(
         lane,
         expiry,
-        BASE_REQUEST,
-        lineage.credential.binding(lane, expiry, BASE_REQUEST)?,
+        request,
+        lineage.credential.binding(lane, expiry, request)?,
     )?;
     program.check(
-        generate(
-            program.json()?,
-            &lineage.inputs(lane, expiry, BASE_REQUEST)?,
-        ),
-        &lineage.table(lane, expiry, BASE_REQUEST)?,
+        generate(program.json()?, &lineage.inputs(lane, expiry, request)?),
+        &lineage.table(lane, expiry, request)?,
         u64::from(lineage.index),
     )
 }

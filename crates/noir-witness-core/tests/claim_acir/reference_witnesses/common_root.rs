@@ -159,6 +159,20 @@ const BASE_REQUEST: Request = Request {
     join_salt: &[0xa2; DIGEST_BYTES],
 };
 
+const ZERO_JOIN_SALT_REQUEST: Request = Request {
+    join_salt: &[0; DIGEST_BYTES],
+    ..BASE_REQUEST
+};
+
+const SINGLE_BIT_JOIN_SALT_REQUEST: Request = Request {
+    join_salt: &{
+        let mut bytes = [0; DIGEST_BYTES];
+        bytes[DIGEST_BYTES - 1] = 1;
+        bytes
+    },
+    ..BASE_REQUEST
+};
+
 fn public_key([x, y]: Coordinates) -> P256PublicKey {
     P256PublicKey {
         x: P256Coordinate::new(x),
