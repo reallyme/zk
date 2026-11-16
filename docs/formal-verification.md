@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
-| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Extend the [root-assurance](#wallet-root-assurance-attestation-record) and [Wallet credential record](#wallet-credential-and-prepared-claim-records) evidence to the generated field handlers. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
@@ -1033,9 +1033,23 @@ Native tests exercise signature authentication, policy pinning, and the
 root opening. The [compiled attestation checks](#common-credential-root-attestation)
 cover the corresponding circuit transcript.
 
+The [generated Wallet routing checks](#generated-wallet-field-routing)
+cover the exact attestation tags and nested signer coordinates. Kani
+runs the generated scalar handlers and the integer conversions with
+the independently verified varint contract. The proof ranges over
+every decoded word and its available widths for the version, issuance,
+expiry, and epoch. It checks the exact value and suffix on success,
+the propagation of a truncated varint, and preservation of the fields
+and buffer on a wrong wire type. A native vector splits
+the signer across two occurrences. Buffa merges the coordinates into
+the original signer, and exact admission rejects the split encoding.
+
 The combined constructor harness reached the two-minute local cap. The
 separate scalar and constructor proofs passed in about 33 and 56 seconds.
 The wire projection proof passed in about 71 seconds.
+The combined generated-scalar harnesses reached the two-minute local cap.
+Each tag now has its own routing proof using the verified varint contract.
+The four proofs passed in about two to four seconds of solver time each.
 
 ### Wallet credential and prepared claim records
 
@@ -1094,6 +1108,32 @@ Attempts to combine malformed layouts, allocation cleanup, and exact
 field projection reached two-minute local caps. The fixed-width opening
 projection passed in about 81 seconds. The width and depth guards have
 separate proofs, with native regressions for their use inside the decoder.
+
+#### Generated Wallet field routing
+
+The generated-source checker covers the complete merge, size, and
+write methods for the attestation, its signer, the Wallet credential,
+the private lineage child, prepared claims, each opening, and each
+sibling. It pins the field types, wire tags, child destinations, and
+matching size-cache slots. The repeated-field lemma applies to both
+opening and sibling lists. The generated code charges the element
+budget before decoding a child, appends only after success, and writes
+the list in encounter order. The canonicality lemma applies to the
+singular signer and lineage children. Native vectors reconstruct the
+original owner from split children and reject both aliases at the
+exact admission gate.
+
+The sensitive-field generator erases the previous relationship DID
+before Buffa merges the replacement string. This covers replacement
+that grows the allocation and errors after a recognized string tag.
+The source checker requires erasure in that branch, and the native
+handler test checks truncated, invalid UTF-8, and multibyte fields.
+The argument relies on the pinned Zeroize implementation, Buffa's
+UTF-8 and length-delimited copy contracts, and the field routing and
+streaming comparison lemmas. It treats the complete generated parser
+through those component contracts. Run the checker and its mutation
+tests with `python3 scripts/check-protobuf-repeated-fields.py` and
+`python3 scripts/test-protobuf-repeated-fields.py`.
 
 #### Wallet claim and lineage restoration
 

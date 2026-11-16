@@ -91,6 +91,39 @@ class RepeatedFieldTests(unittest.TestCase):
         )
         self.assertFalse(check(changed))
 
+    def test_wallet_routes_reject_substitution_reordering_and_missing_erasure(self) -> None:
+        source = MODEL["GENERATED"].read_text(encoding="utf-8")
+        check = MODEL["check_generated_dispatch"]
+        self.assertTrue(check(source))
+        mutations = (
+            ("ZkRootAssuranceAttestation",
+             "self.expires_unix = ::buffa::types::decode_uint64(buf)?;",
+             "self.issued_unix = ::buffa::types::decode_uint64(buf)?;"),
+            ("ZkRootAssuranceAttestation",
+             "::buffa::types::put_uint32_field(6u32, self.epoch, buf);",
+             "::buffa::types::put_uint32_field(1u32, self.epoch, buf);"),
+            ("ZkP256PublicKey", "::buffa::types::merge_bytes(&mut self.x, buf)?;",
+             "::buffa::types::merge_bytes(&mut self.y, buf)?;"),
+            ("ZkWalletStoredCredential",
+             "::buffa::types::merge_bytes(&mut self.prepared_claims_pb, buf)?;",
+             "::buffa::types::merge_bytes(&mut self.credential_pb, buf)?;"),
+            ("ZkCommonCredentialRootPreparedClaims",
+             "for v in &self.openings {", "for v in self.openings.iter().rev() {"),
+            ("ZkCommonCredentialRootPrivateClaimOpening",
+             "self.siblings.push(elem);", "self.siblings.insert(0, elem);"),
+            ("ZkCommonCredentialRootPrivateLineageMaterial",
+             "                ::zeroize::Zeroize::zeroize(&mut self.relationship_did);\n", ""),
+        )
+        for owner, before, after in mutations:
+            with self.subTest(owner=owner, before=before):
+                implementation = MODEL["generated_block"](
+                    source, f"impl ::buffa::Message for {owner} {{"
+                )
+                self.assertIn(before, implementation)
+                self.assertFalse(check(
+                    source.replace(implementation, implementation.replace(before, after, 1), 1)
+                ))
+
     def test_identity_variants_must_have_the_exact_distinct_child_types(self) -> None:
         source = MODEL["GENERATED_ONEOFS"].read_text(encoding="utf-8")
         check = MODEL["check_identity_types"]

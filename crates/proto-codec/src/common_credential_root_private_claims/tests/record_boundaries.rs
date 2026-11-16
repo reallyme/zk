@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use buffa::types::put_shared_bytes_field;
+use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::{
@@ -232,8 +234,29 @@ fn wallet_record_checks_outer_and_inner_canonicality() {
     let mut wire = DecodeOptions::new()
         .decode_from_slice::<ZkWalletStoredCredential>(&encoded)
         .expect("record decodes for mutation");
+    let prepared_len = wire.prepared_claims_pb.len();
     wire.prepared_claims_pb.extend_from_slice(&[0x08, 0x01]);
     let duplicate_inner_version = Zeroizing::new(wire.encode_to_vec());
+    wire.prepared_claims_pb.truncate(prepared_len);
+    let mut lineage = wire
+        .private_lineage
+        .take()
+        .expect("record contains lineage");
+    let mut root_only = pb::ZkCommonCredentialRootPrivateLineageMaterial::default();
+    root_only.root = core::mem::take(&mut lineage.root);
+    const PRIVATE_LINEAGE_TAG: u32 = 4;
+    let mut split_lineage = Zeroizing::new(wire.encode_to_vec());
+    for child in [root_only, lineage] {
+        let encoded_child = Zeroizing::new(child.encode_to_vec());
+        put_shared_bytes_field(PRIVATE_LINEAGE_TAG, &*encoded_child, &mut *split_lineage);
+    }
+    let normalized = DecodeOptions::new()
+        .decode_from_slice::<ZkWalletStoredCredential>(&split_lineage)
+        .expect("protobuf merges the two parts of the singular lineage child");
+    assert_eq!(
+        Zeroizing::new(normalized.encode_to_vec()).as_slice(),
+        encoded.as_slice()
+    );
     for (bytes, expected) in [
         (
             duplicate_outer_version,
@@ -242,6 +265,10 @@ fn wallet_record_checks_outer_and_inner_canonicality() {
         (
             duplicate_inner_version,
             ZkWalletStoredCredentialReason::PrivateClaimMismatch,
+        ),
+        (
+            split_lineage,
+            ZkWalletStoredCredentialReason::InvalidEncoding,
         ),
     ] {
         let error = decode_wallet_stored_credential(

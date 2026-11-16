@@ -19157,6 +19157,7 @@ impl ::buffa::Message for ZkCommonCredentialRootPrivateLineageMaterial {
                     tag,
                     ::buffa::encoding::WireType::LengthDelimited,
                 )?;
+                ::zeroize::Zeroize::zeroize(&mut self.relationship_did);
                 ::buffa::types::merge_string(&mut self.relationship_did, buf)?;
             }
             3u32 => {

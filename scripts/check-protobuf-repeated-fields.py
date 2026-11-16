@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Verify generated proof-message routing and compose the wire contracts."""
+"""Verify generated protobuf routing and compose the wire contracts."""
 
 import re
 import sys
@@ -25,7 +25,7 @@ GENERATED_ONEOFS = GENERATED.with_name("reallyme.zk.v1.manifest.__oneof.rs")
 class Field:
     number: int
     name: str
-    kind: Literal["enum", "uint32", "message", "repeated", "bytes", "string"]
+    kind: Literal["enum", "uint32", "uint64", "message", "repeated", "bytes", "string"]
     target: str = ""
     erase: bool = False
 
@@ -119,6 +119,46 @@ LAYOUTS = (
         (Field(1, "claim_proof_bundle", "message", "ZkClaimProofBundle"),
          Field(2, "issuer_credential_status", "message", "ZkCredentialStatusProofPackage")),
     ),
+    ("ZkP256PublicKey", (Field(1, "x", "bytes"), Field(2, "y", "bytes"))),
+    (
+        "ZkRootAssuranceAttestation",
+        (Field(1, "format_version", "uint32"),
+         Field(2, "root_commitment", "bytes", erase=True),
+         Field(3, "assurance_policy_id", "bytes", erase=True),
+         Field(4, "issued_unix", "uint64"), Field(5, "expires_unix", "uint64"),
+         Field(6, "epoch", "uint32"), Field(7, "signer", "message", "ZkP256PublicKey"),
+         Field(8, "signature", "bytes", erase=True)),
+    ),
+    ("ZkInputBytes32", (Field(1, "value", "bytes", erase=True),)),
+    (
+        "ZkCommonCredentialRootPrivateClaimOpening",
+        (Field(1, "claim_name_hash", "bytes", erase=True),
+         Field(2, "claim_value", "bytes", erase=True),
+         Field(3, "claim_salt", "bytes", erase=True),
+         Field(4, "leaf_index", "uint32"),
+         Field(5, "siblings", "repeated", "ZkInputBytes32")),
+    ),
+    (
+        "ZkCommonCredentialRootPreparedClaims",
+        (Field(1, "format_version", "uint32"),
+         Field(2, "claim_root", "bytes", erase=True),
+         Field(3, "issuance_binding", "bytes", erase=True),
+         Field(4, "openings", "repeated", "ZkCommonCredentialRootPrivateClaimOpening"),
+         Field(5, "credential_hash_algorithm", "enum", "ZkCredentialHashAlgorithm")),
+    ),
+    (
+        "ZkCommonCredentialRootPrivateLineageMaterial",
+        (Field(1, "root", "bytes", erase=True),
+         Field(2, "relationship_did", "string", erase=True),
+         Field(3, "nonce", "bytes", erase=True)),
+    ),
+    (
+        "ZkWalletStoredCredential",
+        (Field(1, "format_version", "uint32"),
+         Field(2, "credential_pb", "bytes", erase=True),
+         Field(3, "prepared_claims_pb", "bytes", erase=True),
+         Field(4, "private_lineage", "message", "ZkCommonCredentialRootPrivateLineageMaterial")),
+    ),
 )
 
 IDENTITIES = {
@@ -145,17 +185,16 @@ def merge_arm(field: Field) -> str:
             action = f"""self.{field.name} = ::buffa::EnumValue::from(
                 ::buffa::types::decode_int32(buf)?,
             );"""
-        case "uint32":
-            action = f"self.{field.name} = ::buffa::types::decode_uint32(buf)?;"
-        case "string":
-            action = f"::buffa::types::merge_string(&mut self.{field.name}, buf)?;"
-        case "bytes":
+        case "uint32" | "uint64":
+            action = f"self.{field.name} = ::buffa::types::decode_{field.kind}(buf)?;"
+        case "string" | "bytes":
             member = f"self.{field.name}"
-            action = (
-                f"::zeroize::Zeroize::zeroize(&mut {member}); {member}.clear(); "
-                if field.erase else ""
-            )
-            action += f"::buffa::types::merge_bytes(&mut {member}, buf)?;"
+            action = ""
+            if field.erase:
+                action = f"::zeroize::Zeroize::zeroize(&mut {member}); "
+                if field.kind == "bytes":
+                    action += f"{member}.clear(); "
+            action += f"::buffa::types::merge_{field.kind}(&mut {member}, buf)?;"
         case "message":
             action = f"""::buffa::Message::merge_length_delimited(
                 self.{field.name}.get_or_insert_default(), buf, ctx,
@@ -165,7 +204,7 @@ def merge_arm(field: Field) -> str:
                 ctx.register_element_memory(::buffa::__private::element_footprint(&elem),)?;
                 ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
                 self.{field.name}.push(elem);"""
-    kind = "Varint" if field.kind in ("enum", "uint32") else "LengthDelimited"
+    kind = "Varint" if field.kind in ("enum", "uint32", "uint64") else "LengthDelimited"
     return f"{field.number}u32 => {{ {wire_type(kind)} {action} }}"
 
 
@@ -222,12 +261,13 @@ def emit_field(field: Field, *, measure: bool) -> str:
             f"::buffa::types::put_int32_field({field.number}u32, val, buf);"
         )
         return f"{{ let val = {member}.to_i32(); if val != 0 {{ {action} }} }}"
-    if field.kind == "uint32":
+    if field.kind in ("uint32", "uint64"):
+        integer_type = "u32" if field.kind == "uint32" else "u64"
         action = (
-            f"size += 1u64 + ::buffa::types::uint32_encoded_len({member}) as u64;"
-            if measure else f"::buffa::types::put_uint32_field({field.number}u32, {member}, buf);"
+            f"size += 1u64 + ::buffa::types::{field.kind}_encoded_len({member}) as u64;"
+            if measure else f"::buffa::types::put_{field.kind}_field({field.number}u32, {member}, buf);"
         )
-        return f"if {member} != 0u32 {{ {action} }}"
+        return f"if {member} != 0{integer_type} {{ {action} }}"
     if field.kind in ("bytes", "string"):
         writer = "put_shared_bytes_field" if field.kind == "bytes" else "put_string_field"
         action = (
@@ -338,6 +378,8 @@ def check_member(owner: str, field: Field) -> bool:
             member_types = (f"::buffa::EnumValue<{field.target}>",)
         case "uint32":
             member_types = ("u32",)
+        case "uint64":
+            member_types = ("u64",)
         case "string":
             member_types = ("::buffa::alloc::string::String",)
         case "bytes":
@@ -603,12 +645,12 @@ if __name__ == "__main__":
     if not check_generated_dispatch(GENERATED.read_text(encoding="utf-8")) or not check_identity_types(
         GENERATED_ONEOFS.read_text(encoding="utf-8")
     ):
-        print("Generated proof-message routing differs from the checked layout.",
+        print("Generated protobuf routing differs from the checked layout.",
               file=sys.stderr)
         sys.exit(1)
     sys.exit(check_lemmas(
         [append(), require_slots(), merge_identity(), preserve_occurrence_count(),
          require_unique_singular_field()],
-        label="Protobuf proof-message routing",
-        description="proof-message composition lemmas",
+        label="Generated protobuf routing",
+        description="protobuf composition lemmas",
     ))

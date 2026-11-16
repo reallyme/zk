@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{DecodeOptions, Message};
+use buffa::{types::put_shared_bytes_field, DecodeOptions, Message};
 use reallyme_zk_api::{
     common_root::{
         common_credential_root_attestation_signing_digest, common_credential_root_root_commitment,
@@ -145,6 +145,37 @@ fn private_record_rejects_noncanonical_and_oversized_wire() -> Result<(), TestEr
     assert_invalid_encoding(&[]);
     const OVERSIZED_BYTES: usize = MAX_ROOT_ASSURANCE_ATTESTATION_BYTES + 1;
     assert_invalid_encoding(&[0; OVERSIZED_BYTES]);
+    Ok(())
+}
+
+#[test]
+fn split_signer_normalizes_but_fails_attestation_admission() -> Result<(), TestError> {
+    const SIGNER_TAG: u32 = 7;
+    const SIGNATURE_TAG: u32 = 8;
+    let (record, _) = signed_record()?;
+    let canonical = encode_root_assurance_attestation(&record).map_err(|_| TestError)?;
+    let mut wire = DecodeOptions::new()
+        .decode_from_slice::<pb::ZkRootAssuranceAttestation>(&canonical)
+        .map_err(|_| TestError)?;
+    let mut signer = wire.signer.take().ok_or(TestError)?;
+    let x_only = pb::ZkP256PublicKey {
+        x: core::mem::take(&mut signer.x),
+        ..Default::default()
+    };
+    let signature = Zeroizing::new(core::mem::take(&mut wire.signature));
+    let mut alias = Zeroizing::new(wire.encode_to_vec());
+    put_shared_bytes_field(SIGNER_TAG, &x_only.encode_to_vec(), &mut *alias);
+    put_shared_bytes_field(SIGNER_TAG, &signer.encode_to_vec(), &mut *alias);
+    put_shared_bytes_field(SIGNATURE_TAG, &*signature, &mut *alias);
+
+    let normalized = DecodeOptions::new()
+        .decode_from_slice::<pb::ZkRootAssuranceAttestation>(&alias)
+        .map_err(|_| TestError)?;
+    assert_eq!(
+        Zeroizing::new(normalized.encode_to_vec()).as_slice(),
+        canonical.as_slice()
+    );
+    assert_invalid_encoding(&alias);
     Ok(())
 }
 

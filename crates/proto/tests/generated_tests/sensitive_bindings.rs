@@ -2,9 +2,15 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::MessageField;
+use std::cell::Cell;
+
+use buffa::{
+    encoding::{Tag, WireType},
+    DecodeContext, DecodeError, Message, MessageField,
+};
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
-    ZkInputBytes32, ZkInputMerkleClaimProof, ZkInputMerklePath, ZkPublicInputs, ZkPublicInputsView,
+    ZkCommonCredentialRootPrivateLineageMaterial, ZkInputBytes32, ZkInputMerkleClaimProof,
+    ZkInputMerklePath, ZkPublicInputs, ZkPublicInputsView,
 };
 
 // These test-only includes inspect the complete generated secret-handling code.
@@ -21,6 +27,45 @@ const GENERATED_VIEW_SOURCE: &str = concat!(
 );
 const GENERATED_MODULE_SOURCE: &str =
     include_str!("../../src/generated/buffa/reallyme.zk.v1.mod.rs");
+
+#[test]
+fn private_lineage_string_merge_clears_stale_contents_on_error() {
+    let mut wire = ZkCommonCredentialRootPrivateLineageMaterial::default();
+    wire.relationship_did = "did:me:prior".to_owned();
+    wire.root = vec![13; 32];
+    wire.nonce = vec![17; 32];
+    let tag = Tag::new(2, WireType::LengthDelimited);
+    let unknown = Cell::new(0);
+    let context = DecodeContext::new(8, &unknown);
+
+    let truncated = [3, b'a'];
+    let mut remaining = truncated.as_slice();
+    assert!(matches!(
+        wire.merge_field(tag, &mut remaining, context),
+        Err(DecodeError::UnexpectedEof)
+    ));
+    assert!(wire.relationship_did.is_empty());
+    assert!(core::ptr::eq(remaining, &truncated[1..]));
+
+    wire.relationship_did = "did:me:prior".to_owned();
+    let malformed = [2, 0xc0, 0xaf, 0xff];
+    let mut remaining = malformed.as_slice();
+    assert!(matches!(
+        wire.merge_field(tag, &mut remaining, context),
+        Err(DecodeError::InvalidUtf8)
+    ));
+    assert!(wire.relationship_did.is_empty());
+    assert!(core::ptr::eq(remaining, &malformed[3..]));
+
+    wire.relationship_did = "did:me:prior".to_owned();
+    let valid = [2, 0xc3, 0xa9, 0xff];
+    let mut remaining = valid.as_slice();
+    assert!(wire.merge_field(tag, &mut remaining, context).is_ok());
+    assert_eq!(wire.relationship_did, "é");
+    assert!(core::ptr::eq(remaining, &valid[3..]));
+    assert_eq!(wire.root, [13; 32]);
+    assert_eq!(wire.nonce, [17; 32]);
+}
 
 #[test]
 fn sensitive_protojson_bytes_use_zeroizing_base64_staging() {
@@ -113,7 +158,7 @@ fn sensitive_generated_fields_are_redacted_and_zeroized_on_drop() {
         ("Zeroize::zeroize(&mut self.credential_pb);", 3),
         ("Zeroize::zeroize(&mut self.prepared_claims_pb);", 3),
         ("Zeroize::zeroize(&mut self.root);", 6),
-        ("Zeroize::zeroize(&mut self.relationship_did);", 2),
+        ("Zeroize::zeroize(&mut self.relationship_did);", 3),
         ("Zeroize::zeroize(&mut self.nonce);", 6),
         ("Zeroize::zeroize(&mut self.list_id);", 3),
         ("Zeroize::zeroize(&mut self.root_commitment);", 3),

@@ -532,7 +532,7 @@ function hardenMessageClear(source, messageName, descriptors, searchFrom) {
   return `${source.slice(0, start)}${implementation}${source.slice(end + 1)}`;
 }
 
-function hardenSensitiveByteMerges(source, messageName, descriptors, searchFrom) {
+function hardenSensitiveMerges(source, messageName, descriptors, searchFrom) {
   const messageMarker = `impl ::buffa::Message for ${messageName} {`;
   const messageStart = source.indexOf(messageMarker, searchFrom);
   if (messageStart < 0) {
@@ -543,13 +543,14 @@ function hardenSensitiveByteMerges(source, messageName, descriptors, searchFrom)
   let implementation = source.slice(messageStart, messageEnd + 1);
 
   for (const descriptor of descriptors) {
-    if (descriptor.kind !== "bytes" || descriptor.cardinality !== "singular") {
+    const { kind, name, cardinality } = descriptor;
+    if ((kind !== "bytes" && kind !== "string") || cardinality !== "singular") {
       continue;
     }
-    const generated = `                ::buffa::types::merge_bytes(&mut self.${descriptor.name}, buf)?;`;
+    const generated = `                ::buffa::types::merge_${kind}(&mut self.${name}, buf)?;`;
     const hardened =
-      `                ::zeroize::Zeroize::zeroize(&mut self.${descriptor.name});\n` +
-      `                self.${descriptor.name}.clear();\n` +
+      `                ::zeroize::Zeroize::zeroize(&mut self.${name});\n` +
+      (kind === "bytes" ? `                self.${name}.clear();\n` : "") +
       generated;
     if (implementation.includes(hardened)) {
       continue;
@@ -557,7 +558,7 @@ function hardenSensitiveByteMerges(source, messageName, descriptors, searchFrom)
     const occurrences = implementation.split(generated).length - 1;
     if (occurrences !== 1) {
       fail(
-        `expected one sensitive bytes merge for ${messageName}.${descriptor.name}, found ${occurrences}`,
+        `expected one sensitive ${kind} merge for ${messageName}.${name}, found ${occurrences}`,
       );
     }
     implementation = implementation.replace(generated, hardened);
@@ -994,7 +995,7 @@ function hardenOwnedMessages(contracts) {
       )}${source.slice(implIndex)}`;
     }
     source = redactMessageDebug(source, messageName, descriptors, structStart);
-    source = hardenSensitiveByteMerges(
+    source = hardenSensitiveMerges(
       source,
       messageName,
       descriptors,
