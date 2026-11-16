@@ -4,6 +4,7 @@
 
 use reallyme_zk_api::{circuits::ZkCircuitStage, errors::ZkErrorReason};
 use reallyme_zk_noir_witness_core::WitnessErrorReason;
+use reallyme_zk_proto_codec::persona_credential_evidence_presentation::ZkPersonaCredentialEvidencePresentationReason;
 use thiserror::Error;
 
 use super::merkle::HashLane;
@@ -62,6 +63,7 @@ pub(super) enum ClaimAcirErrorReason {
     PreparedReferencePublicProjectionMismatch,
     PreparedReferenceInputsMismatch,
     PreparedPresentationRejected(ZkErrorReason),
+    PreparedTransportRejected(ZkPersonaCredentialEvidencePresentationReason),
     PreparedStatusReferenceMismatch,
     StatusOpeningReferenceMismatch,
     CommonRootReferenceMismatch,

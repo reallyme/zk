@@ -36,6 +36,8 @@ use super::{
 
 #[path = "issuer_edges.rs"]
 mod issuer_edges;
+#[path = "live_authentication.rs"]
+mod live_authentication;
 
 const REQUEST_TIME: u64 = WINDOW[0];
 const CLAIM_LENGTH: usize = SHA256_TRANSITION + 1;
@@ -81,6 +83,7 @@ fn prepared_evidence_acir_relates_complete_presentations_across_hash_lanes(
             let other =
                 Presentation::capture(original.lane, mode, &keys, authorization, other_nonce)?;
             original.check(issuer, expected_holder, foreign, &other)?;
+            live_authentication::check(original, &other, issuer, holder, expected_holder)?;
             if mode == Mode::PrivatePersonaOneTimeV1 {
                 let public = Presentation::capture(
                     original.lane,

@@ -2294,6 +2294,19 @@ that has its own valid witnesses. The checks also reject use at the exclusive
 expiry and an independently solved opening for a different snapshot of the
 same signed list.
 
+The same solved public inputs also pass through the canonical prepared
+presentation codec in both lanes and both modes. A real P-256 signature
+authenticates the request under the holder key from the selected claim.
+The injected proof verifier requires the original proof bytes and raw
+public inputs, circuit, suite, mode, and artifact identity in each slot.
+A signature from the same holder over the second token's proof envelopes
+is rejected after the five original stages verify. A different live request
+is rejected before stage verification. Neither rejection reaches the replay
+store. The accepted response carries the expected holder key, mode, hash
+algorithm, proof suite, and proof interval. A retry of the same bytes gets
+the typed nonce-replay error. The test store checks the exact challenge and
+verification time. [Prepared presentation admission](#prepared-presentation-admission)
+
 Within each lane, a second public presentation uses the same public
 holder key, token, and issuer credential as the private presentation.
 Its subject signs the direct link to that holder. The private presentation
