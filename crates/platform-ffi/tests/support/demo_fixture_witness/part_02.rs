@@ -38,19 +38,35 @@ fn exercise_generated_common_credential_root_verify_path(
         }
         _ => return Err(TestError::UnexpectedResponse),
     };
-    let slot = ZkCommonCredentialRootProofSlot::RootStatus.index();
-    let status_request = read_provider_request(
-        common_credential_root_stage_request_root()?.join(format!("{lane}-{mode}-{slot}.pb")),
-    )?;
+    let request_root = common_credential_root_stage_request_root()?;
+    let stage_request = |slot: ZkCommonCredentialRootProofSlot| {
+        read_provider_request(request_root.join(format!("{lane}-{mode}-{}.pb", slot.index())))
+    };
+    let status_request = stage_request(ZkCommonCredentialRootProofSlot::RootStatus)?;
     active_set_snapshots::exercise(context, request.clone(), status_request, report).map_err(
         |cause| TestError::CommonCredentialRootStageFixture {
             lane,
             mode,
-            slot,
+            slot: ZkCommonCredentialRootProofSlot::RootStatus.index(),
             operation: "verify_active_set_snapshot_substitution",
             cause: Box::new(cause),
         },
     )?;
+    issuer_status_snapshots::exercise(
+        context,
+        request.clone(),
+        [
+            stage_request(ZkCommonCredentialRootProofSlot::IssuerCredentialStatus0)?,
+            stage_request(ZkCommonCredentialRootProofSlot::IssuerCredentialStatus1)?,
+        ],
+        report,
+    )
+    .map_err(|cause| TestError::Fixture {
+        bundle_kind: mode,
+        stage: lane,
+        operation: "verify_issuer_snapshot_substitution",
+        cause: Box::new(cause),
+    })?;
     assert_claim_proof_bundle_verify_failure(
         context,
         tamper_common_credential_root_proof(request.clone())?,

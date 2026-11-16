@@ -1700,13 +1700,27 @@ The linked mobile proving gate adds one root-status proof for each hash
 lane and persona mode against the staged release index. It reproduces
 the fixture's singleton root, then adds an unrelated fixture identifier
 and uses the native wallet's opening under the second signed snapshot.
-Only the root changes in the compiled public field stream. Both proof packages use
-the same exact circuit, suite, and release artifact identity. The C ABI
-accepts the matching updated snapshot with the other eight proofs intact.
+Only the root changes in the compiled public field stream. Both proof
+packages use the same exact circuit, suite, and release artifact identity.
+The C ABI accepts the matching updated snapshot with the other eight proofs intact.
 Both directions of proof and policy root mismatch return `BindingMismatch`.
 Presenting the new proof with the original raw inputs returns `InvalidProof`
 under the release-pinned verification key. The test correlates each decoded
 response with the SHA-256 of its exact request.
+
+The same linked gate generates an updated issuer-status proof for each
+credential role in every lane and persona mode. The two fixture lists
+start at the same root. Changing a different unrelated bit in each list
+leaves both signed credential indices active and creates two distinct
+roots. The wallet rebuilds each opening. The linked prover preserves
+every other public field, and both versions verify under the same
+release-pinned key for that slot. Each update succeeds with its own matching policy root, and
+both updates succeed together. In either role, proof-to-policy root
+mismatches and exchanged policy roots fail with `BindingMismatch`.
+Pairing either updated proof with its previous public fields fails with
+`InvalidProof`. The trusted list bytes come from the fixtures. Issuer
+list authentication and rollback protection are checked at authority
+admission. [Encrypted verifier status floors](#encrypted-verifier-status-floors)
 
 Each corresponding slot exposes identical named public fields after removing
 its lane-specific credential and session bindings. Each removed binding is

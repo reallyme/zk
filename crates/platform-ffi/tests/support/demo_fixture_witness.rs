@@ -9,6 +9,10 @@ mod active_set_snapshots;
 mod demo_fixture_types;
 #[path = "demo_fixture_witness/forged_envelope.rs"]
 mod forged_envelope;
+#[path = "demo_fixture_witness/issuer_status_snapshots.rs"]
+mod issuer_status_snapshots;
+#[path = "demo_fixture_witness/status_snapshot_proofs.rs"]
+mod status_snapshot_proofs;
 
 use forged_envelope::{assert_stage_verification_policy, exercise_forged_envelope};
 

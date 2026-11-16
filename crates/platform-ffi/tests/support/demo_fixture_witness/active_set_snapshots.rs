@@ -5,31 +5,30 @@
 use buffa::MessageField;
 use reallyme_zk_api::{
     common_root::{
-        verify_root_status_snapshot, ZkCommonCredentialRootActiveSet,
-        ZkCommonCredentialRootProofSlot, ZkRootStatusSnapshot, ZkRootStatusTrustPolicy,
-        ZkVerifiedRootStatusSnapshot,
+        verify_root_status_snapshot, ZkCommonCredentialRootActiveSet, ZkRootStatusSnapshot,
+        ZkRootStatusTrustPolicy, ZkVerifiedRootStatusSnapshot,
     },
     errors::{ZkError, ZkErrorReason},
     keys::ZkStatusAuthorityPublicKey,
 };
-use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
+use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
+    self as pb, zk_common_credential_root_stage_prove_operation::Input,
+};
 use reallyme_zk_proto_codec::{
-    common_credential_root::common_credential_root_raw_proof_package_to_proto,
     common_credential_root_status_snapshot::{
         decode_root_status_snapshot, encode_root_status_snapshot,
     },
-    result::{ZkCommonCredentialRootVerificationReport, ZkProviderOperationResult},
+    result::ZkCommonCredentialRootVerificationReport,
 };
 use zeroize::Zeroizing;
 
 use super::{
-    assert_claim_proof_bundle_verify_failure, dispatch_success, PlatformContextGuard, TestError,
+    status_snapshot_proofs::{
+        stage_input, verification_parts, SnapshotProof, SnapshotSlot, FIELD_BYTES,
+    },
+    PlatformContextGuard, TestError,
 };
 
-const ROOT_STATUS_SLOT: ZkCommonCredentialRootProofSlot =
-    ZkCommonCredentialRootProofSlot::RootStatus;
-const FIELD_BYTES: usize = 32;
-const ACTIVE_ROOT_FIELD: usize = 96;
 const P256_COORDINATE_BYTES: usize = 32;
 const AUTHORITY_SECRET_SCALAR: u8 = 37;
 const INITIAL_SEQUENCE: u64 = 7;
@@ -42,9 +41,11 @@ pub(super) fn exercise(
     mut prove_status: pb::ZkProviderOperationRequest,
     expected: ZkCommonCredentialRootVerificationReport,
 ) -> Result<(), TestError> {
-    let (policy, _) = verification_parts(&mut original)?;
+    let (policy, _) = verification_parts(&mut original, SnapshotSlot::ActiveSet)?;
     let now = policy.status_validation_time_unix;
-    let input = proving_input(&mut prove_status)?;
+    let Input::RootStatus(input) = stage_input(&mut prove_status)? else {
+        return Err(TestError::UnexpectedResponse);
+    };
     let attestation_id = <[u8; FIELD_BYTES]>::try_from(input.attestation_id.value.as_slice())
         .map_err(|_| TestError::Decode)?;
     let initial = ZkCommonCredentialRootActiveSet::try_from_sorted_ids(&[attestation_id])
@@ -91,80 +92,14 @@ pub(super) fn exercise(
         __buffa_unknown_fields: Default::default(),
     });
 
-    let ZkProviderOperationResult::CommonCredentialRootStageProof(proof) =
-        dispatch_success(context, prove_status)?
-    else {
-        return Err(TestError::UnexpectedResponse);
-    };
-    proof
-        .public_inputs()
-        .validate_active_status_root(&updated_snapshot.root())
-        .map_err(domain)?;
-    let mut changed_proof = original.clone();
-    let (_, previous) = verification_parts(&mut changed_proof)?;
-    let alternate = common_credential_root_raw_proof_package_to_proto(&proof).map_err(domain)?;
-    let original_fields = check_public_inputs(previous, &alternate)?;
-    *previous = alternate;
-
-    assert_claim_proof_bundle_verify_failure(
+    let update = SnapshotProof::prove(
         context,
-        changed_proof.clone(),
-        ZkErrorReason::BindingMismatch,
+        SnapshotSlot::ActiveSet,
+        &mut original,
+        prove_status,
+        updated_snapshot.root(),
     )?;
-    let mut changed_policy = original;
-    verification_parts(&mut changed_policy)?.0.status_root = updated_snapshot.root().to_vec();
-    assert_claim_proof_bundle_verify_failure(
-        context,
-        changed_policy,
-        ZkErrorReason::BindingMismatch,
-    )?;
-
-    verification_parts(&mut changed_proof)?.0.status_root = updated_snapshot.root().to_vec();
-    let result = dispatch_success(context, changed_proof.clone())?;
-    if !matches!(result, ZkProviderOperationResult::CommonCredentialRootVerification(report) if report == expected)
-    {
-        return Err(TestError::UnexpectedResponse);
-    }
-
-    // Keep the alternate proof and its pinned key while restoring the old
-    // raw fields. The linked verifier must catch this before the join.
-    verification_parts(&mut changed_proof)?
-        .1
-        .public_inputs
-        .as_option_mut()
-        .ok_or(TestError::Decode)?
-        .raw_fields
-        .clone_from(&original_fields);
-    assert_claim_proof_bundle_verify_failure(context, changed_proof, ZkErrorReason::InvalidProof)
-}
-
-fn check_public_inputs(
-    previous: &pb::ZkCommonCredentialRootRawProofPackage,
-    alternate: &pb::ZkCommonCredentialRootRawProofPackage,
-) -> Result<Zeroizing<Vec<u8>>, TestError> {
-    let original = &previous.public_inputs.raw_fields;
-    let changed = &alternate.public_inputs.raw_fields;
-    let start = ACTIVE_ROOT_FIELD
-        .checked_mul(FIELD_BYTES)
-        .ok_or(TestError::Domain(ZkErrorReason::LengthOverflow))?;
-    let end = FIELD_BYTES
-        .checked_mul(FIELD_BYTES)
-        .and_then(|width| start.checked_add(width))
-        .ok_or(TestError::Domain(ZkErrorReason::LengthOverflow))?;
-    if changed.len() != original.len()
-        || original.len() < end
-        || changed[..start] != original[..start]
-        || changed[start..end] == original[start..end]
-        || changed[end..] != original[end..]
-        || alternate.persona_mode != previous.persona_mode
-        || alternate.slot != previous.slot
-        || alternate.circuit_ref != previous.circuit_ref
-        || alternate.proof_suite != previous.proof_suite
-        || alternate.artifact_identity != previous.artifact_identity
-    {
-        return Err(TestError::UnexpectedResponse);
-    }
-    Ok(Zeroizing::new(original.clone()))
+    update.check_substitutions(context, &original, expected)
 }
 
 fn signed_snapshots(
@@ -225,52 +160,6 @@ fn signed_snapshots(
         verify(initial, INITIAL_SEQUENCE)?,
         verify(updated, UPDATED_SEQUENCE)?,
     ])
-}
-
-fn proving_input(
-    request: &mut pb::ZkProviderOperationRequest,
-) -> Result<&mut pb::ZkCommonCredentialRootStatusInput, TestError> {
-    use pb::{
-        zk_common_credential_root_stage_prove_operation::Input,
-        zk_provider_operation_request::Operation,
-    };
-
-    let Some(Operation::ProveCommonCredentialRootStage(stage)) = request.operation.as_mut() else {
-        return Err(TestError::UnexpectedResponse);
-    };
-    let Some(Input::RootStatus(input)) = stage.input.as_mut() else {
-        return Err(TestError::UnexpectedResponse);
-    };
-    Ok(input)
-}
-
-fn verification_parts(
-    request: &mut pb::ZkProviderOperationRequest,
-) -> Result<
-    (
-        &mut pb::ZkCommonCredentialRootJoinPolicy,
-        &mut pb::ZkCommonCredentialRootRawProofPackage,
-    ),
-    TestError,
-> {
-    use pb::zk_provider_operation_request::Operation;
-
-    let Some(Operation::VerifyCommonCredentialRoot(verify)) = request.operation.as_mut() else {
-        return Err(TestError::UnexpectedResponse);
-    };
-    let policy = verify
-        .join_policy
-        .as_option_mut()
-        .ok_or(TestError::Decode)?;
-    let presentation = verify
-        .presentation
-        .as_option_mut()
-        .ok_or(TestError::Decode)?;
-    let proof = presentation
-        .proofs
-        .get_mut(usize::from(ROOT_STATUS_SLOT.index()))
-        .ok_or(TestError::UnexpectedResponse)?;
-    Ok((policy, proof))
 }
 
 fn domain(error: ZkError) -> TestError {
