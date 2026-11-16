@@ -16,6 +16,7 @@ use crate::common_root::{
     ZkCommonCredentialRootAttestationTrustPolicy,
 };
 use crate::{
+    common_credential_root_joins::require_common_credential_root_p256_signature_low_s,
     common_root::{
         normalize_common_credential_root_p256_signature_low_s,
         ZkCommonCredentialRootAttestationCommitmentMaterial,
@@ -85,11 +86,11 @@ impl ZkRootAssuranceAttestation {
         signer: ZkAttestationPublicKey,
         signature: [u8; SIGNATURE_BYTES],
     ) -> Result<Self, ZkRootAssuranceAttestationError> {
-        let normalized = normalize_common_credential_root_p256_signature_low_s(signature)
+        let root_commitment = Zeroizing::new(root_commitment);
+        let assurance_policy_id = Zeroizing::new(assurance_policy_id);
+        let signature = Zeroizing::new(signature);
+        require_common_credential_root_p256_signature_low_s(&signature)
             .map_err(|_| error(ZkRootAssuranceAttestationReason::InvalidField))?;
-        if normalized != signature {
-            return Err(error(ZkRootAssuranceAttestationReason::InvalidField));
-        }
         Self::try_from_canonical_signed_parts(
             root_commitment,
             assurance_policy_id,
@@ -115,8 +116,13 @@ impl ZkRootAssuranceAttestation {
         signer: ZkAttestationPublicKey,
         signature: [u8; SIGNATURE_BYTES],
     ) -> Result<Self, ZkRootAssuranceAttestationError> {
-        let signature = normalize_common_credential_root_p256_signature_low_s(signature)
-            .map_err(|_| error(ZkRootAssuranceAttestationReason::InvalidField))?;
+        let root_commitment = Zeroizing::new(root_commitment);
+        let assurance_policy_id = Zeroizing::new(assurance_policy_id);
+        let original_signature = Zeroizing::new(signature);
+        let signature = Zeroizing::new(
+            normalize_common_credential_root_p256_signature_low_s(*original_signature)
+                .map_err(|_| error(ZkRootAssuranceAttestationReason::InvalidField))?,
+        );
         Self::try_from_canonical_signed_parts(
             root_commitment,
             assurance_policy_id,
@@ -129,21 +135,17 @@ impl ZkRootAssuranceAttestation {
     }
 
     fn try_from_canonical_signed_parts(
-        root_commitment: [u8; HASH_BYTES],
-        assurance_policy_id: [u8; HASH_BYTES],
+        root_commitment: Zeroizing<[u8; HASH_BYTES]>,
+        assurance_policy_id: Zeroizing<[u8; HASH_BYTES]>,
         issued_unix: u64,
         expires_unix: u64,
         epoch: u32,
         signer: ZkAttestationPublicKey,
-        signature: [u8; SIGNATURE_BYTES],
+        signature: Zeroizing<[u8; SIGNATURE_BYTES]>,
     ) -> Result<Self, ZkRootAssuranceAttestationError> {
-        let root_commitment = Zeroizing::new(root_commitment);
-        let assurance_policy_id = Zeroizing::new(assurance_policy_id);
-        let signature = Zeroizing::new(signature);
         if root_commitment.iter().all(|byte| *byte == 0)
             || assurance_policy_id.iter().all(|byte| *byte == 0)
             || (signer.x.iter().all(|byte| *byte == 0) && signer.y.iter().all(|byte| *byte == 0))
-            || signature.iter().all(|byte| *byte == 0)
             || issued_unix == 0
             || expires_unix <= issued_unix
         {
@@ -321,3 +323,7 @@ const fn error(reason: ZkRootAssuranceAttestationReason) -> ZkRootAssuranceAttes
 #[cfg(test)]
 #[path = "common_credential_root_attestation/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "common_credential_root_attestation/tests/proofs.rs"]
+mod proofs;

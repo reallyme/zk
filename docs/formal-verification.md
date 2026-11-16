@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
-| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs, including root assurance and Wallet credential records. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs, including Wallet credential records. Extend [root-assurance record](#wallet-root-assurance-attestation-record) evidence to the generated field handlers. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
@@ -1002,6 +1002,40 @@ limit. Separate proofs of the fixed-width conversion and typed constructor
 passed in about 58 and 57 seconds respectively. The generated payload
 routing and signer coordinate copy checks passed in about 36 and 65
 seconds. These are targeted local runs of the pinned Kani toolchain.
+
+### Wallet root-assurance attestation record
+
+The Wallet record uses the streaming canonical admission gate with a
+256-byte wire and element-memory cap, eight levels of recursion, and a zero
+unknown-field budget. The generated owner erases the commitment, policy
+identifier, and signature. The typed record keeps those fields in zeroizing
+owners.
+
+The wire projection harness checks v1, signer presence, and the exact
+widths of the commitment, assurance policy, both signer coordinates,
+and compact signature. It ranges over independent field lengths through
+the wire cap, arbitrary payload bytes, and the full unsigned timestamp
+and epoch domains. Each success preserves the projected fields exactly.
+The constructor proof checks the nonzero fields, positive issuance, and
+strictly later expiry. It uses the independently verified P-256 scalar
+contract `1 <= r < order` and `1 <= s <= floor(order / 2)`, proved
+against a two-limb numeric reference over every compact signature. Epoch
+zero and `u32::MAX` are admissible and preserved. Authority issuance can
+normalize its signer output before encoding. Wallet intake requires the
+compact signature to be canonical already.
+
+Native vectors exercise duplicate and unknown fields, an overlong version
+varint, invalid widths, a high-S signature, and timestamp and epoch
+boundaries. A real signature authenticates the decoded Wallet record and
+produces the same attestation ID as authority publication. The codec and
+constructor proofs establish record admission and field preservation.
+Native tests exercise signature authentication, policy pinning, and the
+root opening. The [compiled attestation checks](#common-credential-root-attestation)
+cover the corresponding circuit transcript.
+
+The combined constructor harness reached the two-minute local cap. The
+separate scalar and constructor proofs passed in about 33 and 56 seconds.
+The wire projection proof passed in about 71 seconds.
 
 ### Bulk active-set publication
 

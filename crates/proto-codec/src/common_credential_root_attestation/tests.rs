@@ -15,7 +15,10 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use thiserror::Error;
 use zeroize::Zeroizing;
 
-use super::{decode_root_assurance_attestation, encode_root_assurance_attestation};
+use super::{
+    decode_root_assurance_attestation, encode_root_assurance_attestation,
+    ZkRootAssuranceCodecReason, MAX_ROOT_ASSURANCE_ATTESTATION_BYTES,
+};
 
 const NOW: u64 = 1_800_000_000;
 const ROOT: [u8; 32] = [0x34; 32];
@@ -102,21 +105,93 @@ fn canonical_private_record_retains_exact_signed_fields() -> Result<(), TestErro
     let (record, signer) = signed_record()?;
     let encoded = encode_root_assurance_attestation(&record).map_err(|_| TestError)?;
     let decoded = decode_root_assurance_attestation(&encoded).map_err(|_| TestError)?;
-    assert_eq!(decoded.issued_unix(), NOW - 60);
-    assert_eq!(decoded.epoch(), 7);
-    assert!(decoded
-        .verify_for_root(
+    assert_eq!(decoded.root_commitment(), record.root_commitment());
+    assert_eq!(decoded.assurance_policy_id(), record.assurance_policy_id());
+    assert_eq!(decoded.issued_unix(), record.issued_unix());
+    assert_eq!(decoded.expires_unix(), record.expires_unix());
+    assert_eq!(decoded.epoch(), record.epoch());
+    assert_eq!(decoded.signer(), record.signer());
+    assert_eq!(decoded.signature(), record.signature());
+    let trust = ZkCommonCredentialRootAttestationTrustPolicy {
+        signer: reallyme_zk_api::keys::ZkAttestationPublicKey::from(
+            reallyme_zk_api::keys::ZkP256PublicKey::from(signer),
+        ),
+        assurance_policy_id: POLICY,
+    };
+    let wallet_id = decoded
+        .verify_for_root(&ROOT, trust, NOW)
+        .map_err(|_| TestError)?;
+    let published_id = record
+        .attestation_id_for_status_publication(trust, NOW)
+        .map_err(|_| TestError)?;
+    assert_eq!(wallet_id.as_slice(), published_id.as_slice());
+    Ok(())
+}
+
+#[test]
+fn private_record_rejects_noncanonical_and_oversized_wire() -> Result<(), TestError> {
+    let (record, _) = signed_record()?;
+    let canonical = encode_root_assurance_attestation(&record).map_err(|_| TestError)?;
+    // These suffixes introduce an explicit duplicate version or an unknown
+    // field without changing any of the required decoded fields.
+    for suffix in [[0x08, 0x01], [0x48, 0x01]] {
+        let mut modified = Zeroizing::new(canonical.to_vec());
+        modified.extend_from_slice(&suffix);
+        assert_invalid_encoding(&modified);
+    }
+    let mut overlong_version = Zeroizing::new(vec![0x08, 0x81, 0x00]);
+    overlong_version.extend_from_slice(canonical.get(2..).ok_or(TestError)?);
+    assert_invalid_encoding(&overlong_version);
+    assert_invalid_encoding(&[]);
+    const OVERSIZED_BYTES: usize = MAX_ROOT_ASSURANCE_ATTESTATION_BYTES + 1;
+    assert_invalid_encoding(&[0; OVERSIZED_BYTES]);
+    Ok(())
+}
+
+#[test]
+fn private_record_preserves_epoch_and_timestamp_limits() -> Result<(), TestError> {
+    let (record, _) = signed_record()?;
+    for epoch in [0, u32::MAX] {
+        // Use a previously canonical signature to exercise shape admission.
+        // Trust verification must still reject the unsigned metadata change.
+        let boundary = ZkRootAssuranceAttestation::try_from_signed_parts(
+            *record.root_commitment(),
+            *record.assurance_policy_id(),
+            u64::MAX - 1,
+            u64::MAX,
+            epoch,
+            record.signer(),
+            *record.signature(),
+        )
+        .map_err(|_| TestError)?;
+        let wire = encode_root_assurance_attestation(&boundary).map_err(|_| TestError)?;
+        let decoded = decode_root_assurance_attestation(&wire).map_err(|_| TestError)?;
+        assert_eq!(decoded.issued_unix(), u64::MAX - 1);
+        assert_eq!(decoded.expires_unix(), u64::MAX);
+        assert_eq!(decoded.epoch(), epoch);
+        let result = decoded.verify_for_root(
             &ROOT,
             ZkCommonCredentialRootAttestationTrustPolicy {
-                signer: reallyme_zk_api::keys::ZkAttestationPublicKey::from(
-                    reallyme_zk_api::keys::ZkP256PublicKey::from(signer)
-                ),
+                signer: record.signer(),
                 assurance_policy_id: POLICY,
             },
-            NOW,
-        )
-        .is_ok());
+            u64::MAX - 1,
+        );
+        assert_eq!(
+            result.err().map(|error| error.reason()),
+            Some(reallyme_zk_api::common_root::ZkRootAssuranceAttestationReason::TrustRejected)
+        );
+    }
     Ok(())
+}
+
+fn assert_invalid_encoding(bytes: &[u8]) {
+    assert_eq!(
+        decode_root_assurance_attestation(bytes)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkRootAssuranceCodecReason::InvalidEncoding)
+    );
 }
 
 #[test]
@@ -127,7 +202,7 @@ fn malformed_and_signature_substituted_records_fail_closed() -> Result<(), TestE
         .decode_from_slice::<pb::ZkRootAssuranceAttestation>(&encoded)
         .map_err(|_| TestError)?;
     wire.root_commitment.pop();
-    assert!(decode_root_assurance_attestation(&wire.encode_to_vec()).is_err());
+    assert_invalid_encoding(&wire.encode_to_vec());
     wire.root_commitment = record.root_commitment().to_vec();
     wire.signature[0] ^= 1;
     let altered =
@@ -146,7 +221,7 @@ fn malformed_and_signature_substituted_records_fail_closed() -> Result<(), TestE
         .is_err());
     let mut trailing = encoded;
     trailing.push(0);
-    assert!(decode_root_assurance_attestation(&trailing).is_err());
+    assert_invalid_encoding(&trailing);
     Ok(())
 }
 
@@ -158,6 +233,6 @@ fn decoded_record_rejects_high_s_artifact_signature() -> Result<(), TestError> {
         .decode_from_slice::<pb::ZkRootAssuranceAttestation>(&encoded)
         .map_err(|_| TestError)?;
     wire.signature = high_s_twin(*record.signature())?.to_vec();
-    assert!(decode_root_assurance_attestation(&wire.encode_to_vec()).is_err());
+    assert_invalid_encoding(&wire.encode_to_vec());
     Ok(())
 }
