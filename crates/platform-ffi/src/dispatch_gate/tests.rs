@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#![cfg(feature = "native")]
+
 use std::thread;
 
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};

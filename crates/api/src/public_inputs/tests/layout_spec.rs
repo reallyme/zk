@@ -4,6 +4,8 @@
 
 //! Independent v1 compact field coordinates for descriptor admission.
 
+#![cfg(any(kani, test))]
+
 use core::ops::Range;
 
 use crate::circuits::ZkCircuitStage;

@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#![cfg(feature = "native")]
+
 use reallyme_zk_api::{
     circuits::{ZkCircuitStage, ZkCredentialHashAlgorithm},
     common_root::{

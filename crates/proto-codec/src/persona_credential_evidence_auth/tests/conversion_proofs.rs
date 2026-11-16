@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use super::{
-    exact_digest, profile_from_proto, protocol_from_proto, response_mode_from_proto, EnumValue,
-    ZkPersonaCredentialEvidenceAuthReason as Reason, ZkPersonaCredentialEvidenceMode as Mode,
+    profile_from_proto, protocol_from_proto, reference::exact_digest, response_mode_from_proto,
+    EnumValue, ZkPersonaCredentialEvidenceAuthReason as Reason,
+    ZkPersonaCredentialEvidenceMode as Mode,
     ZkPersonaCredentialEvidenceRequestProtocol as Protocol,
     ZkPersonaCredentialEvidenceResponseMode as Response,
 };

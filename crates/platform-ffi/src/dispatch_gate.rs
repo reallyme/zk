@@ -51,5 +51,5 @@ impl Drop for DispatchLease<'_> {
 #[path = "dispatch_gate/tests/proofs.rs"]
 mod proofs;
 
-#[cfg(all(feature = "native", test))]
+#[cfg(test)]
 mod tests;

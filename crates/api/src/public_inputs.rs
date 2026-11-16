@@ -221,6 +221,5 @@ mod proofs;
 #[cfg(test)]
 mod tests;
 
-#[cfg(any(kani, test))]
 #[path = "public_inputs/tests/layout_spec.rs"]
 mod layout_spec;
