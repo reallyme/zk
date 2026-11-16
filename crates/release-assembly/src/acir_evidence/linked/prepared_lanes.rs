@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use reallyme_zk_api::{
-    circuits::ZkCircuitStage,
+    circuits::{ZkCircuitRef, ZkCircuitStage},
     errors::ZkErrorReason,
     persona_evidence::{
         ZkPersonaCredentialEvidenceMode as Mode, ZkPersonaCredentialEvidenceRawPublicInputs,
@@ -35,21 +35,32 @@ pub(super) fn verify_separation(
     let pins = index.persona_credential_evidence_artifacts();
     for &target in pins {
         let circuit = target.circuit_ref();
-        let mut foreign_ref = circuit;
-        foreign_ref.credential_hash_algorithm = opposite_lane(circuit)?;
-        let foreign = pins
-            .iter()
-            .copied()
-            .find(|pin| pin.circuit_ref() == foreign_ref)
-            .ok_or_else(mismatched_evidence)?;
-        verify_pair(
-            qualification,
-            release_root,
-            target,
-            foreign,
-            record_for(records, circuit)?,
-            record_for(records, foreign_ref)?,
-        )?;
+        let foreign_lane = ZkCircuitRef {
+            credential_hash_algorithm: opposite_lane(circuit)?,
+            ..circuit
+        };
+        let foreign_mode_stage = match circuit.stage {
+            ZkCircuitStage::EvidencePublicClaim => Some(ZkCircuitStage::EvidencePrivateClaim),
+            ZkCircuitStage::EvidencePrivateClaim => Some(ZkCircuitStage::EvidencePublicClaim),
+            _ => None,
+        };
+        let foreign_mode = foreign_mode_stage.map(|stage| ZkCircuitRef { stage, ..circuit });
+        let target_record = record_for(records, circuit)?;
+        for foreign_ref in std::iter::once(foreign_lane).chain(foreign_mode) {
+            let foreign = pins
+                .iter()
+                .copied()
+                .find(|pin| pin.circuit_ref() == foreign_ref)
+                .ok_or_else(mismatched_evidence)?;
+            verify_pair(
+                qualification,
+                release_root,
+                target,
+                foreign,
+                target_record,
+                record_for(records, foreign_ref)?,
+            )?;
+        }
     }
     Ok(())
 }
@@ -113,29 +124,48 @@ fn verify_pair(
         PERSONA_CREDENTIAL_EVIDENCE_V1_MAX_RAW_PUBLIC_INPUT_BYTES,
         foreign_record.public_inputs,
     )?;
+    if circuit.stage != foreign_ref.stage {
+        let target_raw = read_checked(
+            &target_dir.join("public-inputs"),
+            PERSONA_CREDENTIAL_EVIDENCE_V1_MAX_RAW_PUBLIC_INPUT_BYTES,
+            target_record.public_inputs,
+        )?;
+        // Require the proof to reach linked verification with the same
+        // statement and proof size in either disclosure direction.
+        if raw.as_slice() != target_raw.as_slice() || proof.len() != target_proof.len() {
+            return Err(mismatched_evidence());
+        }
+    }
     let proof_rejection = if proof.len() == target_proof.len() {
         ZkErrorReason::InvalidProof
     } else {
         ZkErrorReason::InvalidProofEncoding
     };
-    let modes: &[Mode] = match circuit.stage {
-        ZkCircuitStage::EvidencePublicClaim => &[Mode::PublicPersonaV1],
-        ZkCircuitStage::EvidencePrivateClaim => &[Mode::PrivatePersonaOneTimeV1],
-        _ => &[Mode::PublicPersonaV1, Mode::PrivatePersonaOneTimeV1],
+    let target_mode = claim_mode(circuit.stage);
+    let modes: &[Mode] = match &target_mode {
+        Some(mode) => core::slice::from_ref(mode),
+        None => &[Mode::PublicPersonaV1, Mode::PrivatePersonaOneTimeV1],
     };
     for &mode in modes {
-        for (reference, identity, expected) in [
+        for (mode, reference, identity, expected) in [
             (
+                claim_mode(foreign_ref.stage).unwrap_or(mode),
                 foreign_ref,
                 foreign.artifact_identity_sha256(),
                 ZkErrorReason::StageMismatch,
             ),
             (
+                mode,
                 circuit,
                 foreign.artifact_identity_sha256(),
                 ZkErrorReason::ArtifactMismatch,
             ),
-            (circuit, target.artifact_identity_sha256(), proof_rejection),
+            (
+                mode,
+                circuit,
+                target.artifact_identity_sha256(),
+                proof_rejection,
+            ),
         ] {
             // Preserve the whole foreign proof and raw field stream. Once
             // exact destination metadata is in place, only proof admission
@@ -159,4 +189,12 @@ fn verify_pair(
         }
     }
     Ok(())
+}
+
+fn claim_mode(stage: ZkCircuitStage) -> Option<Mode> {
+    match stage {
+        ZkCircuitStage::EvidencePublicClaim => Some(Mode::PublicPersonaV1),
+        ZkCircuitStage::EvidencePrivateClaim => Some(Mode::PrivatePersonaOneTimeV1),
+        _ => None,
+    }
 }

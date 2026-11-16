@@ -46,7 +46,7 @@ pub(super) fn require_rejection<T>(
 ) -> Result<(), Error> {
     let observed = result.err().map(|error| error.reason());
     if observed != Some(expected) {
-        return Err(Error::new(Reason::QualificationHashLaneFailure {
+        return Err(Error::new(Reason::QualificationCircuitSeparationFailure {
             circuit,
             expected,
             observed,

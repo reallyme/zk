@@ -1821,6 +1821,17 @@ that has its own valid witnesses. The checks also reject use at the exclusive
 expiry and an independently solved opening for a different snapshot of the
 same signed list.
 
+Within each lane, a second public presentation uses the same public
+holder key, token, and issuer credential as the private presentation.
+Its subject signs the direct link to that holder. The private presentation
+uses a distinct hidden persona to authorize the holder. Both independently
+solved presentations have byte-identical raw inputs at all five stages.
+The request constructor rejects an opposite-mode package in every slot
+in both directions, and the proof constructor rejects changing only the
+selected claim's mode. Kani checks the request admission rule for an
+arbitrary slot, lane, and requested mode with already admitted field
+streams and identical modeled proof bytes.
+
 Linked qualification regenerates the actual keys for all 12 prepared source
 circuits and requires each destination pin to reject the other lane's key.
 The native verifier rejects both foreign circuit metadata and foreign
@@ -1829,6 +1840,17 @@ the original foreign proof and field stream are checked under the pinned
 destination key. All 20 substitutions reached linked verification and were
 rejected. The matrix covers both directions, both selected-claim circuits,
 and both modes for shared stages.
+
+The linked qualification also pairs each public claim's
+`ProverSharedHolder.toml` with the corresponding private claim fixture.
+The pair must have byte-identical public inputs and equal proof lengths.
+In both directions and both lanes, the destination rejects the foreign
+key, the original foreign metadata, and the foreign artifact identity.
+With exact destination metadata, the unchanged foreign proof and public
+inputs reach the linked verifier and return `InvalidProof` under the
+regenerated destination key. The reconciler requires the two linked
+records in each lane to identify the same public-input digest and
+distinct pinned keys.
 
 ### Prepared proof and status admission
 

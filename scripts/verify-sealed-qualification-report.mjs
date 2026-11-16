@@ -37,7 +37,7 @@ export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha2
   const constraints = new Map();
   const pairedBaseline = new Map();
   const diagnostics = new Set();
-  const linkedCircuits = new Set();
+  const linkedCircuits = new Map();
   const verifiedVectors = new Set();
   if (!obligations || ![indexSha256, nargoSha256, bbSha256].every((value) => digest.test(value))) {
     return false;
@@ -101,7 +101,18 @@ export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha2
         ![identity, inputs, proof, fixture].every((value) => digest.test(value))) {
       return false;
     }
-    linkedCircuits.add(circuit);
+    linkedCircuits.set(circuit, { inputs, key });
+  }
+  // A prepared mode substitution must put the same statement under two
+  // distinct verification keys in each hash lane.
+  for (const lane of lanes) {
+    const prefix = `${lane}:persona_credential_evidence_v1:`;
+    const publicClaim = linkedCircuits.get(`${prefix}public_claim:v1`);
+    const privateClaim = linkedCircuits.get(`${prefix}private_claim:v1`);
+    if (!publicClaim || !privateClaim || publicClaim.inputs !== privateClaim.inputs ||
+        publicClaim.key === privateClaim.key) {
+      return false;
+    }
   }
   return constraints.size === packagedCircuits && linkedCircuits.size === packagedCircuits &&
     diagnostics.size === diagnosticRecords && verifiedVectors.size === vectorSets;

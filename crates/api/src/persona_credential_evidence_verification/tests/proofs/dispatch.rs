@@ -122,6 +122,109 @@ fn prepared_verification_requires_each_of_the_five_original_stage_proofs() {
     core::mem::forget(proofs);
 }
 
+#[kani::proof]
+#[kani::unwind(36)]
+#[kani::stub(
+    crate::persona_credential_evidence_public_inputs::stage_from_ref,
+    admitted_stage
+)]
+#[kani::stub(
+    crate::persona_credential_evidence_public_inputs::validate,
+    admitted_stage_inputs
+)]
+fn prepared_request_requires_its_mode_for_every_stage() {
+    let lane = if kani::any() {
+        Lane::Sha256
+    } else {
+        Lane::Poseidon2
+    };
+    let (mode, other_mode, selected, other_selected) = if kani::any() {
+        (
+            Mode::PublicPersonaV1,
+            Mode::PrivatePersonaOneTimeV1,
+            Stage::PublicClaim,
+            Stage::PrivateClaim,
+        )
+    } else {
+        (
+            Mode::PrivatePersonaOneTimeV1,
+            Mode::PublicPersonaV1,
+            Stage::PrivateClaim,
+            Stage::PublicClaim,
+        )
+    };
+    let stages = [
+        Stage::IssuerEnvelope,
+        Stage::ClaimRoot,
+        Stage::SignedValidity,
+        selected,
+        Stage::CurrentState,
+    ];
+    let position = usize::from(kani::any::<u8>());
+    kani::assume(position < stages.len());
+    let substitute: bool = kani::any();
+    let original = stages.map(|stage| make_proof(mode, lane, stage, 1));
+    let other_stage = if stages[position] == selected {
+        other_selected
+    } else {
+        stages[position]
+    };
+    // The modeled public bytes, suite, and proof bytes agree. For shared
+    // stages only the declared mode changes; the selected claim also has
+    // its own source reference for that mode.
+    let other = make_proof(other_mode, lane, other_stage, 1);
+    let mut proofs = original.each_ref();
+    if substitute {
+        proofs[position] = &other;
+    }
+    let [envelope, root, validity, claim, status] = proofs;
+    let authority = Authority {
+        queried: false.into(),
+        rejects: false,
+        position: 0,
+        feed_mask: 0,
+        now: 100,
+    };
+    let result = ZkPersonaCredentialEvidenceVerifyRequest::try_new(
+        mode,
+        lane,
+        ZkProofSuite::PRODUCTION,
+        envelope,
+        root,
+        validity,
+        claim,
+        status,
+        &[ISSUER],
+        &authority,
+        &[1; 32],
+        &[1],
+        100,
+    )
+    .map(|_| ())
+    .map_err(|error| error.reason());
+    let expected = if substitute {
+        Err(ZkErrorReason::StageMismatch)
+    } else {
+        Ok(())
+    };
+    assert_eq!(result, expected);
+    kani::cover!(result.is_ok() && mode == Mode::PublicPersonaV1 && lane == Lane::Sha256);
+    kani::cover!(
+        result.is_ok() && mode == Mode::PrivatePersonaOneTimeV1 && lane == Lane::Poseidon2
+    );
+    kani::cover!(
+        substitute && other_stage == other_selected,
+        "selected claim"
+    );
+    kani::cover!(
+        substitute && other_stage == Stage::CurrentState,
+        "shared stage"
+    );
+    // These owners represent already-admitted field streams. Erasure is
+    // checked at the buffer owner boundary.
+    core::mem::forget((original, other));
+}
+
 fn make_proof(mode: Mode, lane: Lane, stage: Stage, sample: u8) -> Proof {
     Proof::try_from_parts(
         mode,

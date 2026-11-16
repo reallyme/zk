@@ -37,10 +37,10 @@ pub enum ReleaseAssemblyErrorReason {
     QualificationFixtureInvalid,
     /// The key regenerated from the released program differs from the pinned key.
     RegeneratedVerificationKeyMismatch,
-    /// A foreign-lane artifact or proof failed to return the required rejection.
+    /// An artifact or proof from a different circuit failed to return the required rejection.
     #[cfg(feature = "native")]
-    QualificationHashLaneFailure {
-        /// Exact circuit whose admitted key received the other lane's proof.
+    QualificationCircuitSeparationFailure {
+        /// Destination circuit selected for the substitution.
         circuit: ZkCircuitRef,
         /// Expected typed rejection.
         expected: ZkErrorReason,

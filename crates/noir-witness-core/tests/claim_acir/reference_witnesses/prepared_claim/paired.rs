@@ -41,6 +41,7 @@ const REQUEST_TIME: u64 = WINDOW[0];
 const CLAIM_LENGTH: usize = SHA256_TRANSITION + 1;
 const CLAIM_INDEX: usize = 42;
 const STAGE_COUNT: usize = 5;
+const SELECTED_CLAIM: usize = 3;
 const STATUS: usize = STAGE_COUNT - 1;
 const FIXTURE_ARTIFACT: ZkArtifactSetIdentity = ZkArtifactSetIdentity::from_bytes([1; 32]);
 
@@ -80,6 +81,17 @@ fn prepared_evidence_acir_relates_complete_presentations_across_hash_lanes(
             let other =
                 Presentation::capture(original.lane, mode, &keys, authorization, other_nonce)?;
             original.check(issuer, expected_holder, foreign, &other)?;
+            if mode == Mode::PrivatePersonaOneTimeV1 {
+                let public = Presentation::capture(
+                    original.lane,
+                    Mode::PublicPersonaV1,
+                    &keys,
+                    Authorization::Public { persona: holder },
+                    NONCE,
+                )?;
+                original.check_other_mode(&public, issuer)?;
+                public.check_other_mode(original, issuer)?;
+            }
         }
     }
     Ok(())
@@ -269,6 +281,60 @@ impl Presentation {
         assert_eq!(
             rejection(verify(correct, WINDOW[1])),
             Some(ZkErrorReason::BindingMismatch)
+        );
+        Ok(())
+    }
+
+    fn check_other_mode(
+        &self,
+        other: &Self,
+        issuer: ZkIssuerPublicKey,
+    ) -> Result<(), ClaimAcirError> {
+        assert_ne!(self.mode, other.mode);
+        assert!(self.feed == other.feed);
+        for (left, right) in self.witnesses.iter().zip(&other.witnesses) {
+            assert!(left.raw.as_slice() == right.raw.as_slice());
+        }
+        let original = self.proofs().map_err(api_error)?;
+        let other = other.proofs().map_err(api_error)?;
+        let authority = ExpectedStatus {
+            issuer,
+            feed: &self.feed,
+        };
+        let value: Vec<_> = (1..=u8::MAX).take(CLAIM_LENGTH).collect();
+        let verify = |proofs| self.verify(proofs, &authority, &value, REQUEST_TIME);
+        let correct = original.each_ref();
+        assert_eq!(verify(correct).map_err(api_error)?.mode(), self.mode);
+        for (index, stage) in self.stages().into_iter().enumerate() {
+            let mut mixed = correct;
+            mixed[index] = &other[index];
+            assert_eq!(
+                rejection(verify(mixed)),
+                Some(ZkErrorReason::StageMismatch),
+                "foreign proof mode in {stage:?}"
+            );
+        }
+
+        // Changing only the declared mode cannot change the source circuit
+        // that proves the otherwise identical public claim.
+        let foreign_claim = &other[SELECTED_CLAIM];
+        let foreign_inputs = foreign_claim.public_inputs();
+        let raw = ZkPersonaCredentialEvidenceRawPublicInputs::try_copy_from_slice(
+            foreign_inputs.circuit_ref(),
+            foreign_inputs.as_bytes(),
+        )
+        .map_err(api_error)?;
+        let relabeled = Proof::try_from_parts(
+            self.mode,
+            foreign_claim.proof_suite(),
+            foreign_claim.artifact_set_identity_sha256(),
+            ZkProofBytes::try_copy_from_slice(foreign_claim.proof_bytes().as_bytes())
+                .map_err(api_error)?,
+            raw,
+        );
+        assert_eq!(
+            relabeled.err().map(|error| error.reason()),
+            Some(ZkErrorReason::StageMismatch)
         );
         Ok(())
     }

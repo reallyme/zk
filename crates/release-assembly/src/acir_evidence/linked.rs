@@ -441,6 +441,14 @@ fn invalid_fixture() -> Error {
 
 fn fixture_path(fixtures: &Path, circuit: ZkCircuitRef) -> Result<PathBuf, Error> {
     let directory = circuit_directory(fixtures, circuit);
+    if circuit.family == ZkCircuitFamily::PersonaCredentialEvidenceV1
+        && circuit.stage == ZkCircuitStage::EvidencePublicClaim
+    {
+        // This direct subject link authenticates the same public holder and
+        // token as the private fixture, so the two circuits can be compared
+        // with byte-identical statements.
+        return Ok(directory.join("ProverSharedHolder.toml"));
+    }
     if circuit.family == ZkCircuitFamily::CommonCredentialRootV1
         && circuit.stage == ZkCircuitStage::PublicSession
     {

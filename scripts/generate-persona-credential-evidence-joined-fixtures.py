@@ -283,6 +283,24 @@ def generate_lane(lane: str) -> None:
                 ).digest(),
             )
         write_fixture(folder / f"{mode}_claim", "Prover", [(None, claim)])
+        if mode == "private":
+            # Give the public circuit the private fixture's complete public
+            # statement, with a direct subject link to the same holder.
+            public_claim = dict(base_claim)
+            public_claim.update(
+                {
+                    "holder_x": holder_x,
+                    "holder_y": holder_y,
+                    "token_nonce": token_nonce,
+                    "credential_binding": credential_binding,
+                    "subject_link_sig": sign_digest(
+                        SUBJECT, lane_hash(lane, b"LINK1" + compressed_key(holder))
+                    ),
+                }
+            )
+            write_fixture(
+                folder / "public_claim", "ProverSharedHolder", [(None, public_claim)]
+            )
         # The same claim as the bare root of an unpadded tree. Its join is
         # recomputed for that root, so only the fixed-depth rule rejects it.
         short_path = dict(claim)

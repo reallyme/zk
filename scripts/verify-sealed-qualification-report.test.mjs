@@ -18,6 +18,7 @@ const bb = "3".repeat(64);
 const program = "4".repeat(64);
 const key = "5".repeat(64);
 const other = "6".repeat(64);
+const privateClaimKey = "7".repeat(64);
 const scopeScript = fileURLToPath(new URL("./check-sealed-release-acir.sh", import.meta.url));
 const selection = execFileSync("bash", [scopeScript, "--list-obligations"], { encoding: "utf8" });
 const obligations = parseObligations(selection);
@@ -27,10 +28,13 @@ const linked = [];
 for (const obligation of obligations) {
   const [scope, circuit] = obligation.split("\t");
   const diagnostic = scope === "bundle" || scope === "bundle-hash";
+  const circuitKey = circuit.endsWith(":private_claim:v1") && scope === "prepared"
+    ? privateClaimKey
+    : key;
   acir.push(["acir-v1", scope, circuit, nargo, other, other, program, index,
-    diagnostic ? "outside-index" : key].join("\t"));
+    diagnostic ? "outside-index" : circuitKey].join("\t"));
   if (!diagnostic && scope !== "baseline-paired") {
-    linked.push(["linked-v1", circuit, index, other, program, key, other, other, other, bb].join("\t"));
+    linked.push(["linked-v1", circuit, index, other, program, circuitKey, other, other, other, bb].join("\t"));
   }
 }
 for (const lane of ["sha256", "poseidon2"]) {
@@ -46,6 +50,22 @@ function check(acirRows, linkedRows) {
 test("complete evidence joins by check scope, coordinate, index, program, and key", () => {
   assert.equal(obligations.size, 66);
   assert.equal(check([...acir].reverse(), [...linked].reverse()), true);
+});
+
+test("linked prepared mode pairs require equal inputs and distinct keys within each lane", () => {
+  for (const lane of ["sha256", "poseidon2"]) {
+    const circuit = `${lane}:persona_credential_evidence_v1:private_claim:v1`;
+    const alteredLinkedField = (field, value) => linked.map((row) => {
+      const fields = row.split("\t");
+      if (fields[1] === circuit) fields[field] = value;
+      return fields.join("\t");
+    });
+    assert.equal(check(acir, alteredLinkedField(6, program)), false, lane);
+    const sharedKey = acir.map((row) => row.includes(`\t${circuit}\t`)
+      ? row.replace(new RegExp(`\t${privateClaimKey}$`, "u"), `\t${key}`)
+      : row);
+    assert.equal(check(sharedKey, alteredLinkedField(5, key)), false, lane);
+  }
 });
 
 test("the configured scope list rejects malformed and duplicate obligations", () => {
