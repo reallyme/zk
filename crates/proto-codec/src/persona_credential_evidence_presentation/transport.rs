@@ -5,12 +5,11 @@
 use crate::{
     canonical,
     domain::{credential_hash_algorithm_from_proto, proof_suite_from_proto},
-    persona_credential_evidence_auth::CanonicalPreparedRequest,
+    persona_credential_evidence_auth::{CanonicalPreparedRequest, PreparedRequestMatchError},
 };
 use buffa::EnumValue;
 use reallyme_zk_api::proofs::ZkProofSuite;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
-use subtle::ConstantTimeEq;
 
 use super::{
     evidence_rejected, rejected, request_rejected,
@@ -35,11 +34,11 @@ pub(super) struct Header {
     pub(super) proof_suite: ZkProofSuite,
 }
 
-pub(super) fn admit<'wire, 'request>(
-    bytes: &'wire [u8],
-    request: &'request ZkPersonaCredentialEvidenceVerifierRequest,
+pub(super) fn admit<'a>(
+    bytes: &'a [u8],
+    request: &'a ZkPersonaCredentialEvidenceVerifierRequest,
     policy: &Policy<'_>,
-) -> Result<Admitted<'wire, 'request>, Error> {
+) -> Result<Admitted<'a>, Error> {
     let mut wire = decode_canonical(
         bytes,
         request,
@@ -75,12 +74,12 @@ pub(super) fn admit<'wire, 'request>(
     })
 }
 
-pub(super) struct Admitted<'wire, 'request> {
-    pub(super) packages: Stages<Option<Package<'wire>>>,
+pub(super) struct Admitted<'a> {
+    pub(super) packages: Stages<Option<Package<'a>>>,
     pub(super) header: Header,
-    pub(super) request: CanonicalPreparedRequest<'request>,
-    pub(super) auth: Option<&'wire [u8]>,
-    pub(super) holder_signature: &'wire [u8],
+    pub(super) request: CanonicalPreparedRequest<'a>,
+    pub(super) auth: Option<&'a [u8]>,
+    pub(super) holder_signature: &'a [u8],
 }
 
 // Use the decoded owner for both the canonicality check and subsequent field
@@ -103,11 +102,15 @@ fn decode_canonical<W>(
 
 fn bind_exact_request<'a>(
     request: &'a ZkPersonaCredentialEvidenceVerifierRequest,
-    supplied: Option<&[u8]>,
+    supplied: Option<&'a [u8]>,
 ) -> Result<CanonicalPreparedRequest<'a>, Error> {
-    let transcript = request.canonical_transcript().map_err(request_rejected)?;
-    require_exact_request(transcript.as_bytes(), supplied)?;
-    Ok(transcript)
+    request
+        .canonical_transcript(supplied)
+        .map_err(|error| match error {
+            PreparedRequestMatchError::Encoding(error) => request_rejected(error),
+            PreparedRequestMatchError::Missing => rejected(Reason::InvalidEncoding),
+            PreparedRequestMatchError::Mismatch => rejected(Reason::PolicyMismatch),
+        })
 }
 
 fn require_bounded_size(length: usize) -> Result<(), Error> {
@@ -150,12 +153,4 @@ fn admit_header(
         credential_hash_algorithm,
         proof_suite,
     })
-}
-
-fn require_exact_request(expected: &[u8], supplied: Option<&[u8]>) -> Result<(), Error> {
-    let supplied = supplied.ok_or_else(|| rejected(Reason::InvalidEncoding))?;
-    if !bool::from(supplied.ct_eq(expected)) {
-        return Err(rejected(Reason::PolicyMismatch));
-    }
-    Ok(())
 }

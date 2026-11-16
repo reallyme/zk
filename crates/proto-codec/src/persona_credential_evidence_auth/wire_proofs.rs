@@ -37,6 +37,9 @@ mod merge_step;
 #[path = "wire_proofs/owner.rs"]
 mod owner;
 
+#[path = "wire_proofs/request_frame.rs"]
+mod request_frame;
+
 #[cfg(any(feature = "native", feature = "wasm"))]
 #[path = "wire_proofs/admitted.rs"]
 mod admitted;
@@ -172,7 +175,7 @@ fn nested_request_writer_preserves_the_payload() {
     dead_code,
     reason = "Erasure after the writer assertions is outside their scope"
 )]
-fn drop_request_after_write(_: &mut Request) {}
+pub(super) fn drop_request_after_write(_: &mut Request) {}
 
 #[allow(
     dead_code,

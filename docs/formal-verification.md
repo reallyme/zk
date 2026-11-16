@@ -1776,13 +1776,12 @@ current-state fields. An authority error or a mismatch prevents acceptance.
 
 The protobuf verifier requires a current authenticated request, a bounded
 canonical presentation, the selected mode and hash lane, and the production
-suite. It compares the presentation's request bytes with the request held
-by the verifier. The request encoding that passed this comparison stays
-with the authenticated request through the remaining steps. The verifier
-hashes those bytes under the request domain for the holder binding, and
-the same authenticated request supplies the nonce, audience, and expiry
-to the replay store. The verified claim supplies the only holder key used
-by the live signature check.
+suite. It compares the presentation's request bytes with the canonical
+encoding of the request held by the verifier. After a match, the request
+transcript borrows the original presentation bytes for hashing under the
+request domain. The authenticated request supplies the nonce, audience,
+and expiry to the replay store. The verified claim supplies the only holder
+key used by the live signature check.
 
 The verifier compares the complete generated presentation encoding with
 the original input as the encoder writes it. After this comparison, it
@@ -1793,6 +1792,29 @@ and payload, in outer field order. The status digest uses the fifth
 envelope's original payload bytes. The request comparison, holder
 authentication digest under `RMPAUTH1`, and signature check also use
 slices of the original presentation.
+
+The standalone verifier-request decoder checks a 208-byte prefix containing
+the two supported enum fields and six exact-width digests. The timestamp
+suffix follows schema order and omits fields at their protobuf default of
+zero. Present values must be nonzero and use the shortest unsigned protobuf
+varint. The decoder requires exhaustion of the suffix and validates the
+interval, digest values, and protocol response mode. The fixed-frame path
+admits at most 230 bytes.
+The bounded generated decoder supplies error classification for rejected
+layouts. Differential tests compare typed outcomes at byte substitutions,
+truncations, unsupported enum encodings, and timestamp width boundaries.
+
+Kani checks the production prefix projection at every digest byte. A separate
+field proof compares the production timestamp reader against a base-128
+accumulator over every input length through 22 bytes. It checks the recovered
+value and the pointer and length of the exact unconsumed suffix. Composition
+uses that field contract to check the two tag positions and final exhaustion.
+The public decoder harness varies the two parser outcomes, checks that they
+receive the original spans, and executes the request policy with a separately
+verified model for the nonzero digest test. Error classification and erasure
+after the assertions are modeled. Removing the minimal-width check in an
+isolated mutation made the decoder accept an extra expiry varint group.
+Kani detected that acceptance on a concrete encoding of expiry one.
 
 The standalone holder authentication decoder admits the fixed 104-byte v1
 frame. It checks the mode tag, supported mode, and three digest tag and
@@ -1824,20 +1846,24 @@ same decoded owner only when the encoding matches. The production
 request comparison is checked for all equal lengths through the 256-byte
 limit and arbitrary bytes in both buffers. A separate harness rejects
 independent unequal lengths through the first oversized supplied length.
-The short-input harness also checks a missing request. The harnesses assume
-correct protobuf serialization and use the actual constant-time slice
-comparison.
+Those byte-equality harnesses use the actual constant-time slice comparison.
+A separate harness models its result and checks that the matcher receives
+both original slices and returns the supplied address and length after a
+match. It also checks the missing and mismatched request errors throughout
+that length range.
 
 The request admission harness models an encoder that returns three or four
-arbitrary bytes or fails. The real comparison returns the exact request owner
-and matched bytes, and rejects missing, unequal, and unencodable requests.
-A second harness follows a matched three-byte request with arbitrary contents
-through the authentication binding constructor. It requires one encoding and
-one request digest invocation over the admitted bytes. It models digest
-computation at the signing-domain boundary. The full-width comparison,
-generated writer, and signing preimage have separate proofs. An isolated
-mutation that re-encoded the typed request during signing failed the
-single-encoding assertion on a matching request.
+arbitrary bytes or fails. The real comparison retains the authenticated
+request and returns the matched presentation slice. Missing, unequal, and
+unencodable requests fail. A separate harness follows a matched three-byte
+request through the authentication binding constructor and requires one
+encoding and one hash of the original slice. The direct hash handoff proof
+checks the original pointer and length for arbitrary slices through the
+256-byte request limit. These harnesses model digest computation at the
+signing-domain boundary. The full-width comparison, generated writer, and
+signing preimage have separate proofs. An isolated mutation that re-encoded
+the typed request during signing failed the single-encoding assertion on a
+matching request.
 
 The stage handoff harness uses symbolic labeled packages and models
 transcript assembly, conversion, proof verification, and the final authentication
@@ -2886,6 +2912,12 @@ harness to avoid analyzing all six allocation paths together. They
 passed in 35 to 39 seconds each. The targeted holder digest, request
 timestamp, and nested request writer harnesses passed in 107, 138, and
 236 seconds respectively.
+
+The standalone request frame prefix proof took 20 seconds. The timestamp
+field and suffix proofs took 55 and 33 seconds respectively. The check on
+lengths outside the frame took seven seconds. In a separate run the public
+admission composition took 103 seconds, and the full-length signing hash
+handoff took seven seconds.
 
 The next pass checked the real merge loop one field at a time with the
 verified tag model. Keeping Buffa's full tag decoder in the same harness

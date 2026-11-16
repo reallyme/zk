@@ -106,6 +106,125 @@ fn request_roundtrips_every_ordered_pair_of_timestamp_widths() {
 }
 
 #[test]
+fn fixed_request_decoder_matches_generated_parser_on_wire_and_typed_errors() {
+    const FRAMING_POSITIONS: [usize; 16] = [
+        0, 1, 2, 3, 4, 5, 38, 39, 72, 73, 106, 107, 140, 141, 174, 175,
+    ];
+    for (issued, expires) in [(0, 1), (127, 128), (u64::MAX - 1, u64::MAX)] {
+        let mut request = request();
+        request.issued_at_unix = issued;
+        request.expires_at_unix = expires;
+        if issued == 0 {
+            request.protocol = ZkPersonaCredentialEvidenceRequestProtocol::ReallyMeDirect;
+            request.response_mode = ZkPersonaCredentialEvidenceResponseMode::Direct;
+        }
+        let encoded = request.encode().unwrap();
+        for end in 0..=encoded.len() {
+            assert_same_request_decoders(&encoded[..end]);
+        }
+        for position in FRAMING_POSITIONS
+            .into_iter()
+            .chain(super::request_frame::PREFIX_BYTES..encoded.len())
+        {
+            let mut modified = encoded.to_vec();
+            for byte in 0..=u8::MAX {
+                modified[position] = byte;
+                assert_same_request_decoders(&modified);
+            }
+        }
+        for offset in [6, 40, 74, 108, 142, 176] {
+            let mut modified = encoded.to_vec();
+            modified[offset] ^= u8::MAX;
+            assert_same_request_decoders(&modified);
+        }
+
+        for width in [0, 31, 33, 80] {
+            let mut wire = request.to_wire();
+            wire.transport_context_sha256 = vec![6; width];
+            assert_same_request_decoders(&wire.try_encode_to_vec().unwrap());
+        }
+        for value in [0, 3, 128, i32::MAX, i32::MIN] {
+            let mut wire = request.to_wire();
+            wire.protocol = value.into();
+            assert_same_request_decoders(&wire.try_encode_to_vec().unwrap());
+        }
+    }
+}
+
+fn assert_same_request_decoders(encoded: &[u8]) {
+    let generated = super::decode_canonical::<pb::ZkPersonaCredentialEvidenceVerifierRequestV1>(
+        encoded,
+        super::REQUEST_WIRE_LIMIT,
+    )
+    .and_then(|wire| {
+        let request = ZkPersonaCredentialEvidenceVerifierRequest::from_wire(&wire)?;
+        super::validate_request(&request)?;
+        Ok(request)
+    });
+    let fixed = decode_persona_credential_evidence_verifier_request(encoded);
+    assert_eq!(
+        fixed.as_ref().err().map(|error| error.reason()),
+        generated.as_ref().err().map(|error| error.reason())
+    );
+    if let (Ok(fixed), Ok(generated)) = (fixed, generated) {
+        assert_eq!(fixed.encode().unwrap().as_slice(), encoded);
+        assert_eq!(generated.encode().unwrap().as_slice(), encoded);
+    }
+}
+
+#[test]
+fn request_distinguishes_invalid_timestamp_frames_from_invalid_intervals() {
+    use ZkPersonaCredentialEvidenceAuthReason::{InvalidEncoding, InvalidInterval};
+
+    let encoded = request().encode().unwrap();
+    let prefix = &encoded[..super::request_frame::PREFIX_BYTES];
+    let mut overflow = [0xff; 11];
+    overflow[0] = 0x50;
+    overflow[10] = 2;
+    let mut unterminated = overflow;
+    unterminated[10] = 0x80;
+    for (suffix, expected) in [
+        (&[][..], InvalidInterval),
+        (&[0x48, 0x01], InvalidInterval),
+        (&[0x48, 0x01, 0x50, 0x01], InvalidInterval),
+        (&[0x48, 0x00, 0x50, 0x01], InvalidEncoding),
+        (&[0x50, 0x00], InvalidEncoding),
+        (&[0x50, 0x81, 0x00], InvalidEncoding),
+        (&[0x50, 0x80], InvalidEncoding),
+        (&[0x50, 0x01, 0x48, 0x01], InvalidEncoding),
+        (&[0x48, 0x01, 0x48, 0x01, 0x50, 0x02], InvalidEncoding),
+        (&[0x50, 0x01, 0x58, 0x01], InvalidEncoding),
+        (&overflow, InvalidEncoding),
+        (&unterminated, InvalidEncoding),
+    ] {
+        let modified = [prefix, suffix].concat();
+        assert_same_request_decoders(&modified);
+        assert_eq!(
+            decode_persona_credential_evidence_verifier_request(&modified)
+                .err()
+                .unwrap()
+                .reason(),
+            expected,
+        );
+    }
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+#[test]
+fn matched_request_hashes_the_supplied_maximum_frame() {
+    let mut request = request();
+    request.issued_at_unix = u64::MAX - 1;
+    request.expires_at_unix = u64::MAX;
+    let supplied = request.encode().unwrap();
+    assert_eq!(supplied.len(), super::request_frame::MAX_FRAME_BYTES);
+    let transcript = request.canonical_transcript(Some(&supplied)).unwrap();
+    assert!(core::ptr::eq(transcript.authenticated(), &request));
+    assert!(core::ptr::eq(transcript.as_bytes(), supplied.as_slice()));
+    let framed = Zeroizing::new([b"RMPREQ1\0".as_slice(), supplied.as_slice()].concat());
+    assert_eq!(transcript.digest().unwrap(), Digest32::sha256(&framed));
+}
+
+#[test]
 fn generated_outer_parser_keeps_complete_nested_owners_and_the_original_suffix() {
     use core::cell::Cell;
 

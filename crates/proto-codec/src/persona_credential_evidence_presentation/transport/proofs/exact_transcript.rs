@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use core::{
+    ptr,
+    sync::atomic::{AtomicPtr, AtomicU8, Ordering::Relaxed},
+};
 
 use reallyme_zk_artifacts::Digest32;
 
@@ -20,6 +23,7 @@ const EVIDENCE: &[u8] = &[0xd1, 0x18];
 const STATUS: &[u8] = &[0xa2, 0x63, 0x7e];
 static ENCODINGS: AtomicU8 = AtomicU8::new(0);
 static REQUEST_HASHES: AtomicU8 = AtomicU8::new(0);
+static MATCHED_START: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
 
 #[kani::proof]
 #[kani::unwind(8)]
@@ -58,7 +62,7 @@ fn preserves_matched_request_owner() {
     );
     if let Ok(transcript) = accepted {
         assert!(core::ptr::eq(transcript.authenticated(), &request));
-        assert_eq!(transcript.as_bytes(), given);
+        assert!(core::ptr::eq(transcript.as_bytes(), given));
     }
     assert_eq!(ENCODINGS.load(Relaxed), 1);
     kani::cover!(rejection.is_none() && length == WIRE_BYTES);
@@ -92,6 +96,7 @@ fn signs_matched_request_bytes() {
     // Admission of an equal encoding and rejection of different shapes are
     // proved separately. This proof follows the admitted owner to the hash.
     let matched = &bytes[..SHORT_WIRE_BYTES];
+    MATCHED_START.store(matched.as_ptr().cast_mut(), Relaxed);
     let transcript = bind_exact_request(&request, Some(matched)).expect("encodings agree");
     let auth = Auth::from_verified_transcript(mode, EVIDENCE, STATUS, &transcript)
         .expect("bounded modeled signing succeeds");
@@ -141,6 +146,11 @@ fn encode_request(request: &Request) -> Result<Zeroizing<Vec<u8>>, AuthError> {
 fn request_signing_digest(domain: &[u8; 8], encoded: &[u8]) -> Result<Digest32, AuthError> {
     assert_eq!(domain, b"RMPREQ1\0");
     assert_eq!(REQUEST_HASHES.fetch_add(1, Relaxed), 0);
+    assert_eq!(encoded.len(), SHORT_WIRE_BYTES);
+    assert!(ptr::eq(
+        encoded.as_ptr(),
+        MATCHED_START.load(Relaxed).cast_const()
+    ));
     Ok(model_digest(encoded))
 }
 

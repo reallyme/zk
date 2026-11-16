@@ -55,8 +55,9 @@ fn holder_auth_precedes_replay() {
     let (evidence, status, request_digest) =
         kani::any::<([u8; HASH_BYTES], [u8; HASH_BYTES], [u8; HASH_BYTES])>();
     let request = request_for(mode, evidence, status, request_digest);
+    let supplied = [request.nonce[0]];
     let transcript = request
-        .canonical_transcript()
+        .canonical_transcript(Some(&supplied))
         .expect("modeled request encoder succeeds");
     let changes: u8 = kani::any();
     kani::assume(changes <= ALL_CHANGED);

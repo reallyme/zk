@@ -9,6 +9,10 @@ use super::{
     SIGNING_PREIMAGE_CAPACITY,
 };
 
+#[cfg(any(feature = "native", feature = "wasm"))]
+#[path = "framing_proofs/matched_request.rs"]
+mod matched_request;
+
 #[kani::proof]
 #[kani::unwind(9)]
 fn reviewed_signing_domains_have_disjoint_prefixes() {

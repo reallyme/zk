@@ -165,12 +165,15 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
     }
 
     #[cfg(any(feature = "native", feature = "wasm"))]
-    pub(crate) fn canonical_transcript(
-        &self,
-    ) -> Result<CanonicalPreparedRequest<'_>, ZkPersonaCredentialEvidenceAuthError> {
+    pub(crate) fn canonical_transcript<'a>(
+        &'a self,
+        supplied: Option<&'a [u8]>,
+    ) -> Result<CanonicalPreparedRequest<'a>, PreparedRequestMatchError> {
+        let expected = self.encode()?;
+        let encoded = require_exact_request(expected.as_slice(), supplied)?;
         Ok(CanonicalPreparedRequest {
             authenticated: self,
-            encoded: self.encode()?,
+            encoded,
         })
     }
 
@@ -184,12 +187,36 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
     }
 }
 
+#[cfg(any(feature = "native", feature = "wasm"))]
+#[derive(Debug, Eq, Error, PartialEq)]
+pub(crate) enum PreparedRequestMatchError {
+    #[error(transparent)]
+    Encoding(#[from] ZkPersonaCredentialEvidenceAuthError),
+    #[error("the presentation has no verifier request")]
+    Missing,
+    #[error("the presentation carries a different verifier request")]
+    Mismatch,
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+pub(crate) fn require_exact_request<'a>(
+    expected: &[u8],
+    supplied: Option<&'a [u8]>,
+) -> Result<&'a [u8], PreparedRequestMatchError> {
+    let supplied = supplied.ok_or(PreparedRequestMatchError::Missing)?;
+    if !bool::from(supplied.ct_eq(expected)) {
+        return Err(PreparedRequestMatchError::Mismatch);
+    }
+    Ok(supplied)
+}
+
 /// Carries the authenticated request and its canonical encoding together so
-/// transport admission, signature binding, and replay use the same owner.
+/// signature binding hashes the matching presentation bytes while replay
+/// uses the authenticated request values.
 #[cfg(any(feature = "native", feature = "wasm"))]
 pub(crate) struct CanonicalPreparedRequest<'a> {
     authenticated: &'a ZkPersonaCredentialEvidenceVerifierRequest,
-    encoded: Zeroizing<Vec<u8>>,
+    encoded: &'a [u8],
 }
 
 #[cfg(any(feature = "native", feature = "wasm"))]
@@ -199,7 +226,7 @@ impl CanonicalPreparedRequest<'_> {
     }
 
     pub(crate) fn as_bytes(&self) -> &[u8] {
-        &self.encoded
+        self.encoded
     }
 
     fn digest(&self) -> Result<Digest32, ZkPersonaCredentialEvidenceAuthError> {
@@ -211,13 +238,22 @@ impl CanonicalPreparedRequest<'_> {
 pub fn decode_persona_credential_evidence_verifier_request(
     encoded: &[u8],
 ) -> Result<ZkPersonaCredentialEvidenceVerifierRequest, ZkPersonaCredentialEvidenceAuthError> {
-    let wire = decode_canonical::<pb::ZkPersonaCredentialEvidenceVerifierRequestV1>(
-        encoded,
-        REQUEST_WIRE_LIMIT,
-    )?;
-    let request = ZkPersonaCredentialEvidenceVerifierRequest::from_wire(&wire)?;
+    let request = ZkPersonaCredentialEvidenceVerifierRequest::from_canonical_frame(encoded)
+        .ok_or_else(|| rejected_request_encoding(encoded))?;
     validate_request(&request)?;
     Ok(request)
+}
+
+fn rejected_request_encoding(encoded: &[u8]) -> ZkPersonaCredentialEvidenceAuthError {
+    // The generated parser distinguishes noncanonical encodings from canonical
+    // frames with unsupported enums or missing or wrong-width digest fields.
+    match decode_canonical::<pb::ZkPersonaCredentialEvidenceVerifierRequestV1>(
+        encoded,
+        REQUEST_WIRE_LIMIT,
+    ) {
+        Ok(_) => error(ZkPersonaCredentialEvidenceAuthReason::InvalidField),
+        Err(error) => error,
+    }
 }
 
 /// Canonical holder authentication over validated prepared evidence, current
@@ -576,6 +612,7 @@ fn validate_nonzero(
     Ok(())
 }
 
+mod request_frame;
 mod wire;
 
 #[cfg(test)]

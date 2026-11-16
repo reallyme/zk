@@ -63,7 +63,7 @@ fn holder_nonzero_digest_model_matches_validation_for_every_digest() {
     kani::cover!(actual == Some(Reason::InvalidField));
 }
 
-fn model_nonzero_digest(
+pub(super) fn model_nonzero_digest(
     digest: &[u8; DIGEST_BYTES],
 ) -> Result<(), ZkPersonaCredentialEvidenceAuthError> {
     if digest_is_zero(digest) {

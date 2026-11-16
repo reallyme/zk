@@ -2,10 +2,16 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use core::cell::Cell;
+use core::{
+    cell::Cell,
+    ptr,
+    sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering::Relaxed},
+};
+use subtle::Choice;
 use zeroize::Zeroizing;
 
 use crate::persona_credential_evidence_auth::{
+    require_exact_request, PreparedRequestMatchError,
     ZkPersonaCredentialEvidenceAuthError as AuthError, ZkPersonaCredentialEvidenceAuthReason,
     ZkPersonaCredentialEvidenceRequestProtocol as Protocol,
     ZkPersonaCredentialEvidenceResponseMode as ResponseMode,
@@ -13,9 +19,9 @@ use crate::persona_credential_evidence_auth::{
 };
 
 use super::{
-    admit_header, decode_canonical, pb, rejected, require_bounded_size, require_exact_request,
-    EnumValue, Reason, ZkCredentialHashAlgorithm as Lane, ZkPersonaCredentialEvidenceMode as Mode,
-    ZkProofSuite, MAX_PREPARED_PRESENTATION_BYTES,
+    admit_header, decode_canonical, pb, rejected, require_bounded_size, EnumValue, Reason,
+    ZkCredentialHashAlgorithm as Lane, ZkPersonaCredentialEvidenceMode as Mode, ZkProofSuite,
+    MAX_PREPARED_PRESENTATION_BYTES,
 };
 
 const FIELD_WIDTH: usize = 4;
@@ -157,16 +163,19 @@ fn request_must_be_present_and_byte_exact() {
     let present: bool = kani::any();
     let expected = &expected[..expected_length];
     let supplied = &supplied[..supplied_length];
-    let result = require_exact_request(expected, present.then_some(supplied))
-        .map_err(|error| error.reason());
+    let result = require_exact_request(expected, present.then_some(supplied));
+    if let Ok(original) = &result {
+        assert!(core::ptr::eq(*original, supplied));
+    }
+    let result = result.map(|_| ());
     assert_eq!(
         result,
         if !present {
-            Err(Reason::InvalidEncoding)
+            Err(PreparedRequestMatchError::Missing)
         } else if supplied == expected {
             Ok(())
         } else {
-            Err(Reason::PolicyMismatch)
+            Err(PreparedRequestMatchError::Mismatch)
         }
     );
     kani::cover!(result.is_ok() && expected_length == FIELD_WIDTH);
@@ -177,10 +186,14 @@ fn request_must_be_present_and_byte_exact() {
 #[kani::proof]
 #[kani::unwind(258)]
 fn equal_lengths_compare_every_request_byte() {
+    assert_eq!(REQUEST_WIRE_LIMIT, usize::from(u8::MAX) + 1);
     let expected: [u8; REQUEST_WIRE_LIMIT] = kani::any();
     let supplied: [u8; REQUEST_WIRE_LIMIT] = kani::any();
-    let length = usize::from(kani::any::<u16>());
-    kani::assume(length <= REQUEST_WIRE_LIMIT);
+    let length = if kani::any() {
+        REQUEST_WIRE_LIMIT
+    } else {
+        usize::from(kani::any::<u8>())
+    };
     // State the specification over all positions in a fixed array. Indexing
     // two variable-length slices again inside the oracle repeats the dynamic
     // memory and loop checks that the comparison itself already performs.
@@ -188,19 +201,71 @@ fn equal_lengths_compare_every_request_byte() {
     for (position, (left, right)) in expected.iter().zip(&supplied).enumerate() {
         prefix_equal &= (length <= position) | (left == right);
     }
-    let result = require_exact_request(&expected[..length], Some(&supplied[..length]))
-        .map_err(|error| error.reason());
-    assert_eq!(
-        result,
-        if prefix_equal {
-            Ok(())
-        } else {
-            Err(Reason::PolicyMismatch)
-        }
-    );
-    kani::cover!(result.is_ok() && length == REQUEST_WIRE_LIMIT);
-    kani::cover!(result.is_err() && length == REQUEST_WIRE_LIMIT);
-    kani::cover!(result.is_ok() && length == 0);
+    let matched = require_exact_request(&expected[..length], Some(&supplied[..length])).is_ok();
+    assert_eq!(matched, prefix_equal);
+    kani::cover!(matched && length == REQUEST_WIRE_LIMIT);
+    kani::cover!(!matched && length == REQUEST_WIRE_LIMIT);
+    kani::cover!(matched && length == 0);
+}
+
+static ORIGINAL_BYTES: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
+static EXPECTED_BYTES: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
+static ORIGINAL_LENGTH: AtomicUsize = AtomicUsize::new(0);
+static EXPECTED_LENGTH: AtomicUsize = AtomicUsize::new(0);
+static SAME_BYTES: AtomicBool = AtomicBool::new(false);
+static COMPARED: AtomicBool = AtomicBool::new(false);
+
+#[kani::proof]
+#[kani::unwind(4)]
+#[kani::stub(<[u8] as subtle::ConstantTimeEq>::ct_eq, observe_request_comparison)]
+fn request_match_returns_the_original_slice_at_every_bounded_length() {
+    let expected: [u8; REQUEST_WIRE_LIMIT] = kani::any();
+    let supplied: [u8; REQUEST_WIRE_LIMIT + 1] = kani::any();
+    let expected_length = usize::from(kani::any::<u16>());
+    let original_length = usize::from(kani::any::<u16>());
+    kani::assume(expected_length <= expected.len() && original_length <= supplied.len());
+    let (present, same_contents): (bool, bool) = kani::any();
+    let same = same_contents && expected_length == original_length;
+    let expected = &expected[..expected_length];
+    let original = &supplied[..original_length];
+    ORIGINAL_BYTES.store(original.as_ptr().cast_mut(), Relaxed);
+    EXPECTED_BYTES.store(expected.as_ptr().cast_mut(), Relaxed);
+    ORIGINAL_LENGTH.store(original.len(), Relaxed);
+    EXPECTED_LENGTH.store(expected.len(), Relaxed);
+    SAME_BYTES.store(same, Relaxed);
+    COMPARED.store(false, Relaxed);
+
+    let result = require_exact_request(expected, present.then_some(original));
+    assert_eq!(COMPARED.load(Relaxed), present);
+    if !present {
+        assert_eq!(result.err(), Some(PreparedRequestMatchError::Missing));
+    } else if !same {
+        assert_eq!(result.err(), Some(PreparedRequestMatchError::Mismatch));
+    } else {
+        let matched = result.expect("equal bytes match");
+        assert!(ptr::eq(matched, original));
+    }
+    kani::cover!(present && same && expected_length == REQUEST_WIRE_LIMIT);
+    kani::cover!(present && !same && original_length == REQUEST_WIRE_LIMIT + 1);
+    kani::cover!(!present);
+}
+
+// The full comparison proofs check the equality primitive independently.
+// This model checks the wrapper's two input slices and every comparison result.
+#[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
+fn observe_request_comparison<T: subtle::ConstantTimeEq>(original: &[T], expected: &[T]) -> Choice {
+    assert!(!COMPARED.swap(true, Relaxed));
+    assert!(ptr::eq(
+        original.as_ptr().cast::<u8>(),
+        ORIGINAL_BYTES.load(Relaxed).cast_const()
+    ));
+    assert!(ptr::eq(
+        expected.as_ptr().cast::<u8>(),
+        EXPECTED_BYTES.load(Relaxed).cast_const()
+    ));
+    assert_eq!(original.len(), ORIGINAL_LENGTH.load(Relaxed));
+    assert_eq!(expected.len(), EXPECTED_LENGTH.load(Relaxed));
+    Choice::from(u8::from(SAME_BYTES.load(Relaxed)))
 }
 
 #[kani::proof]
@@ -217,7 +282,7 @@ fn foreign_request_lengths_are_rejected() {
         &expected[..expected_length],
         Some(&supplied[..supplied_length]),
     );
-    assert_eq!(result, Err(rejected(Reason::PolicyMismatch)));
+    assert_eq!(result, Err(PreparedRequestMatchError::Mismatch));
     kani::cover!(expected_length == REQUEST_WIRE_LIMIT && supplied_length == supplied.len());
 }
 

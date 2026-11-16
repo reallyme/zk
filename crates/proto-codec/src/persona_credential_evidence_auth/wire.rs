@@ -14,13 +14,14 @@ use super::{
     ZkPersonaCredentialEvidenceVerifierRequest, DIGEST_BYTES,
 };
 
-const HOLDER_FIELD_HEADER_BYTES: usize = 2;
+const DIGEST_FIELD_HEADER_BYTES: usize = 2;
+const HOLDER_MODE_FIELD_BYTES: usize = 2;
 const HOLDER_MODE_TAG: u8 = 0x08;
 const HOLDER_EVIDENCE_TAG: u8 = 0x12;
 const HOLDER_STATUS_TAG: u8 = 0x1a;
 const HOLDER_REQUEST_TAG: u8 = 0x22;
 const HOLDER_FRAME_BYTES: usize =
-    HOLDER_FIELD_HEADER_BYTES + 3 * (HOLDER_FIELD_HEADER_BYTES + DIGEST_BYTES);
+    HOLDER_MODE_FIELD_BYTES + 3 * (DIGEST_FIELD_HEADER_BYTES + DIGEST_BYTES);
 
 impl ZkPersonaCredentialEvidenceVerifierRequest {
     pub(super) fn to_wire(&self) -> pb::ZkPersonaCredentialEvidenceVerifierRequestV1 {
@@ -38,6 +39,7 @@ impl ZkPersonaCredentialEvidenceVerifierRequest {
         wire
     }
 
+    #[cfg(any(kani, test))]
     pub(super) fn from_wire(
         wire: &pb::ZkPersonaCredentialEvidenceVerifierRequestV1,
     ) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
@@ -83,14 +85,14 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
         // A supported mode and every length prefix occupy exactly one byte.
         let frame = <&[u8; HOLDER_FRAME_BYTES]>::try_from(encoded).ok()?;
         let ([HOLDER_MODE_TAG, mode], remaining) =
-            frame.split_first_chunk::<HOLDER_FIELD_HEADER_BYTES>()?
+            frame.split_first_chunk::<HOLDER_MODE_FIELD_BYTES>()?
         else {
             return None;
         };
         let mode = profile_from_proto(&EnumValue::from(i32::from(*mode))).ok()?;
-        let (evidence, remaining) = holder_digest(remaining, HOLDER_EVIDENCE_TAG)?;
-        let (status, remaining) = holder_digest(remaining, HOLDER_STATUS_TAG)?;
-        let (request, []) = holder_digest(remaining, HOLDER_REQUEST_TAG)? else {
+        let (evidence, remaining) = digest_field(remaining, HOLDER_EVIDENCE_TAG)?;
+        let (status, remaining) = digest_field(remaining, HOLDER_STATUS_TAG)?;
+        let (request, []) = digest_field(remaining, HOLDER_REQUEST_TAG)? else {
             return None;
         };
         Some(Self {
@@ -102,14 +104,17 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
     }
 }
 
-fn holder_digest(bytes: &[u8], expected_tag: u8) -> Option<(&[u8; DIGEST_BYTES], &[u8])> {
-    let ([tag, length], remaining) = bytes.split_first_chunk::<HOLDER_FIELD_HEADER_BYTES>()?;
+pub(super) const DIGEST_FIELD_BYTES: usize = DIGEST_FIELD_HEADER_BYTES + DIGEST_BYTES;
+
+pub(super) fn digest_field(bytes: &[u8], expected_tag: u8) -> Option<(&[u8; DIGEST_BYTES], &[u8])> {
+    let ([tag, length], remaining) = bytes.split_first_chunk::<DIGEST_FIELD_HEADER_BYTES>()?;
     if *tag != expected_tag || usize::from(*length) != DIGEST_BYTES {
         return None;
     }
     remaining.split_first_chunk::<DIGEST_BYTES>()
 }
 
+#[cfg(any(kani, test))]
 fn exact_digest(bytes: &[u8]) -> Result<[u8; DIGEST_BYTES], ZkPersonaCredentialEvidenceAuthError> {
     <[u8; DIGEST_BYTES]>::try_from(bytes)
         .map_err(|_| error(ZkPersonaCredentialEvidenceAuthReason::InvalidField))
@@ -153,7 +158,7 @@ fn protocol_to_proto(
     }
 }
 
-fn protocol_from_proto(
+pub(super) fn protocol_from_proto(
     value: &EnumValue<pb::ZkPersonaCredentialEvidenceRequestProtocol>,
 ) -> Result<ZkPersonaCredentialEvidenceRequestProtocol, ZkPersonaCredentialEvidenceAuthError> {
     match value.as_known() {
@@ -193,7 +198,7 @@ fn response_mode_to_proto(
     }
 }
 
-fn response_mode_from_proto(
+pub(super) fn response_mode_from_proto(
     value: &EnumValue<pb::ZkPersonaCredentialEvidenceResponseMode>,
 ) -> Result<ZkPersonaCredentialEvidenceResponseMode, ZkPersonaCredentialEvidenceAuthError> {
     match value.as_known() {
