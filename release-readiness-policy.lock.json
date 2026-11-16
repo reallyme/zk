@@ -35,7 +35,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "93b345f41d14ba860a9a3e043ab61fad334bdab83e41ba382cc9aa3c5d546e1f"
+      "sha256": "cd60bc4bbd3ff484d8448e0131b6f0d2d824541840c576fbffd3f2c9f2f38ad7"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
@@ -85,7 +85,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "f340db68507ca1d35b519fcb115234feb95f7145d2fab10544108f25f1266bf8"
+      "sha256": "676a8dd978e1e35ed518dd4af7ae8514aad30686369442984a2e74eccc85d578"
     },
     {
       "path": ".github/workflows/fuzz.yml",
