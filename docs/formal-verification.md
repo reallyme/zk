@@ -17,7 +17,7 @@ both guarantees and an authenticated verification key.
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [prepared observation checks](#prepared-presentation-observations) to the other presentation families and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
-| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Reproduce the [SDK sanitizer checks](#native-sdk-release-vectors) on mobile targets. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to the browser worker and remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
+| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Reproduce the [SDK sanitizer checks](#native-sdk-release-vectors) on mobile targets. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
 that relies on it, the compiled circuit and public fields, and the witness
@@ -2478,14 +2478,19 @@ loaded. Run the Kotlin provider tests with JVM JNI checks enabled.
 ### JavaScript and WebAssembly release vectors
 
 The optional `bb.js` adapter verified all 42 linked `0.3.2` circuit fixtures
-using the pinned `6.0.0` WebAssembly runtime in Node. The test authenticates
+using the pinned `6.0.0` WebAssembly runtime in Node. The same checks passed
+in Chrome 157 with the browser build of `bb.js`. The test requires a
+cross-origin-isolated page and observes both the main worker and its
+compute worker for every circuit. The test authenticates
 each compiled program, proof, and public-input stream against the reconciled
 qualification report. It checks that the key derived in WebAssembly matches
 the pinned native key and that the verifier receives the exact proof and
 public inputs. Changing the first field to a different canonical scalar
 returns `invalid_proof`. Setting that field to the BN254 modulus returns
-`invalid_proof_data` before the runtime is called. The full run took about
-145 seconds on macOS arm64.
+`invalid_proof_data` before the runtime is called. On macOS arm64, the
+standalone browser run completed in 102 seconds including teardown. The
+initial standalone Node run took about 145 seconds. A Node rerun that
+overlapped the browser run took 324 seconds.
 
 Run the linked and reconciliation phases of
 `scripts/check-sealed-release-qualification.sh` with a retained scratch
@@ -2494,6 +2499,12 @@ peer installed, set `REALLYME_ZK_BBJS_TEST_QUALIFICATION_DIR` to that
 directory, `REALLYME_ZK_BBJS_TEST_CRS_DIR` to the pinned CRS directory, and
 `REALLYME_ZK_BBJS_TEST_REPORT_SHA256` and `REALLYME_ZK_BBJS_TEST_INDEX_SHA256`
 to the reviewed report and index digests. Run `npm --prefix packages/bbjs-provider test`.
+
+For the browser worker run, make `esbuild` and `puppeteer-core` available to
+the test module and set `REALLYME_ZK_BBJS_TEST_BROWSER` to the Chromium
+executable. The test bundles the published browser modules and serves only
+the fixture assets and pinned CRS over loopback. The recorded run used
+`esbuild` `0.28.2` and `puppeteer-core` `25.4.0`.
 
 The Identity TypeScript SDK also exercised its actual compiled WebAssembly
 executor on the same four successful bundle cases and four wrong-nonce

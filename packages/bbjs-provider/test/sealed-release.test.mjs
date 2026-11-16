@@ -7,67 +7,51 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { createReallyMeZkBbjsVerifier, ReallyMeZkBbjsErrorReason } from "../src/index.mjs";
+import { ReallyMeZkBbjsErrorReason } from "../src/index.mjs";
+import { FIELD_BYTES, verifySealedCircuit } from "./support/sealed-release-verification.mjs";
 
 const qualification = process.env.REALLYME_ZK_BBJS_TEST_QUALIFICATION_DIR;
+const browser = process.env.REALLYME_ZK_BBJS_TEST_BROWSER;
+const runtimeName = browser === undefined ? "Node WebAssembly" : "browser WebAssembly worker";
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
 const CIRCUIT_COORDINATE = /^(sha256|poseidon2):[a-z0-9_]+:[a-z0-9_]+:v1$/u;
-const FIELD_BYTES = 32;
-const BN254_MODULUS = "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001";
 const CIRCUITS_PER_LANE = 21;
 
-test("bb.js WebAssembly verifies all sealed circuit proofs with the exact key and inputs", {
+test(`bb.js ${runtimeName} verifies all sealed circuit proofs with the exact key and inputs`, {
   skip: qualification === undefined,
 }, async (suite) => {
   const records = await readReviewedReport(qualification);
   const crs = await readPinnedCrs(process.env.REALLYME_ZK_BBJS_TEST_CRS_DIR);
-  const runtime = await import("@aztec-foundation/bb.js");
   const peerEntry = import.meta.resolve("@aztec-foundation/bb.js");
-  const peer = JSON.parse(await readFile(new URL("../../package.json", peerEntry), "utf8"));
+  const peerRoot = new URL("../../", peerEntry);
+  const peer = JSON.parse(await readFile(new URL("package.json", peerRoot), "utf8"));
   const consumer = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(peer.version, consumer.peerDependencies["@aztec-foundation/bb.js"]);
+  const verify = await verifierForRuntime(suite, peerRoot, crs);
 
   for (const record of records) {
-    await suite.test(record.coordinate, async (caseTest) => {
+    await suite.test(record.coordinate, async () => {
       const fixture = await readCircuit(record, qualification);
-      const commands = [];
-      const open = await createReallyMeZkBbjsVerifier({
-        acirBytecode: fixture.bytecode,
-        acirBytecodeSha256: sha256(fixture.bytecode),
-        publicInputCount: fixture.inputs.length / FIELD_BYTES,
-        threads: 1,
-        loadBbjs: async () => observeWasmVerification(runtime, crs, commands),
-      });
-      assert.equal(open.success, true);
-      caseTest.after(async () => assert.equal((await open.value.destroy()).success, true));
-
-      const publicInputs = fieldStrings(fixture.inputs);
-      assert.deepEqual(await open.value.verify({ proof: fixture.proof, publicInputs }), {
+      const result = await verify(fixture);
+      assert.deepEqual(result.open, { success: true });
+      assert.deepEqual(result.original, {
         success: true,
         value: true,
       });
-
-      const changed = Buffer.from(fixture.inputs);
-      const original = changed.subarray(0, FIELD_BYTES);
-      if (original.every((byte) => byte === 0)) {
-        changed[FIELD_BYTES - 1] = 1;
-      } else {
-        changed.fill(0, 0, FIELD_BYTES);
-      }
-      assert.deepEqual(await open.value.verify({
-        proof: fixture.proof,
-        publicInputs: fieldStrings(changed),
-      }), { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidProof });
-
-      publicInputs[0] = BN254_MODULUS;
-      assert.deepEqual(await open.value.verify({ proof: fixture.proof, publicInputs }), {
+      assert.deepEqual(result.changed, {
+        success: false,
+        reason: ReallyMeZkBbjsErrorReason.InvalidProof,
+      });
+      assert.deepEqual(result.malformed, {
         success: false,
         reason: ReallyMeZkBbjsErrorReason.InvalidProofData,
       });
+      assert.equal(result.destroy.success, true);
       // Two commands reached WebAssembly. Both must use the key actually
       // derived by bb.js and preserve the exact field streams handed to it.
-      assert.deepEqual(commands, [record.inputs, sha256(changed)].map((inputs) => ({
+      assert.deepEqual(result.commands, [record.inputs, sha256(fixture.changedInputs)].map((inputs) => ({
         key: record.key,
         inputs,
         proof: record.proof,
@@ -75,6 +59,16 @@ test("bb.js WebAssembly verifies all sealed circuit proofs with the exact key an
     });
   }
 });
+
+async function verifierForRuntime(suite, peerRoot, crs) {
+  if (browser !== undefined) {
+    assert.ok(browser, "the Chromium executable path is required");
+    const { openBrowserWorker } = await import("./support/browser-worker.mjs");
+    return openBrowserWorker(suite, browser, fileURLToPath(peerRoot), crs);
+  }
+  const runtime = await import("@aztec-foundation/bb.js");
+  return (fixture) => verifySealedCircuit(runtime, runtime.BackendType.Wasm, crs, fixture, 1);
+}
 
 async function readReviewedReport(root) {
   assert.ok(root.length > 0, "the qualification directory is required");
@@ -138,53 +132,13 @@ async function readCircuit(record, root) {
   assert.equal(inputs.length % FIELD_BYTES, 0);
   const { bytecode } = JSON.parse(program);
   assert.equal(typeof bytecode, "string");
-  return { bytecode, inputs, proof };
-}
-
-function observeWasmVerification(runtime, crs, commands) {
-  class ObservedWasm {
-    static async new(options) {
-      const api = await runtime.Barretenberg.new({
-        ...options,
-        backend: runtime.BackendType.Wasm,
-        skipSrsInit: true,
-      });
-      try {
-        await api.srsInitSrs(crs);
-        const verify = api.circuitVerify.bind(api);
-        api.circuitVerify = (request) => {
-          commands.push({
-            key: sha256(request.verificationKey),
-            inputs: hashFields(request.publicInputs),
-            proof: hashFields(request.proof),
-          });
-          return verify(request);
-        };
-        return api;
-      } catch (error) {
-        await api.destroy();
-        throw error;
-      }
-    }
+  const changedInputs = Buffer.from(inputs);
+  if (inputs.subarray(0, FIELD_BYTES).every((byte) => byte === 0)) {
+    changedInputs[FIELD_BYTES - 1] = 1;
+  } else {
+    changedInputs.fill(0, 0, FIELD_BYTES);
   }
-  return { Barretenberg: ObservedWasm, UltraHonkBackend: runtime.UltraHonkBackend };
-}
-
-function fieldStrings(input) {
-  const fields = [];
-  for (let offset = 0; offset < input.length; offset += FIELD_BYTES) {
-    fields.push(`0x${input.subarray(offset, offset + FIELD_BYTES).toString("hex")}`);
-  }
-  return fields;
-}
-
-function hashFields(fields) {
-  const hash = createHash("sha256");
-  for (const field of fields) {
-    assert.equal(field.length, FIELD_BYTES);
-    hash.update(field);
-  }
-  return hash.digest("hex");
+  return { bytecode, bytecodeSha256: sha256(bytecode), inputs, changedInputs, proof };
 }
 
 function sha256(bytes) {
