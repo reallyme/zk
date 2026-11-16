@@ -570,7 +570,7 @@ readiness.assertTextPolicy({
         'base64 = { version = "0.23.1"',
         'buffa = { version = "0.9.2"',
         'p256 = { version = "0.14.0"',
-        'reallyme-codec = { version = "0.3.2"',
+        'reallyme-codec = { version = "0.4.3"',
         'reallyme-ssi-proto = { version = "=0.6.2", default-features = false }',
         'rust-version = "1.99"',
         'sha2 = "0.11"',

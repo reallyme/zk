@@ -119,7 +119,7 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   const codecPackage = "reallyme-zk-proto-codec";
   const codecRows = rows.filter((row) => row[1] === codecPackage);
   assert.deepEqual(codecRows.map((row) => /^ {12}shard: (\S+)$/mu.exec(row[0])?.[1]), [
-    "holder-auth", "holder-decoder", "other",
+    "holder-auth", "holder-decoder", "prepared-presentation", "other",
   ]);
   assert.ok(codecRows.every((row) => /^ {12}features: native$/mu.test(row[0])));
   assert.ok(codecRows.every((row) => /^ {12}stubbing: true$/mu.test(row[0])));
@@ -162,8 +162,10 @@ test("codec proof partitions cover the compiled inventory with exact names", () 
     "persona_credential_evidence_auth::wire_proofs::merge_step::canonical_field",
     "persona_credential_evidence_auth::wire_proofs::parse_primitives::wire_type",
     "persona_credential_evidence_auth::wire_proofs::request_frame::request_prefix_preserves_all_fields_in_schema_order",
-    "operation::proofs::strict_wire",
+    "persona_credential_evidence_presentation::holder_authentication::proofs::holder_auth_precedes_replay",
     "persona_credential_evidence_presentation::proofs::verify_exchange",
+    "persona_credential_evidence_presentation::transport::proofs::equal_lengths_compare_every_request_byte",
+    "operation::proofs::strict_wire",
   ];
   try {
     writeFileSync(join(directory, "cargo"), `#!/usr/bin/env node
@@ -202,14 +204,14 @@ if (args.includes("--only-codegen")) {
         KANI_SUITE_MINUTES: "1",
       },
     });
-    const selections = ["holder-auth", "holder-decoder", "other"].map((group) => {
+    const selections = ["holder-auth", "holder-decoder", "prepared-presentation", "other"].map((group) => {
       const result = runPartition(group);
       assert.ifError(result.error);
       assert.equal(result.status, 0, result.stdout);
       assert.equal(result.stdout, readFileSync(join(directory, `kani-reallyme-zk-proto-codec-${group}.log`), "utf8"));
       return [...result.stdout.matchAll(/^verified (.+)$/gmu)].map((match) => match[1]);
     });
-    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2, 8), names.slice(8)]);
+    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2, 8), names.slice(8, 11), names.slice(11)]);
     const missingDecoder = runPartition("holder-auth", [...names.slice(0, 2), ...names.slice(8)]);
     assert.ifError(missingDecoder.error);
     assert.equal(missingDecoder.status, 1);

@@ -166,6 +166,14 @@ jobs:
             suite_minutes: 25
             job_minutes: 45
           - package: reallyme-zk-proto-codec
+            shard: prepared-presentation
+            features: native
+            stubbing: true
+            jobs: 2
+            harness_timeout: 12m
+            suite_minutes: 25
+            job_minutes: 45
+          - package: reallyme-zk-proto-codec
             shard: other
             features: native
             stubbing: true

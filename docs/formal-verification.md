@@ -2808,6 +2808,15 @@ concurrent native tests. Kissat and Bitwuzla reached five-minute trial
 limits on the original harness, and ordinary Rust slice equality as the
 oracle reached a four-minute trial limit. CI runs the original check with
 the pinned Kani default solver.
+
+The direct 256-byte comparison passed in 240 seconds in a later targeted
+run. The split equality and mismatch proofs took 213 and 219 seconds when
+run together on two workers. CI retains the direct check. The required
+prepared-presentation job now runs the transport, verification, and replay
+handoff proofs in parallel with the other codec jobs. The harness and job
+limits are the same across codec partitions. The runner discovers every
+compiled harness and selects each in exactly one partition.
+
 The generated issuance and expiry parser-loop harnesses now write the
 timestamp into fixed symbolic storage. This removes the test's temporary
 allocation and suffix copy while retaining arbitrary `u64` timestamps,

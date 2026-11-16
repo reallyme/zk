@@ -13,13 +13,14 @@ from tempfile import TemporaryDirectory
 
 CODEC_CRATE = "reallyme_zk_proto_codec"
 AUTH_PREFIX = "persona_credential_evidence_auth::"
+PRESENTATION_PREFIX = "persona_credential_evidence_presentation::"
 DECODER_PREFIXES = tuple(
     f"{AUTH_PREFIX}wire_proofs::{module}::"
     for module in (
         "composition", "decoder", "holder_frame", "merge_step", "parse_primitives", "request_frame",
     )
 )
-GROUPS = ("holder-auth", "holder-decoder", "other")
+GROUPS = ("holder-auth", "holder-decoder", "prepared-presentation", "other")
 
 
 def codec_harnesses(target: Path) -> list[str]:
@@ -54,6 +55,8 @@ def main(group: str, scratch: str, options: list[str]) -> int:
                 partitions["holder-decoder"].append(name)
             elif name.startswith(AUTH_PREFIX):
                 partitions["holder-auth"].append(name)
+            elif name.startswith(PRESENTATION_PREFIX):
+                partitions["prepared-presentation"].append(name)
             else:
                 partitions["other"].append(name)
         if not all(partitions.values()):
