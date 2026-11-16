@@ -15,6 +15,8 @@ use reallyme_zk_api::{
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 
+use crate::common_credential_root_status_snapshot::MAX_ROOT_STATUS_SNAPSHOT_BYTES;
+
 use super::{arbitrary_payload, assert_payload, MAX_PREFIX_BYTES, MAX_ZK_PROTO_OPERATION_BYTES};
 
 #[kani::proof]
@@ -61,12 +63,42 @@ fn generated_raw_public_inputs_copy_the_complete_original_payload() {
     );
 }
 
+#[kani::proof]
+#[kani::unwind(13)]
+fn generated_snapshot_signer_coordinates_copy_the_original_payload() {
+    let y_coordinate: bool = kani::any();
+    let number = if y_coordinate { 2 } else { 1 };
+    let storage: [u8; MAX_ROOT_STATUS_SNAPSHOT_BYTES + 1] = kani::any();
+    let (available, length): (u16, u16) = kani::any();
+    let (available, length) = (usize::from(available), usize::from(length));
+    // A trailing byte at the cap also checks the field handler's suffix.
+    kani::assume(available <= storage.len());
+    kani::assume(length <= MAX_ROOT_STATUS_SNAPSHOT_BYTES && length <= available);
+    assert_generated_payload_field_from_body::<pb::ZkP256PublicKey>(
+        number,
+        MAX_ROOT_STATUS_SNAPSHOT_BYTES,
+        &storage[..available],
+        length,
+        |owner| if y_coordinate { &owner.y } else { &owner.x },
+    );
+}
+
 fn assert_generated_payload_field<M: Message>(
     number: u32,
     maximum: usize,
     payload: impl FnOnce(&M) -> &[u8],
 ) {
     let (body, length) = arbitrary_payload(maximum);
+    assert_generated_payload_field_from_body(number, maximum, body, length, payload);
+}
+
+fn assert_generated_payload_field_from_body<M: Message>(
+    number: u32,
+    maximum: usize,
+    body: &[u8],
+    length: usize,
+    payload: impl FnOnce(&M) -> &[u8],
+) {
     let mut prefix = Vec::with_capacity(MAX_PREFIX_BYTES);
     encode_varint(u64::try_from(length).expect("protobuf length"), &mut prefix);
     let mut input = prefix.as_slice().chain(body);

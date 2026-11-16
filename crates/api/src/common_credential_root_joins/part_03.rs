@@ -119,21 +119,8 @@ pub fn derive_common_credential_root_attestation_id_from_commitment(
 pub fn normalize_common_credential_root_p256_signature_low_s(
     signature: [u8; SIGNATURE_BYTES],
 ) -> Result<[u8; SIGNATURE_BYTES], ZkError> {
-    validate_p256_signature_scalar(
-        signature
-            .get(..FIELD_BYTES)
-            .ok_or_else(|| error(ZkErrorReason::BindingMismatch))?,
-    )?;
-    validate_p256_signature_scalar(
-        signature
-            .get(FIELD_BYTES..)
-            .ok_or_else(|| error(ZkErrorReason::BindingMismatch))?,
-    )?;
-
-    let s = signature
-        .get(FIELD_BYTES..)
-        .ok_or_else(|| error(ZkErrorReason::BindingMismatch))?;
-    if p256_signature_scalar_cmp(s, &P256_HALF_CURVE_ORDER)? != core::cmp::Ordering::Greater {
+    let (s, low_s) = validate_p256_signature(&signature)?;
+    if low_s {
         return Ok(signature);
     }
 
@@ -144,6 +131,28 @@ pub fn normalize_common_credential_root_p256_signature_low_s(
         .ok_or_else(|| error(ZkErrorReason::BindingMismatch))?
         .copy_from_slice(&low_s);
     Ok(normalized)
+}
+
+/// Require the canonical wire representation without rewriting the signature.
+pub(crate) fn require_common_credential_root_p256_signature_low_s(
+    signature: &[u8; SIGNATURE_BYTES],
+) -> Result<(), ZkError> {
+    let (_, low_s) = validate_p256_signature(signature)?;
+    if low_s {
+        Ok(())
+    } else {
+        Err(error(ZkErrorReason::BindingMismatch))
+    }
+}
+
+fn validate_p256_signature(signature: &[u8; SIGNATURE_BYTES]) -> Result<(&[u8], bool), ZkError> {
+    let (r, s) = signature
+        .split_at_checked(FIELD_BYTES)
+        .ok_or_else(|| error(ZkErrorReason::BindingMismatch))?;
+    validate_p256_signature_scalar(r)?;
+    validate_p256_signature_scalar(s)?;
+    let low_s = p256_signature_scalar_cmp(s, &P256_HALF_CURVE_ORDER)? != core::cmp::Ordering::Greater;
+    Ok((s, low_s))
 }
 
 fn validate_p256_signature_scalar(scalar: &[u8]) -> Result<(), ZkError> {

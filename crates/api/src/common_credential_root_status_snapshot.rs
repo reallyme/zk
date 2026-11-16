@@ -8,7 +8,10 @@ use crypto_sha2_256::digest as sha256;
 use thiserror::Error;
 
 use crate::{
-    common_credential_root_joins::normalize_common_credential_root_p256_signature_low_s,
+    common_credential_root_joins::{
+        normalize_common_credential_root_p256_signature_low_s,
+        require_common_credential_root_p256_signature_low_s,
+    },
     keys::ZkStatusAuthorityPublicKey,
 };
 
@@ -81,17 +84,11 @@ impl ZkRootStatusSnapshot {
         signer: ZkStatusAuthorityPublicKey,
         signature: [u8; SIGNATURE_BYTES],
     ) -> Result<Self, ZkRootStatusSnapshotError> {
-        let normalized =
-            normalize_common_credential_root_p256_signature_low_s(signature).map_err(|_| {
-                ZkRootStatusSnapshotError {
-                    reason: ZkRootStatusSnapshotReason::InvalidField,
-                }
-            })?;
-        if normalized != signature {
-            return Err(ZkRootStatusSnapshotError {
+        require_common_credential_root_p256_signature_low_s(&signature).map_err(|_| {
+            ZkRootStatusSnapshotError {
                 reason: ZkRootStatusSnapshotReason::InvalidField,
-            });
-        }
+            }
+        })?;
         Self::try_from_canonical_parts(
             status_root,
             issued_unix,
@@ -252,6 +249,10 @@ fn signing_preimage(
 #[cfg(kani)]
 #[path = "common_credential_root_status_snapshot/tests/framing_proofs.rs"]
 mod framing_proofs;
+
+#[cfg(kani)]
+#[path = "common_credential_root_status_snapshot/tests/admission_proofs.rs"]
+mod admission_proofs;
 
 #[cfg(test)]
 #[path = "common_credential_root_status_snapshot/tests.rs"]

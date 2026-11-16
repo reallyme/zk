@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
-| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs, including active-set publication and assignment, root assurance, and Wallet records. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
@@ -956,6 +956,52 @@ admission and live verification. Kani checks it over arbitrary issuer key
 coordinates, expiry times, and credential commitments. These checks concern
 the typed public statements. Proof validity and issuer status feed
 authentication remain separate conditions for verifier acceptance.
+
+### Signed root-status snapshot protobuf
+
+The production snapshot decoder uses the shared streaming canonical
+comparison with a 256-byte cap, eight levels of recursion, and a zero
+unknown-field budget. The generated owner erases its root and signature
+on drop. The decoder checks the canonical stream against the original
+input before admitting the decoded fields. Kani checks the shared length
+gate and the measured-size check on the same path.
+
+The snapshot codec harness runs the actual field conversion on arbitrary
+format versions, signer presence, and independent byte fields of every
+length through the wire cap. It requires v1 and the exact root, coordinate,
+and signature widths. An admitted record preserves the original root,
+both signer coordinates, all signature bytes, and each of the three
+unsigned scalars. A separate proof exercises the generated version, issue
+time, expiry, and sequence handlers with arbitrary values and the original
+buffer suffix. The generated signer coordinate handlers preserve every
+payload byte and the original suffix for lengths through 256 bytes. The
+generated root and signature handlers route their original buffer to the
+corresponding field, preserve the other field, and propagate a copy error.
+That routing proof models the copy, which has its own shared proof over
+arbitrary payloads. Generated-code checks cover owner erasure.
+
+The API constructor proof quantifies over arbitrary roots, signer
+coordinates, timestamps, sequences, and compact P-256 signatures. Its
+reference uses two unsigned 128-bit limbs per scalar to compare against the
+P-256 group order. The constructor requires a nonzero root, signer, and
+sequence, a positive issue time, and a strictly later expiry. It admits
+signature scalars with `1 <= r < order` and `1 <= s <= floor(order / 2)`
+and preserves every admitted field. Snapshot intake checks low-S directly.
+The authority can separately normalize a signer output before publication.
+
+Native regressions cover overlong varints, field reordering, duplicate
+version fields, split signer messages, unknown fields, truncation at every
+byte boundary, and canonical protobuf with invalid domain fields. The
+proofs cover the shared matching logic, generated scalar handlers, and
+domain conversion. The pinned generated parser and the native malformed
+vectors supply the remaining parser evidence. Signature authentication,
+freshness, and rollback protection are checked at the verifier boundary.
+
+The combined field and constructor harness reached a two-minute local
+limit. Separate proofs of the fixed-width conversion and typed constructor
+passed in about 58 and 57 seconds respectively. The generated payload
+routing and signer coordinate copy checks passed in about 36 and 65
+seconds. These are targeted local runs of the pinned Kani toolchain.
 
 ## Canonical field decoding
 
