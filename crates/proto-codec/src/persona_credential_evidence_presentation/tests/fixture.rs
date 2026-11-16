@@ -203,6 +203,56 @@ struct Fixture {
     claim_name_hash: [u8; 32],
 }
 
+#[derive(zeroize::ZeroizeOnDrop)]
+struct IssuanceRecord {
+    envelope_hash: [u8; 32],
+    claims_root: [u8; 32],
+    subject_key: ZkPersonaCredentialEvidenceSubjectPublicKey,
+}
+
+impl IssuanceRecord {
+    const ORIGINAL: Self = Self {
+        envelope_hash: [11; 32],
+        claims_root: [12; 32],
+        subject_key: ZkPersonaCredentialEvidenceSubjectPublicKey { x: [13; 32], y: [14; 32] },
+    };
+
+    fn binding_for_token(
+        &self,
+        lane: ZkCredentialHashAlgorithm,
+        issuer_key: ZkIssuerPublicKey,
+        holder_key: ZkPersonaCredentialEvidenceHolderPublicKey,
+        token_nonce: [u8; 32],
+        proof_window: ZkPersonaCredentialEvidenceValidityWindow,
+    ) -> Result<[u8; 32], ZkError> {
+        derive_persona_credential_evidence_binding(
+            lane,
+            ZkPersonaCredentialEvidenceBindingInputs {
+                issuer_key,
+                envelope_hash: self.envelope_hash,
+                claims_root: self.claims_root,
+                subject_key: ZkPersonaCredentialEvidenceSubjectPublicKey {
+                    x: self.subject_key.x,
+                    y: self.subject_key.y,
+                },
+                holder_key,
+                token_nonce,
+                proof_window,
+            },
+        )
+    }
+}
+
+fn fixture_status_feed() -> ZkIssuerStatusFeed {
+    ZkIssuerStatusFeed {
+        root: [8; 32],
+        length: 1_000,
+        list_id: [9; 32],
+        url_hash: [10; 32],
+        purpose: reallyme_zk_api::issuer_status::ZkIssuerStatusPurpose::Revocation,
+    }
+}
+
 impl Fixture {
     fn new() -> Self {
         Self::new_for_profile(PROFILE)
@@ -221,6 +271,16 @@ impl Fixture {
         holder_secret: u8,
         lane: ZkCredentialHashAlgorithm,
     ) -> Self {
+        Self::new_for_credential(mode, holder_secret, lane, &IssuanceRecord::ORIGINAL, fixture_status_feed())
+    }
+
+    fn new_for_credential(
+        mode: ZkPersonaCredentialEvidenceMode,
+        holder_secret: u8,
+        lane: ZkCredentialHashAlgorithm,
+        issuance: &IssuanceRecord,
+        status: ZkIssuerStatusFeed,
+    ) -> Self {
         let secret = Zeroizing::new([holder_secret; 32]);
         let (compressed, _) = crypto_p256::generate_p256_keypair_from_secret_key(&secret)
             .expect("test P-256 secret is valid");
@@ -237,24 +297,13 @@ impl Fixture {
         put_u64(&mut claim, 161, 200);
         // Derive the exact PRECB2 join used by the circuits. A whole-proof
         // uniqueness test could otherwise hide a stable credential binding.
-        let credential_binding = derive_persona_credential_evidence_binding(
+        let credential_binding = issuance.binding_for_token(
             lane,
-            ZkPersonaCredentialEvidenceBindingInputs {
-                issuer_key: ZkIssuerPublicKey {
-                    x: [1; 32],
-                    y: [2; 32],
-                },
-                envelope_hash: [11; 32],
-                claims_root: [12; 32],
-                subject_key: ZkPersonaCredentialEvidenceSubjectPublicKey {
-                    x: [13; 32],
-                    y: [14; 32],
-                },
-                holder_key: ZkPersonaCredentialEvidenceHolderPublicKey { x, y },
-                token_nonce: [holder_secret; 32],
-                proof_window: ZkPersonaCredentialEvidenceValidityWindow::try_new(100, 200)
-                    .expect("test proof interval is valid"),
-            },
+            ZkIssuerPublicKey { x: [1; 32], y: [2; 32] },
+            ZkPersonaCredentialEvidenceHolderPublicKey { x, y },
+            [holder_secret; 32],
+            ZkPersonaCredentialEvidenceValidityWindow::try_new(100, 200)
+                .expect("test proof interval is valid"),
         )
         .expect("test credential join derives");
         put_bytes(&mut claim, 162, &credential_binding);
@@ -263,11 +312,11 @@ impl Fixture {
         put_bytes(&mut claim, 259, &[7; 32]);
         let mut status_inputs = vec![0_u8; 292 * FIELD_BYTES];
         status_inputs[..194 * FIELD_BYTES].copy_from_slice(&claim[..194 * FIELD_BYTES]);
-        put_bytes(&mut status_inputs, 194, &[8; 32]);
-        put_u64(&mut status_inputs, 226, 1_000);
-        put_bytes(&mut status_inputs, 227, &[9; 32]);
-        put_bytes(&mut status_inputs, 259, &[10; 32]);
-        put_byte(&mut status_inputs, 291, 1);
+        put_bytes(&mut status_inputs, 194, &status.root);
+        put_u64(&mut status_inputs, 226, status.length);
+        put_bytes(&mut status_inputs, 227, &status.list_id);
+        put_bytes(&mut status_inputs, 259, &status.url_hash);
+        put_byte(&mut status_inputs, 291, status.purpose.wire_value());
         let claim_stage = match mode {
             ZkPersonaCredentialEvidenceMode::PublicPersonaV1 => ZkPersonaCredentialEvidenceSourceStage::PublicClaim,
             ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1 => ZkPersonaCredentialEvidenceSourceStage::PrivateClaim,
@@ -296,9 +345,9 @@ impl Fixture {
         );
         let mut validity_inputs = vec![0_u8; 259 * FIELD_BYTES];
         validity_inputs[..194 * FIELD_BYTES].copy_from_slice(&signed_edge);
-        put_bytes(&mut validity_inputs, 194, &[9; 32]);
-        put_bytes(&mut validity_inputs, 226, &[10; 32]);
-        put_byte(&mut validity_inputs, 258, 1);
+        put_bytes(&mut validity_inputs, 194, &status.list_id);
+        put_bytes(&mut validity_inputs, 226, &status.url_hash);
+        put_byte(&mut validity_inputs, 258, status.purpose.wire_value());
         let validity_package = package(
             ZkPersonaCredentialEvidenceSourceStage::SignedValidity,
             mode,
@@ -359,13 +408,7 @@ impl Fixture {
                 __buffa_unknown_fields: Default::default(),
             },
             request,
-            status: ZkIssuerStatusFeed {
-                root: [8; 32],
-                length: 1_000,
-                list_id: [9; 32],
-                url_hash: [10; 32],
-                purpose: reallyme_zk_api::issuer_status::ZkIssuerStatusPurpose::Revocation,
-            },
+            status,
             issuers: [ZkIssuerPublicKey { x: [1; 32], y: [2; 32] }],
             status_issuer: ZkIssuerPublicKey { x: [1; 32], y: [2; 32] },
             claim_name_hash: [7; 32],

@@ -139,6 +139,13 @@ disclosure. The current-state proof still exposes its status-list identity and
 root. A per-credential status list would link the tokens, so private-token
 presentations require an issuer status feed shared across credentials.
 
+The verifier sends the issuer key, list locator, and verification time to the
+status authority. Sharing those lookup records can expose feed membership and
+timing. An issuer that obtains the public token context and retains the
+credential envelope digest, claim root, and subject key can recompute its
+`PRECB2` token binding for that record. The paired tests check these observation
+boundaries in both hash lanes. [Prepared presentation observations](formal-verification.md#prepared-presentation-observations)
+
 The four request-bound claim proofs establish an issuer signature over the
 credential envelope and claim root, but do not establish the issuer-signed
 validity interval or current revocation state. Presentation `expiry_unix` is

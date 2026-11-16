@@ -35,7 +35,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "22a52ae2c48b58abdc30e02bf4170e09a728cc3b8289536c164d2adf5f58f1fd"
+      "sha256": "93b345f41d14ba860a9a3e043ab61fad334bdab83e41ba382cc9aa3c5d546e1f"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",

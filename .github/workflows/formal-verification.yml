@@ -23,6 +23,8 @@ on:
       - "scripts/test-acir-field-lemmas.py"
       - "scripts/check-prepared-transcript-composition.py"
       - "scripts/test-prepared-transcript-composition.py"
+      - "scripts/check-prepared-presentation-observations.py"
+      - "scripts/test-prepared-presentation-observations.py"
       - "scripts/check-protobuf-payload-copy.py"
       - "scripts/test-protobuf-payload-copy.py"
       - "scripts/check-protobuf-stream-comparison.py"
@@ -52,6 +54,8 @@ on:
       - "scripts/test-acir-field-lemmas.py"
       - "scripts/check-prepared-transcript-composition.py"
       - "scripts/test-prepared-transcript-composition.py"
+      - "scripts/check-prepared-presentation-observations.py"
+      - "scripts/test-prepared-presentation-observations.py"
       - "scripts/check-protobuf-payload-copy.py"
       - "scripts/test-protobuf-payload-copy.py"
       - "scripts/check-protobuf-stream-comparison.py"
@@ -93,6 +97,10 @@ jobs:
         run: python3 scripts/check-prepared-transcript-composition.py
       - name: Check that broken transcript contracts yield counterexamples
         run: python3 scripts/test-prepared-transcript-composition.py
+      - name: Check prepared presentation observation conditions
+        run: python3 scripts/check-prepared-presentation-observations.py
+      - name: Check counterexamples to changed observation assumptions
+        run: python3 scripts/test-prepared-presentation-observations.py
       - name: Check protobuf payload copy bounds and preservation
         run: python3 scripts/check-protobuf-payload-copy.py
       - name: Check that broken payload copy contracts yield counterexamples

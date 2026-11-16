@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
-| P1 | Privacy boundaries | Compare paired executions through the SDK exports, typed error outcomes, and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
+| P1 | Privacy boundaries | Extend the [prepared observation checks](#prepared-presentation-observations) to the other presentation families and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
@@ -1648,6 +1648,45 @@ holder. The typed private builder also requires different subject and holder
 x-coordinates. The application privacy analysis must account for role
 separation and fresh one-time key selection.
 
+### Prepared presentation observations
+
+Paired codec tests pass synthetic presentations through the production
+decoder, stage joins, holder authentication, and replay handoff in both
+hash lanes. The fixture injects the stage verifier. Compiled constraint
+checks supply the relation between the decoded fields and their hidden
+credential inputs.
+
+The accepted Rust result exposes mode, hash lane, proof suite, holder key,
+and proof window. The proof packages also expose issuer key, selected
+claim, token nonce, `PRECB2` binding, and status fields. The recorded status
+lookup receives the issuer key, list id, URL hash, purpose, and verification
+time. In public mode the holder key remains visible across fresh requests.
+In private mode the test varies the holder key and token nonce. It also
+changes the underlying credential across otherwise comparable sessions
+and observes identical status lookups for a shared feed. Assigning a
+different trusted locator changes the lookup even when the token binding
+is unchanged.
+
+The observation model checks two presentations. A status authority with
+shared locator values sees the same lookup for the same clock value,
+whether the credential is the same or different. A stable locator assigned
+to a single credential identifies that record when the locator is
+observed. A verifier and issuer who share the matching envelope digest,
+claims root, and subject key can recompute `PRECB2` from the public token
+context. The paired tests recompute the digest for two candidate records
+and identify the actual candidate in each lane. Z3 checks the two-record
+match when each token has a unique candidate result and checks that the
+lookup requires access to the records. Removing that access check or
+allowing an ambiguous candidate produces a counterexample. Additional
+mutations exercise inclusion of a holder key in the status view and reuse
+of a locator across credentials.
+
+The model records equality of selected observations. A verifier's full view
+also includes disclosed claim values, proof and signature bytes, request
+metadata, and protocol timing. The issuer controls which credentials share
+a locator. Wallet owns one-time token freshness and reuse prevention. The
+model supports the stated correlation conditions under those assumptions.
+
 ### Prepared status constraints
 
 The signed-validity and current-state circuits in both lanes require an
@@ -2890,6 +2929,9 @@ limits are the same across codec partitions. The runner discovers every
 compiled harness and selects each in exactly one partition.
 The first local run verified all 15 prepared-presentation harnesses in
 6 minutes 17 seconds, including compilation and proof discovery.
+Sequential single-worker runs with Kani 0.68.0 took 265 seconds for the
+fixed-array comparison oracle and 373 seconds for an oracle that encodes
+the bytewise differences with XOR. Both reached all three cover conditions.
 
 The generated issuance and expiry parser-loop harnesses now write the
 timestamp into fixed symbolic storage. This removes the test's temporary

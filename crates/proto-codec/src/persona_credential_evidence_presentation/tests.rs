@@ -7,6 +7,9 @@
 include!("tests/fixture.rs");
 include!("tests/cases.rs");
 
+#[path = "tests/observations.rs"]
+mod observations;
+
 #[path = "tests/proof_transcript.rs"]
 mod proof_transcript;
 

@@ -311,6 +311,19 @@ test("formal verification requires the prepared transcript composition checks", 
   assert.doesNotMatch(solver, /continue-on-error/u);
 });
 
+test("formal verification requires prepared presentation observation checks", () => {
+  const workflow = readWorkflow("formal-verification.yml");
+  const solver = jobSource(workflow, "acir-arithmetic");
+  for (const source of [
+    "scripts/check-prepared-presentation-observations.py",
+    "scripts/test-prepared-presentation-observations.py",
+  ]) {
+    assert.equal(count(workflow, `      - "${source}"\n`), 2);
+    assert.ok(solver.includes(`run: python3 ${source}`));
+  }
+  assert.doesNotMatch(solver, /continue-on-error/u);
+});
+
 test("formal verification requires the protobuf wire composition checks", () => {
   const workflow = readWorkflow("formal-verification.yml");
   const solver = jobSource(workflow, "acir-arithmetic");
