@@ -27,16 +27,30 @@ fn exercise_generated_common_credential_root_verify_path(
             operation: "verify_generated_common_credential_root_success",
             cause: Box::new(cause),
         })?;
-    match result {
+    let report = match result {
         ZkProviderOperationResult::CommonCredentialRootVerification(report) => {
             let expected_count = u8::try_from(ZkCommonCredentialRootProofSlot::ALL.len())
                 .map_err(|_| TestError::Domain(ZkErrorReason::LengthOverflow))?;
             if report.verified_proof_count != expected_count {
                 return Err(TestError::UnexpectedResponse);
             }
+            report
         }
         _ => return Err(TestError::UnexpectedResponse),
-    }
+    };
+    let slot = ZkCommonCredentialRootProofSlot::RootStatus.index();
+    let status_request = read_provider_request(
+        common_credential_root_stage_request_root()?.join(format!("{lane}-{mode}-{slot}.pb")),
+    )?;
+    active_set_snapshots::exercise(context, request.clone(), status_request, report).map_err(
+        |cause| TestError::CommonCredentialRootStageFixture {
+            lane,
+            mode,
+            slot,
+            operation: "verify_active_set_snapshot_substitution",
+            cause: Box::new(cause),
+        },
+    )?;
     assert_claim_proof_bundle_verify_failure(
         context,
         tamper_common_credential_root_proof(request.clone())?,

@@ -6,32 +6,14 @@ fn dispatch_success(
     context: &PlatformContextGuard,
     request: pb::ZkProviderOperationRequest,
 ) -> Result<ZkProviderOperationResult, TestError> {
-    let request = request.encode_to_vec();
-    let result =
-        unsafe { reallyme_zk_platform_dispatch(context.as_ptr(), request.as_ptr(), request.len()) };
-    if result.status_code != REALLYME_ZK_PLATFORM_STATUS_OK {
-        return Err(TestError::DispatchStatus);
-    }
-    if result.output.ptr.is_null() || result.output.len == 0 {
-        return Err(TestError::EmptyResponse);
-    }
-    let response_bytes =
-        unsafe { std::slice::from_raw_parts(result.output.ptr, result.output.len) };
-    let outcome = decode_operation_response(response_bytes)
-        .map_err(|_| TestError::Decode)?
-        .into_outcome();
-    let destroy_status = unsafe { reallyme_zk_platform_buffer_destroy(result.output) };
-    if destroy_status.status_code != REALLYME_ZK_PLATFORM_STATUS_OK {
-        return Err(TestError::BufferDestroy);
-    }
-    match outcome {
+    match dispatch_response(context, request)?.into_outcome() {
         ZkProviderOperationOutcome::Success(result) => Ok(*result),
         ZkProviderOperationOutcome::Failure(error) => Err(TestError::Provider(error.reason())),
     }
 }
 
 fn read_provider_request(path: PathBuf) -> Result<pb::ZkProviderOperationRequest, TestError> {
-    let bytes = fs::read(path).map_err(|_| TestError::Io)?;
+    let bytes = zeroize::Zeroizing::new(fs::read(path).map_err(|_| TestError::Io)?);
     DecodeOptions::new()
         .decode_from_slice::<pb::ZkProviderOperationRequest>(bytes.as_slice())
         .map_err(|_| TestError::Decode)
@@ -67,28 +49,47 @@ fn dispatch_failure_reason(
     context: &PlatformContextGuard,
     request: pb::ZkProviderOperationRequest,
 ) -> Result<ZkErrorReason, TestError> {
-    let request = request.encode_to_vec();
+    match dispatch_response(context, request)?.into_outcome() {
+        ZkProviderOperationOutcome::Success(_) => Err(TestError::UnexpectedResponse),
+        ZkProviderOperationOutcome::Failure(error) => Ok(error.reason()),
+    }
+}
+
+fn dispatch_response(
+    context: &PlatformContextGuard,
+    request: pb::ZkProviderOperationRequest,
+) -> Result<reallyme_zk_proto_codec::result::DecodedOperationResponse, TestError> {
+    let encoded = zeroize::Zeroizing::new(request.encode_to_vec());
+    drop(request);
+    // SAFETY: The guard owns the live context and the encoded slice remains
+    // read-only and valid for the duration of the synchronous dispatch.
     let result =
-        unsafe { reallyme_zk_platform_dispatch(context.as_ptr(), request.as_ptr(), request.len()) };
+        unsafe { reallyme_zk_platform_dispatch(context.as_ptr(), encoded.as_ptr(), encoded.len()) };
     if result.status_code != REALLYME_ZK_PLATFORM_STATUS_OK {
         return Err(TestError::DispatchStatus);
     }
-    if result.output.ptr.is_null() || result.output.len == 0 {
+    if result.output.ptr.is_null() {
         return Err(TestError::EmptyResponse);
     }
-    let response_bytes =
-        unsafe { std::slice::from_raw_parts(result.output.ptr, result.output.len) };
-    let outcome = decode_operation_response(response_bytes)
-        .map_err(|_| TestError::Decode)?
-        .into_outcome();
+    let response = if result.output.len == 0 {
+        Err(TestError::EmptyResponse)
+    } else {
+        // SAFETY: A successful dispatch returns an owned, initialized buffer
+        // with this length. It stays live and immutable until destruction.
+        let bytes = unsafe { std::slice::from_raw_parts(result.output.ptr, result.output.len) };
+        decode_operation_response(bytes).map_err(|_| TestError::Decode)
+    };
+    // SAFETY: This consumes the original owned output exactly once, after
+    // decoding has finished borrowing its bytes.
     let destroy_status = unsafe { reallyme_zk_platform_buffer_destroy(result.output) };
     if destroy_status.status_code != REALLYME_ZK_PLATFORM_STATUS_OK {
         return Err(TestError::BufferDestroy);
     }
-    match outcome {
-        ZkProviderOperationOutcome::Success(_) => Err(TestError::UnexpectedResponse),
-        ZkProviderOperationOutcome::Failure(error) => Ok(error.reason()),
+    let response = response?;
+    if response.request_sha256() != reallyme_zk_artifacts::Digest32::sha256(&encoded) {
+        return Err(TestError::UnexpectedResponse);
     }
+    Ok(response)
 }
 
 fn witness_request(

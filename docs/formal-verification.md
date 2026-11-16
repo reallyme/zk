@@ -1696,6 +1696,18 @@ their trusted values. Every mismatch returns `BindingMismatch` after the
 injected backend accepts the exact streams. Updating one snapshot while
 holding the other two fixed preserves the verification report metadata.
 
+The linked mobile proving gate adds one root-status proof for each hash
+lane and persona mode against the staged release index. It reproduces
+the fixture's singleton root, then adds an unrelated fixture identifier
+and uses the native wallet's opening under the second signed snapshot.
+Only the root changes in the compiled public field stream. Both proof packages use
+the same exact circuit, suite, and release artifact identity. The C ABI
+accepts the matching updated snapshot with the other eight proofs intact.
+Both directions of proof and policy root mismatch return `BindingMismatch`.
+Presenting the new proof with the original raw inputs returns `InvalidProof`
+under the release-pinned verification key. The test correlates each decoded
+response with the SHA-256 of its exact request.
+
 Each corresponding slot exposes identical named public fields after removing
 its lane-specific credential and session bindings. Each removed binding is
 checked against its independent derivation. Both lanes reject a changed
