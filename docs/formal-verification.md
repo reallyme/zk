@@ -3132,6 +3132,37 @@ Runtime that provides the HWAddressSanitizer linker and runtime, with
 native library path. Require the named test to execute and verify that
 the process loaded both libraries.
 
+#### Common-credential-root SDK results
+
+Swift and Kotlin dispatch all four checked-in common-credential-root
+verification cases through the managed provider against the pinned native
+fixtures. Each lane and persona mode must return the requested mode and
+exactly nine verified proofs. With the proof bytes and session fixed,
+changing the verifier's trusted issuer status root for either credential
+role must return the typed proof rejection. Repeating the valid request
+through the same context must return the original result.
+
+The SDK suites also check the response boundary with a recording transport.
+For every lane and mode it compares the dispatched operation to the
+original fixture and returns one response variation at a time. The SDK
+rejects an incorrect request digest, a missing or different result, a
+different, unspecified, or unknown mode or suite, and zero, eight, or ten
+verified proofs. A native binding error retains the typed proof rejection.
+These cases exercise the managed decoders and result projection. The linked
+cases exercise the real native verdict and transport.
+
+Both linked SDK checks passed on macOS arm64 against the mobile index
+`9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7`.
+The Swift host XCFramework slice and Kotlin JNI bridge used the same
+Rust archive from the checkout. The Kotlin run enabled JVM JNI checks.
+
+To enable the linked checks, set `REALLYME_ZK_SDK_COMMON_ROOT_FIXTURE_DIR`
+to a directory with the admitted mobile `artifacts` root, `release-index.pb`,
+the independently approved `index-sha256.bin` in binary form, and the
+verifier's `bn254_g1.dat` (64 bytes) and `bn254_g2.dat` (128 bytes).
+Use the checkout's Swift XCFramework and Kotlin JNI library. Require
+`linkedVerifierPreservesCommonRootResults` to execute in both suites.
+
 ### JavaScript and WebAssembly release vectors
 
 The optional `bb.js` adapter verified all 42 linked `0.3.2` circuit fixtures
