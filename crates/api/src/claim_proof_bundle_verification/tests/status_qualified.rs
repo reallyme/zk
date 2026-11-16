@@ -5,9 +5,9 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::{
-    binding, bundle_issuer, bundle_with_expiry, bundle_with_expiry_in_lane, issuer,
-    manifest_digest, private_persona_bundle, private_persona_bundle_with_credential_binding,
-    AcceptingBundleVerifier,
+    binding, bundle_issuer, bundle_with_expiry, bundle_with_expiry_in_lane,
+    credential_subject_bundle, issuer, manifest_digest, private_persona_bundle,
+    private_persona_bundle_with_credential_binding, AcceptingBundleVerifier,
 };
 use crate::{
     circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage, ZkCredentialHashAlgorithm},
@@ -548,6 +548,100 @@ fn status_qualified_entry_point_verifies_original_evidence_in_order() -> Result<
                         bundle.decode_claimed_statement()?.claim_value()
                     );
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn new_status_qualified_sessions_keep_the_same_issuer_lookup() -> Result<(), ZkError> {
+    let issuers = [bundle_issuer()];
+    let first = binding(11);
+    let second = ZkSessionBinding {
+        nonce_hash: [21; 32],
+        ..first
+    };
+    for &lane in ZkCredentialHashAlgorithm::ALL {
+        let first_status =
+            signed_status_proof(lane, signed_status_fields(first, issuers[0], [14; 32]))?;
+        let second_status =
+            signed_status_proof(lane, signed_status_fields(second, issuers[0], [24; 32]))?;
+        for kind in [
+            ZkClaimProofBundleKind::CredentialSubjectClaimV1,
+            ZkClaimProofBundleKind::PrivatePersonaClaimV1,
+        ] {
+            for (session, link, credential, status, other_status) in [
+                (first, [12; 32], [14; 32], &first_status, &second_status),
+                (second, [22; 32], [24; 32], &second_status, &first_status),
+            ] {
+                let bundle = match kind {
+                    ZkClaimProofBundleKind::CredentialSubjectClaimV1 => credential_subject_bundle(
+                        session,
+                        link,
+                        credential,
+                        STATUS_TEST_EXPIRY,
+                        lane,
+                    )?,
+                    ZkClaimProofBundleKind::PrivatePersonaClaimV1 => {
+                        private_persona_bundle_with_credential_binding(
+                            session,
+                            issuers[0],
+                            issuer(7),
+                            link,
+                            credential,
+                            STATUS_TEST_EXPIRY,
+                            lane,
+                        )?
+                    }
+                };
+                let claim_request = ZkPresentationBoundClaimBundleVerifyRequest::try_new(
+                    &bundle,
+                    ZkProofSuite::PRODUCTION,
+                    session,
+                    &issuers,
+                    STATUS_TEST_NOW,
+                )?;
+                let trace = AcceptanceTrace {
+                    claim_request,
+                    status,
+                    calls: AtomicU32::new(0),
+                    reject_at: RejectAt::Neither,
+                };
+                // Crossed sessions fail before a status authority could record a lookup.
+                let crossed = ZkStatusQualifiedClaimProofBundleVerifyRequest::try_new(
+                    claim_request,
+                    other_status,
+                    &trace,
+                    ZkIssuerStatusPurpose::Revocation,
+                );
+                assert_eq!(
+                    crossed.err().map(|error| error.reason()),
+                    Some(ZkErrorReason::BindingMismatch)
+                );
+                assert_eq!(trace.calls.load(Ordering::Relaxed), 0);
+
+                let request = ZkStatusQualifiedClaimProofBundleVerifyRequest::try_new(
+                    claim_request,
+                    status,
+                    &trace,
+                    ZkIssuerStatusPurpose::Revocation,
+                )?;
+                let verified =
+                    verify_status_qualified_claim_proof_bundle_with(&trace, &trace, request)?;
+                // The authority checks the same issuer, list locator, purpose, and clock in both sessions.
+                assert_eq!(trace.calls.load(Ordering::Relaxed), 3);
+                assert_eq!(verified.bundle_kind(), kind);
+                assert_eq!(verified.status_purpose(), ZkIssuerStatusPurpose::Revocation);
+                let statement = verified.statement();
+                assert_eq!(statement.issuer(), issuers[0]);
+                assert_eq!(statement.persona(), None);
+                assert_eq!(statement.session_link_commitment(), link);
+                assert_eq!(statement.credential_binding(), credential);
+                assert_eq!(statement.presentation_expiry_unix(), STATUS_TEST_EXPIRY);
+                let claimed = bundle.decode_claimed_statement()?;
+                assert_eq!(statement.claim_name_hash(), claimed.claim_name_hash());
+                assert_eq!(statement.claim_value(), claimed.claim_value());
             }
         }
     }

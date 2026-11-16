@@ -69,15 +69,30 @@ fn bundle_with_expiry_in_lane(
     expiry_unix: u64,
     lane: ZkCredentialHashAlgorithm,
 ) -> Result<ZkClaimProofBundle, ZkError> {
+    credential_subject_bundle(binding(11), [12; 32], [14; 32], expiry_unix, lane)
+}
+
+fn credential_subject_bundle(
+    session_binding: ZkSessionBinding,
+    session_link_commitment: [u8; 32],
+    credential_binding: [u8; 32],
+    expiry_unix: u64,
+    lane: ZkCredentialHashAlgorithm,
+) -> Result<ZkClaimProofBundle, ZkError> {
     let bundle_kind = ZkClaimProofBundleKind::CredentialSubjectClaimV1;
-    let session_binding = binding(11);
     let mut proofs = Vec::new();
     proofs
         .try_reserve_exact(ZkClaimProofBundleStage::ALL.len())
         .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
     for stage in ZkClaimProofBundleStage::ALL {
         let circuit_ref = bundle_kind.source_ref(lane, *stage);
-        let public_inputs = public_inputs_for(circuit_ref, session_binding, expiry_unix)?;
+        let public_inputs = public_inputs_for(
+            circuit_ref,
+            session_binding,
+            session_link_commitment,
+            credential_binding,
+            expiry_unix,
+        )?;
         let proof = ZkProof::try_from_exact_parts(
             bundle_kind.circuit_id(),
             circuit_ref,
@@ -234,6 +249,8 @@ fn private_persona_public_inputs_for(
 fn public_inputs_for(
     circuit_ref: ZkCircuitRef,
     binding: ZkSessionBinding,
+    session_link_commitment: [u8; 32],
+    credential_binding: [u8; 32],
     expiry_unix: u64,
 ) -> Result<ZkPublicInputs, ZkError> {
     let descriptor = ZkPublicInputDescriptor::for_circuit(circuit_ref)?;
@@ -261,9 +278,9 @@ fn public_inputs_for(
             ZkPublicInputName::TransactionDataHash,
             binding.transaction_data_public_input(),
         ),
-        (ZkPublicInputName::SessionBinding, [12_u8; 32]),
+        (ZkPublicInputName::SessionBinding, session_link_commitment),
         (ZkPublicInputName::EnvelopeBinding, [13_u8; 32]),
-        (ZkPublicInputName::CredentialBinding, [14_u8; 32]),
+        (ZkPublicInputName::CredentialBinding, credential_binding),
     ] {
         if descriptor.fields().iter().any(|field| field.name == name) {
             write_public_input(bytes.as_mut_slice(), descriptor, name, &value)?;

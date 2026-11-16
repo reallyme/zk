@@ -59,6 +59,43 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
   }
 
   @Test
+  func repeatedStatusQualifiedResultsPreserveEachSessionsCommitments() async throws {
+    let feed = currentIssuerStatus()
+    var descriptions: [String] = []
+    for nonce: UInt8 in [1, 2] {
+      var binding = boundSessionBinding()
+      binding.nonceHash = Data(repeating: nonce, count: 32)
+      let credential = Data(repeating: nonce + 10, count: 32)
+      let link = Data(repeating: nonce + 20, count: 32)
+      let transport = RecordingNativeTransport(
+        bundleCredentialBinding: credential,
+        statusQualifiedSessionLinkCommitment: link,
+        witnessNonceHash: binding.nonceHash
+      )
+      let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
+      let bundle = try await statusQualifiedBundle(provider: provider, binding: binding)
+      let request = try verifyRequest(binding: binding, currentIssuerStatus: feed)
+      let verified = try await provider.verifyStatusQualifiedClaimBundle(
+        request: request,
+        statusQualifiedClaimProofBundle: bundle
+      )
+
+      #expect(verified.sessionBinding == binding)
+      #expect(verified.statusPurpose == .revocation)
+      #expect(verified.issuer == trustedIssuer())
+      #expect(verified.persona == nil)
+      verified.credentialBinding.withUnsafeBytes { #expect(Data($0) == credential) }
+      verified.sessionLinkCommitment.withUnsafeBytes { #expect(Data($0) == link) }
+      let operations = await transport.statusQualifiedVerifyOperations
+      #expect(operations.count == 1)
+      #expect(operations.first?.expectedBinding == binding)
+      #expect(operations.first?.currentIssuerStatus == feed)
+      descriptions.append(String(reflecting: verified))
+    }
+    #expect(descriptions.first == descriptions.last)
+  }
+
+  @Test
   func verifyRequestAcceptsBoundaryStatusListLengths() throws {
     for length: UInt64 in [1, 1_000_000] {
       let request = try verifyRequest(currentIssuerStatus: currentIssuerStatus(length: length))

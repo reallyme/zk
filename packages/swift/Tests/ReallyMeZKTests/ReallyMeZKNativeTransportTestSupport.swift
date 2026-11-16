@@ -43,6 +43,8 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
   private var nextHandleID: UInt64 = 9
   private let bundlePresentationExpiryUnix: UInt64
   private let bundleCredentialBinding: Data
+  private let statusQualifiedSessionLinkCommitment: Data
+  private let witnessNonceHash: Data
   private let commonCredentialRootVerifiedProofCount: UInt32
   private let evidenceStageResponseMatches: Bool
   private let stageVerificationReport: RecordingStageVerificationReport
@@ -51,6 +53,8 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
   init(
     bundlePresentationExpiryUnix: UInt64 = 400,
     bundleCredentialBinding: Data = Data(repeating: 13, count: 32),
+    statusQualifiedSessionLinkCommitment: Data = Data(repeating: 12, count: 32),
+    witnessNonceHash: Data = Data(repeating: 1, count: 32),
     commonCredentialRootVerifiedProofCount: UInt32 = 9,
     evidenceStageResponseMatches: Bool = true,
     stageVerificationReport: RecordingStageVerificationReport = .matching,
@@ -58,6 +62,8 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
   ) {
     self.bundlePresentationExpiryUnix = bundlePresentationExpiryUnix
     self.bundleCredentialBinding = bundleCredentialBinding
+    self.statusQualifiedSessionLinkCommitment = statusQualifiedSessionLinkCommitment
+    self.witnessNonceHash = witnessNonceHash
     self.commonCredentialRootVerifiedProofCount = commonCredentialRootVerifiedProofCount
     self.evidenceStageResponseMatches = evidenceStageResponseMatches
     self.stageVerificationReport = stageVerificationReport
@@ -97,7 +103,7 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
       var publicInputs = Reallyme_Zk_V1_ZkPublicInputs()
       publicInputs.encoded = Data([1, 2, 3, 4])
       var binding = Reallyme_Zk_V1_ZkSessionBinding()
-      binding.nonceHash = Data(repeating: 1, count: 32)
+      binding.nonceHash = witnessNonceHash
       binding.audienceHash = Data(repeating: 2, count: 32)
       binding.transactionDataHash = Data(repeating: 3, count: 32)
       var witness = Reallyme_Zk_V1_ZkStageWitness()
@@ -219,7 +225,7 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
         statement.claimValueLength = 3
         statement.presentationExpiryUnix = bundlePresentationExpiryUnix
         statement.credentialBinding = bundleCredentialBinding
-        statement.sessionLinkCommitment = Data(repeating: 12, count: 32)
+        statement.sessionLinkCommitment = statusQualifiedSessionLinkCommitment
         var verification = Reallyme_Zk_V1_ZkStatusQualifiedClaimProofBundleVerification()
         verification.bundleKind = bundleKind
         verification.verifiedProofCount = 5

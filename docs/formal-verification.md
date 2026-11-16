@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
-| P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) observation checks to repeated status-qualified baseline presentations and managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
+| P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
@@ -1508,6 +1508,30 @@ signed validity and status-tree transcripts. The default SHA-256 fixtures
 reproduce their previous bytes. The test supplies the current feed from
 its synthetic fixture. Deployments must obtain that feed from their
 authenticated status authority before it enters the platform request.
+
+### Status-qualified presentation observations
+
+The Rust verifier regression pairs presentations with different nonces,
+session links, and credential commitments for each baseline profile and
+hash lane. It holds the audience, transaction, issuer, feed, claim, and
+verifier clock fixed. With modeled proof verdicts, the authority receives
+the same issuer, list identifier, location digest, purpose, and clock in
+both runs. Each accepted statement preserves its own commitments and the
+original shared claim. Crossing the fifth proofs gives `BindingMismatch`
+before either the proof verifier or the authority is called. The compiled
+baseline observations cover how the commitments change with fresh requests.
+The linked status-qualified verifier checks bind the fifth proof to that
+statement and the configured feed.
+
+Swift and Kotlin exercise the credential-subject result projection with
+paired synthetic native reports and different request nonces. Both preserve
+each request's session binding, each report's exact commitments, and the
+shared issuer and status purpose. Both send the same current feed in the
+native request, and result descriptions are identical across the pair.
+The issuer and list locator remain stable observations at the lookup
+boundary. The disclosed claim remains visible to the verifier. A privacy
+claim across those observers requires a model of the records they share,
+including clock and transport metadata.
 
 ## Platform release-index admission
 

@@ -46,6 +46,38 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
     }
 
     @Test
+    fun repeatedStatusQualifiedResultsPreserveEachSessionsCommitments() {
+        val feed = issuerStatus()
+        val descriptions =
+            (1..2).map { nonce ->
+                val binding = sessionBinding().toBuilder().setNonceHash(bytes(BYTES_32, nonce.toByte())).build()
+                val credential = bytes(BYTES_32, (nonce + 10).toByte())
+                val link = bytes(BYTES_32, (nonce + 20).toByte())
+                val statement = statement().toBuilder().setCredentialBinding(credential).setSessionLinkCommitment(link)
+                val bundle =
+                    statusQualifiedBundle()
+                        .toBuilder()
+                        .setClaimProofBundle(claimProofBundle().toBuilder().setSessionBinding(binding))
+                        .build()
+                val bridge = StatusQualifiedBridge(resultOf(verification(statement.build())))
+
+                verify(bridge, verifyRequest(binding = binding, status = feed), bundle).use { verified ->
+                    assertEquals(binding, verified.sessionBinding)
+                    assertEquals(ZkIssuerStatusPurpose.ZK_ISSUER_STATUS_PURPOSE_REVOCATION, verified.statusPurpose)
+                    assertEquals(issuer(), verified.issuer)
+                    assertNull(verified.persona)
+                    verified.credentialBinding.useBytes { assertContentEquals(credential.toByteArray(), it) }
+                    verified.sessionLinkCommitment.useBytes { assertContentEquals(link.toByteArray(), it) }
+                    val operation = bridge.operations.single()
+                    assertEquals(binding, operation.expectedBinding)
+                    assertEquals(feed, operation.currentIssuerStatus)
+                    verified.toString()
+                }
+            }
+        assertEquals(descriptions.first(), descriptions.last())
+    }
+
+    @Test
     fun dispatchedOperationCarriesVerifierPolicyAndProductionSuite() {
         val bridge = StatusQualifiedBridge(resultOf(verification()))
         val request = verifyRequest()
