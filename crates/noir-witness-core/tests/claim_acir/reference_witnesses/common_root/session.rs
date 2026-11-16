@@ -16,9 +16,9 @@ use reallyme_zk_noir_witness_core::{
 };
 
 use super::{
-    coordinates, fixture_error, hash, program, public_key, replace, request_table, sign, uint,
-    value, ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason,
-    SigningKey, AUDIENCE, CHALLENGE, TRANSACTION,
+    coordinates, fixture_error, hash, program, public_key, replace, sign, uint, value,
+    ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason, Request,
+    SigningKey, AUDIENCE, TRANSACTION,
 };
 
 const PRIVATE_NAMES: [&str; 5] = [
@@ -43,12 +43,13 @@ pub(super) fn binding(
     mode: Mode,
     persona: &Coordinates,
     expiry: u64,
+    request: Request,
 ) -> Result<DigestBytes, ClaimAcirError> {
     let tag = match mode {
         Mode::PublicPersona => b"PSESB1",
         Mode::PrivatePersona => b"PSESB2",
     };
-    binding_with_tag(lane, tag, persona, expiry)
+    binding_with_tag(lane, tag, persona, expiry, request)
 }
 
 fn binding_with_tag(
@@ -56,6 +57,7 @@ fn binding_with_tag(
     tag: &[u8; 6],
     persona: &Coordinates,
     expiry: u64,
+    request: Request,
 ) -> Result<DigestBytes, ClaimAcirError> {
     hash(
         lane,
@@ -63,7 +65,7 @@ fn binding_with_tag(
             tag,
             &persona[0],
             &persona[1],
-            &CHALLENGE,
+            &request.challenge,
             &AUDIENCE,
             &TRANSACTION,
             &expiry.to_be_bytes(),
@@ -75,12 +77,13 @@ fn authorization(
     lane: HashLane,
     tag: &[u8; 5],
     expiry: u64,
+    request: Request,
 ) -> Result<DigestBytes, ClaimAcirError> {
     hash(
         lane,
         &[
             tag,
-            &CHALLENGE,
+            &request.challenge,
             &AUDIENCE,
             &TRANSACTION,
             &expiry.to_be_bytes(),
@@ -94,6 +97,7 @@ pub(super) fn check(
     persona: &SigningKey,
     expiry: u64,
     expected_commitment: DigestBytes,
+    request: Request,
 ) -> Result<PublicWitness, ClaimAcirError> {
     let program = match mode {
         Mode::PublicPersona => program(
@@ -112,7 +116,7 @@ pub(super) fn check(
         )?,
     };
     let [x, y] = coordinates(persona)?;
-    let actual = binding(lane, mode, &[x, y], expiry)?;
+    let actual = binding(lane, mode, &[x, y], expiry, request)?;
     if actual != expected_commitment {
         return Err(ClaimAcirError(Reason::CommonRootReferenceMismatch));
     }
@@ -125,15 +129,15 @@ pub(super) fn check(
         ),
         Mode::PrivatePersona => (b"PERS2", b"PERS1", Mode::PublicPersona, "persona_sig"),
     };
-    let signature = sign(persona, &authorization(lane, tag, expiry)?)?;
-    let mut expected = request_table()?;
+    let signature = sign(persona, &authorization(lane, tag, expiry, request)?)?;
+    let mut expected = request.table()?;
     expected.insert("expiry_unix".into(), uint(expiry));
     expected.insert("session_binding".into(), value(actual)?);
     expected.insert("pk_persona_x".into(), value(x)?);
     expected.insert("pk_persona_y".into(), value(y)?);
     expected.insert(signature_field.into(), value(signature.as_slice())?);
     let session_context = SessionContext {
-        challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+        challenge_nonce_hash: ChallengeNonceHash::new(request.challenge),
         audience_hash: AudienceHash::new(AUDIENCE),
         transaction_data_hash: TransactionDataHash::new(TRANSACTION),
         expiry_unix: UnixTimestamp::new(expiry),
@@ -180,7 +184,7 @@ pub(super) fn check(
         (opposite_tag, "session signature for the other persona mode"),
         (b"SESS1", "credential-subject session signature"),
     ] {
-        let other_signature = sign(persona, &authorization(lane, other_tag, expiry)?)?;
+        let other_signature = sign(persona, &authorization(lane, other_tag, expiry, request)?)?;
         replace(
             &mut expected,
             signature_field,
@@ -191,10 +195,10 @@ pub(super) fn check(
     replace(&mut expected, signature_field, value(signature.as_slice())?)?;
 
     // Hold the valid signature fixed and change only the public commitment.
-    let opposite_binding = binding(lane, opposite_mode, &[x, y], expiry)?;
+    let opposite_binding = binding(lane, opposite_mode, &[x, y], expiry, request)?;
     replace(&mut expected, "session_binding", value(opposite_binding)?)?;
     program.reject(&expected, "session binding for the other persona mode")?;
-    let subject_binding = binding_with_tag(lane, b"SESSB1", &[x, y], expiry)?;
+    let subject_binding = binding_with_tag(lane, b"SESSB1", &[x, y], expiry, request)?;
     replace(&mut expected, "session_binding", value(subject_binding)?)?;
     program.reject(&expected, "credential-subject session binding")?;
 
@@ -205,7 +209,7 @@ pub(super) fn check(
     replace(
         &mut expected,
         "session_binding",
-        value(binding(lane, mode, &[x, y], later)?)?,
+        value(binding(lane, mode, &[x, y], later, request)?)?,
     )?;
     program.reject(&expected, "session signature for a different expiry")?;
     Ok(observed)

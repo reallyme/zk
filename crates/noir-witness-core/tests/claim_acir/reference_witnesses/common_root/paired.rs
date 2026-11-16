@@ -20,8 +20,21 @@ use reallyme_zk_api::{
 
 use super::{
     active_set, algorithm, attestation, claim, coordinates, hash, issuer_status, key, lineage,
-    session, ClaimAcirError, DigestBytes, HashLane, PublicWitness, Reason, SigningKey, AUDIENCE,
-    BASE_EXPIRY, CHALLENGE, TRANSACTION,
+    session, ClaimAcirError, DigestBytes, HashLane, PublicWitness, Reason, Request, SigningKey,
+    BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES,
+};
+
+#[path = "observations.rs"]
+mod observations;
+
+const FRESH_REQUEST: Request = Request {
+    challenge: [0xa7; DIGEST_BYTES],
+    join_salt: &[0xa8; DIGEST_BYTES],
+};
+
+const ROTATED_SALT: Request = Request {
+    challenge: BASE_REQUEST.challenge,
+    join_salt: FRESH_REQUEST.join_salt,
 };
 
 struct Role {
@@ -84,17 +97,20 @@ fn common_root_acir_relates_full_presentations_across_hash_lanes() -> Result<(),
     ];
 
     for mode in Mode::ALL.iter().copied() {
-        let sha = Presentation::capture(HashLane::Sha256, mode, &authority, &persona, &roles)?;
-        let poseidon =
-            Presentation::capture(HashLane::Poseidon2, mode, &authority, &persona, &roles)?;
+        let capture = |lane, request| {
+            Presentation::capture(lane, mode, &authority, &persona, &roles, request)
+        };
+        let sha = capture(HashLane::Sha256, BASE_REQUEST)?;
+        let poseidon = capture(HashLane::Poseidon2, BASE_REQUEST)?;
         compare_lanes(&sha, &poseidon)?;
 
         // The policy contains the known fixture data. The active-set root
         // was calculated by the independent tree builder before solving.
+        let request = BASE_REQUEST.context();
         let policy = ZkCommonCredentialRootJoinPolicy {
-            challenge: CHALLENGE,
-            audience_hash: AUDIENCE,
-            transaction_data_hash: TRANSACTION,
+            challenge: request.challenge,
+            audience_hash: request.audience_hash,
+            transaction_data_hash: request.transaction_data_hash,
             request_time_unix: attestation::REQUEST_TIME,
             status_validation_time_unix: attestation::REQUEST_TIME,
             status_validation_max_age_seconds: 60,
@@ -105,8 +121,16 @@ fn common_root_acir_relates_full_presentations_across_hash_lanes() -> Result<(),
             issuer_status: status_policy,
             persona_mode: mode,
         };
-        sha.check(HashLane::Sha256, policy)?;
-        poseidon.check(HashLane::Poseidon2, policy)?;
+        for (lane, original) in [(HashLane::Sha256, &sha), (HashLane::Poseidon2, &poseidon)] {
+            original.check(lane, policy)?;
+            let salt_only = capture(lane, ROTATED_SALT)?;
+            let fresh = capture(lane, FRESH_REQUEST)?;
+            let fresh_policy = ZkCommonCredentialRootJoinPolicy {
+                challenge: FRESH_REQUEST.challenge,
+                ..policy
+            };
+            observations::check(lane, original, &salt_only, &fresh, policy, fresh_policy)?;
+        }
     }
     Ok(())
 }
@@ -128,15 +152,17 @@ impl Presentation {
         authority: &SigningKey,
         persona: &SigningKey,
         roles: &[Role; 2],
+        request: Request,
     ) -> Result<Self, ClaimAcirError> {
-        let (attestation, id) = attestation::capture(lane, authority)?;
-        let (status, status_root) = active_set::capture(lane, id)?;
+        let (attestation, id) = attestation::capture(lane, authority, request)?;
+        let (status, status_root) = active_set::capture(lane, id, request)?;
         let [first, second] = roles;
-        let (first_lineage, first_claim, first_status) = capture_role(lane, mode, persona, first)?;
+        let (first_lineage, first_claim, first_status) =
+            capture_role(lane, mode, persona, first, request)?;
         let (second_lineage, second_claim, second_status) =
-            capture_role(lane, mode, persona, second)?;
-        let binding = session::binding(lane, mode, &coordinates(persona)?, BASE_EXPIRY)?;
-        let session = session::check(lane, mode, persona, BASE_EXPIRY, binding)?;
+            capture_role(lane, mode, persona, second, request)?;
+        let binding = session::binding(lane, mode, &coordinates(persona)?, BASE_EXPIRY, request)?;
+        let session = session::check(lane, mode, persona, BASE_EXPIRY, binding, request)?;
         Ok(Self {
             attestation,
             status,
@@ -318,6 +344,7 @@ fn capture_role(
     mode: Mode,
     persona: &SigningKey,
     role: &Role,
+    request: Request,
 ) -> Result<(PublicWitness, PublicWitness, issuer_status::StatusWitnesses), ClaimAcirError> {
     let selected = claim::Selected::from_value(lane, role.name, role.value, role.leaf_index)?;
     let (credential, path, lineage) = lineage::capture(
@@ -325,13 +352,18 @@ fn capture_role(
         &role.issuer,
         coordinates(&role.subject)?,
         selected.leaf(),
+        request,
     )?;
     let claim = claim::capture(
-        lane,
-        mode,
+        &claim::Case {
+            lane,
+            mode,
+            expiry: BASE_EXPIRY,
+            subject: &role.subject,
+            persona,
+            request,
+        },
         &credential,
-        &role.subject,
-        persona,
         &selected,
         path,
     )?;
@@ -341,6 +373,7 @@ fn capture_role(
         role.status_length,
         role.status_index,
         role.purpose,
+        request,
     )?;
     Ok((lineage, claim, status))
 }

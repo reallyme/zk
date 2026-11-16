@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
-| P1 | Privacy boundaries | Extend the [prepared observation checks](#prepared-presentation-observations) to the other presentation families and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
+| P1 | Privacy boundaries | Extend the [prepared](#prepared-presentation-observations) and [common-root](#common-root-presentation-observations) observation checks to the baseline presentations and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
@@ -1305,6 +1305,49 @@ acceptance. Each role independently rejects a status witness from before
 the request or after the verifier clock. The circuit admits a check time
 equal to presentation expiry. The host requires a live presentation and
 rejects at that boundary, even with a permissive maximum age.
+
+### Common-root presentation observations
+
+The paired sealed test solves complete nine-slot presentations in both
+hash lanes and persona modes. It holds the attestation, two issued
+credentials, persona, verifier, clock, and status snapshots fixed. One
+variant rotates the join salt at the same challenge. Another changes both
+the salt and challenge. With only salt rotation, every root, attestation,
+and subject join changes, while the credential and persona-session
+bindings remain equal. With a fresh challenge, those bindings change as
+well. Every other public field agrees. Public mode exposes the same
+persona coordinates in the session and both claim slots. Private mode
+keeps those coordinates in the witness.
+
+The test sends the exact solved public inputs through the Rust request
+and verifier with a modeled proof verdict. The returned mode, proof
+count, and suite are equal across the three cases. The diagnostic output
+also agrees and redacts the join policy and raw field streams. A wrong
+trusted issuer feed returns `BindingMismatch`, and verification at
+presentation expiry returns `PresentationExpired`, in every case.
+
+The verifier sees the disclosed claims, issuer keys, active-set root, and
+each issuer's status locator and evaluation time. The root authority
+publishes one complete active set for all holders of a feed. The wallet
+can select a path locally using this publication. The model compares the
+feed, the two issuer locators, and the validation time as status
+observations. Two different records or members can share these
+observations when the feeds serve both. A feed assigned to a single
+record or a small set narrows the candidates.
+
+An issuer that shares the matching envelope digest and claims root can
+recompute that role's `CREDB1` for the verifier's public request and
+expiry. The reference compares this recomputation with the production
+binding helper. Exact candidate recomputation for `RMATJOIN1` also
+requires the private presentation salt, even when the authority supplies
+the attestation identifier. The Z3 model checks these recomputation
+conditions and the equality of persona and status observations. It
+requires distinct session-commitment outputs for the modeled pair of fresh
+requests. Its mutation tests expose hidden persona coordinates, forward
+an attestation identifier in the status observation, and change the salt
+requirements of the two transcripts. The model covers those fields and
+the stated record-sharing assumptions. Network metadata, proof bytes,
+and deployment timing remain independent sources of observations.
 
 ## Rust claim bundle verifier
 

@@ -40,8 +40,6 @@ mod session;
 
 const FAMILY: &str = "common_credential_root_v1";
 const ROOT: DigestBytes = [0xa1; DIGEST_BYTES];
-const JOIN_SALT: DigestBytes = [0xa2; DIGEST_BYTES];
-const CHALLENGE: DigestBytes = [0xa3; DIGEST_BYTES];
 const AUDIENCE: DigestBytes = [0xa4; DIGEST_BYTES];
 const TRANSACTION: DigestBytes = [0xa5; DIGEST_BYTES];
 const ENVELOPE: DigestBytes = [0xa6; DIGEST_BYTES];
@@ -100,7 +98,12 @@ impl<'a> Credential<'a> {
         })
     }
 
-    fn binding(&self, lane: HashLane, expiry: u64) -> Result<DigestBytes, ClaimAcirError> {
+    fn binding(
+        &self,
+        lane: HashLane,
+        expiry: u64,
+        request: Request,
+    ) -> Result<DigestBytes, ClaimAcirError> {
         hash(
             lane,
             &[
@@ -109,7 +112,7 @@ impl<'a> Credential<'a> {
                 &self.coordinates[1],
                 &ENVELOPE,
                 &self.claims_root,
-                &CHALLENGE,
+                &request.challenge,
                 &AUDIENCE,
                 &TRANSACTION,
                 &expiry.to_be_bytes(),
@@ -121,6 +124,7 @@ impl<'a> Credential<'a> {
         &self,
         lane: HashLane,
         expiry: u64,
+        request: Request,
         reference: DigestBytes,
     ) -> Result<(), ClaimAcirError> {
         let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
@@ -131,7 +135,7 @@ impl<'a> Credential<'a> {
                 issuer_key: ZkIssuerPublicKey { x, y },
                 envelope_hash: ENVELOPE,
                 claims_root: self.claims_root,
-                request: request(),
+                request: request.context(),
                 expiry_unix: expiry,
             },
         )
@@ -143,13 +147,17 @@ impl<'a> Credential<'a> {
     }
 }
 
-fn request() -> ZkCommonCredentialRootRequestJoinContext {
-    ZkCommonCredentialRootRequestJoinContext {
-        challenge: CHALLENGE,
-        audience_hash: AUDIENCE,
-        transaction_data_hash: TRANSACTION,
-    }
+// The borrowed salt points to fixed synthetic bytes used only by this suite.
+#[derive(Clone, Copy)]
+struct Request {
+    challenge: DigestBytes,
+    join_salt: &'static DigestBytes,
 }
+
+const BASE_REQUEST: Request = Request {
+    challenge: [0xa3; DIGEST_BYTES],
+    join_salt: &[0xa2; DIGEST_BYTES],
+};
 
 fn public_key([x, y]: Coordinates) -> P256PublicKey {
     P256PublicKey {
@@ -158,28 +166,38 @@ fn public_key([x, y]: Coordinates) -> P256PublicKey {
     }
 }
 
-fn join(domain: &[u8], identity: &[&DigestBytes]) -> Result<DigestBytes, ClaimAcirError> {
-    let mut fields = Vec::<&[u8]>::with_capacity(7);
-    fields.push(domain);
-    fields.extend(identity.iter().map(|bytes| bytes.as_slice()));
-    fields.extend([
-        JOIN_SALT.as_slice(),
-        CHALLENGE.as_slice(),
-        AUDIENCE.as_slice(),
-        TRANSACTION.as_slice(),
-    ]);
-    hash(HashLane::Sha256, &fields)
-}
+impl Request {
+    fn context(self) -> ZkCommonCredentialRootRequestJoinContext {
+        ZkCommonCredentialRootRequestJoinContext {
+            challenge: self.challenge,
+            audience_hash: AUDIENCE,
+            transaction_data_hash: TRANSACTION,
+        }
+    }
 
-fn request_table() -> Result<Table, ClaimAcirError> {
-    [
-        ("challenge", CHALLENGE),
-        ("audience_hash", AUDIENCE),
-        ("transaction_data_hash", TRANSACTION),
-    ]
-    .into_iter()
-    .map(|(name, field)| Ok((name.into(), value(field)?)))
-    .collect()
+    fn join(self, domain: &[u8], identity: &[&DigestBytes]) -> Result<DigestBytes, ClaimAcirError> {
+        let mut fields = Vec::<&[u8]>::with_capacity(7);
+        fields.push(domain);
+        fields.extend(identity.iter().map(|bytes| bytes.as_slice()));
+        fields.extend([
+            self.join_salt.as_slice(),
+            self.challenge.as_slice(),
+            AUDIENCE.as_slice(),
+            TRANSACTION.as_slice(),
+        ]);
+        hash(HashLane::Sha256, &fields)
+    }
+
+    fn table(self) -> Result<Table, ClaimAcirError> {
+        [
+            ("challenge", self.challenge),
+            ("audience_hash", AUDIENCE),
+            ("transaction_data_hash", TRANSACTION),
+        ]
+        .into_iter()
+        .map(|(name, field)| Ok((name.into(), value(field)?)))
+        .collect()
+    }
 }
 
 fn replace(input: &mut Table, field: &str, replacement: Value) -> Result<(), ClaimAcirError> {

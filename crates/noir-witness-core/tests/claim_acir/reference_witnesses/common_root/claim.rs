@@ -29,10 +29,10 @@ use super::super::{
     SHA256_TRANSITION,
 };
 use super::{
-    coordinates, fixture_error, hash, join, key, public_key, replace, request, request_table, sign,
-    uint, value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program,
-    PublicWitness, Reason, SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, ENVELOPE, FAMILY,
-    JOIN_SALT, SIGNATURE_BYTES, TRANSACTION,
+    coordinates, fixture_error, hash, key, public_key, replace, sign, uint, value, ClaimAcirError,
+    Coordinates, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, Request,
+    SigningKey, AUDIENCE, BASE_EXPIRY, BASE_REQUEST, ENVELOPE, FAMILY, SIGNATURE_BYTES,
+    TRANSACTION,
 };
 
 const CLAIM_NAME: &[u8] = b"reference.claim";
@@ -109,24 +109,14 @@ impl Selected {
 }
 
 pub(super) fn capture(
-    lane: HashLane,
-    mode: Mode,
+    case: &Case<'_>,
     credential: &Credential<'_>,
-    subject: &SigningKey,
-    persona: &SigningKey,
     selected: &Selected,
     path: ClaimPath,
 ) -> Result<PublicWitness, ClaimAcirError> {
-    let program = load(lane, mode)?;
-    let case = Case {
-        lane,
-        mode,
-        expiry: BASE_EXPIRY,
-        subject,
-        persona,
-    };
-    let statement = Statement::new(&case, credential, path)?;
-    let (expected, generated) = statement.solve(&program, &case, selected)?;
+    let program = load(case.lane, case.mode)?;
+    let statement = Statement::new(case, credential, path)?;
+    let (expected, generated) = statement.solve(&program, case, selected)?;
     let index = u64::try_from(selected.index).map_err(|_| fixture_error())?;
     program.capture(generated, &expected, index)
 }
@@ -146,6 +136,7 @@ pub(super) fn check(
     for mode in [Mode::PublicPersona, Mode::PrivatePersona] {
         let program = load(lane, mode)?;
         let base = Case {
+            request: BASE_REQUEST,
             lane,
             mode,
             expiry: BASE_EXPIRY,
@@ -154,7 +145,14 @@ pub(super) fn check(
         };
         let reference = Statement::new(&base, credential, path)?;
         let original = reference.accept(&program, &base, selected)?;
-        super::session::check(lane, mode, &even, BASE_EXPIRY, reference.session)?;
+        super::session::check(
+            lane,
+            mode,
+            &even,
+            BASE_EXPIRY,
+            reference.session,
+            BASE_REQUEST,
+        )?;
         for (length, index, persona) in [
             (1, 1, &odd),
             (SHA256_TRANSITION, 21, &even),
@@ -348,15 +346,17 @@ fn check_rejections(
 }
 
 #[derive(Clone, Copy)]
-struct Case<'a> {
-    lane: HashLane,
-    mode: Mode,
-    expiry: u64,
-    subject: &'a SigningKey,
-    persona: &'a SigningKey,
+pub(super) struct Case<'a> {
+    pub(super) lane: HashLane,
+    pub(super) mode: Mode,
+    pub(super) expiry: u64,
+    pub(super) subject: &'a SigningKey,
+    pub(super) persona: &'a SigningKey,
+    pub(super) request: Request,
 }
 
 struct Statement {
+    request: Request,
     mode: Mode,
     expiry: u64,
     issuer: Coordinates,
@@ -385,8 +385,10 @@ impl Statement {
             &[b"BINDSUB1", &ENVELOPE, &subject[0], &subject[1]],
         )?;
         let link_digest = hash(case.lane, &[b"LINK1", &compressed(case.persona)?])?;
-        let session = super::session::binding(case.lane, case.mode, &persona, case.expiry)?;
+        let session =
+            super::session::binding(case.lane, case.mode, &persona, case.expiry, case.request)?;
         Ok(Self {
+            request: case.request,
             mode: case.mode,
             expiry: case.expiry,
             issuer: credential.coordinates,
@@ -396,8 +398,10 @@ impl Statement {
             path,
             depth: u32::try_from(DEPTH).map_err(|_| fixture_error())?,
             session,
-            binding: credential.binding(case.lane, case.expiry)?,
-            subject_join: join(b"RMSJOIN1", &[&subject[0], &subject[1]])?,
+            binding: credential.binding(case.lane, case.expiry, case.request)?,
+            subject_join: case
+                .request
+                .join(b"RMSJOIN1", &[&subject[0], &subject[1]])?,
             issuer_signature: sign(credential.issuer, &issuer_digest)?,
             subject_signature: sign(case.subject, &link_digest)?,
         })
@@ -430,13 +434,13 @@ impl Statement {
             HashLane::Sha256 => common_credential_root_sha256_persona_session_binding(
                 mode,
                 persona,
-                request(),
+                self.request.context(),
                 self.expiry,
             ),
             HashLane::Poseidon2 => common_credential_root_poseidon2_persona_session_binding(
                 mode,
                 persona,
-                request(),
+                self.request.context(),
                 self.expiry,
             )
             .map_err(|_| ClaimAcirError(Reason::CommonRootReferenceMismatch))?,
@@ -447,7 +451,7 @@ impl Statement {
         let expected = self.table(selected)?;
         let issuer_context = IssuerBoundContext {
             issuer_public_key: public_key(self.issuer),
-            challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+            challenge_nonce_hash: ChallengeNonceHash::new(self.request.challenge),
             audience_hash: AudienceHash::new(AUDIENCE),
             transaction_data_hash: TransactionDataHash::new(TRANSACTION),
             expiry_unix: UnixTimestamp::new(self.expiry),
@@ -489,7 +493,7 @@ impl Statement {
                     private_inputs: SecretInputs::new(
                         public::CommonCredentialRootV1PublicPersonaClaimPrivateInputs {
                             proof,
-                            join_salt: JoinSalt::new(JOIN_SALT),
+                            join_salt: JoinSalt::new(*self.request.join_salt),
                             link: PublicPersonaClaimLink {
                                 issuer_subject_binding_signature: issuer_signature,
                                 subject_public_key: public_key(self.subject),
@@ -511,7 +515,7 @@ impl Statement {
                     private_inputs: SecretInputs::new(
                         private::CommonCredentialRootV1PrivatePersonaClaimPrivateInputs {
                             proof,
-                            join_salt: JoinSalt::new(JOIN_SALT),
+                            join_salt: JoinSalt::new(*self.request.join_salt),
                             link: PersonaClaimLink {
                                 issuer_subject_binding_signature: issuer_signature,
                                 subject_public_key: public_key(self.subject),
@@ -527,7 +531,7 @@ impl Statement {
     }
 
     fn table(&self, selected: &Selected) -> Result<Table, ClaimAcirError> {
-        let mut table = request_table()?;
+        let mut table = self.request.table()?;
         for (name, field) in [
             ("pk_issuer_x", value(self.issuer[0])?),
             ("pk_issuer_y", value(self.issuer[1])?),
@@ -552,7 +556,7 @@ impl Statement {
             ),
             ("pk_subject_x", value(self.subject[0])?),
             ("pk_subject_y", value(self.subject[1])?),
-            ("join_salt", value(JOIN_SALT)?),
+            ("join_salt", value(*self.request.join_salt)?),
             ("salt", value(SALT)?),
             ("index", value(selected.index)?),
             ("path_len", value(self.depth)?),

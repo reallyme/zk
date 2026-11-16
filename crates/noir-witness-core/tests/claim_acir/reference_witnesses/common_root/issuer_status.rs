@@ -19,9 +19,9 @@ use toml::{Table, Value};
 
 use super::super::status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH};
 use super::{
-    attestation, fixture_error, hash, program, replace, request_table, section, sign, uint, value,
-    ClaimAcirError, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, AUDIENCE,
-    BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES, TRANSACTION,
+    attestation, fixture_error, hash, program, replace, section, sign, uint, value, ClaimAcirError,
+    Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, Request, BASE_EXPIRY,
+    BASE_REQUEST, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES,
 };
 
 const PUBLIC_NAMES: [&str; 4] = [
@@ -92,12 +92,14 @@ pub(super) fn capture(
     length: u64,
     index: u64,
     purpose: ZkIssuerStatusPurpose,
+    request: Request,
 ) -> Result<StatusWitnesses, ClaimAcirError> {
     let program = load(lane)?;
     let source = Source {
         lane,
         credential,
         program: &program,
+        request,
     };
     let (opening, _) = StatusOpening::build(length, index, false)?;
     let before_request = attestation::REQUEST_TIME
@@ -133,6 +135,7 @@ pub(super) fn check(lane: HashLane, credential: &Credential<'_>) -> Result<(), C
         lane,
         credential,
         program: &program,
+        request: BASE_REQUEST,
     };
     fixed.accept(
         Session {
@@ -178,6 +181,7 @@ struct Source<'a> {
     lane: HashLane,
     credential: &'a Credential<'a>,
     program: &'a Program,
+    request: Request,
 }
 
 impl Source<'_> {
@@ -198,6 +202,7 @@ impl Source<'_> {
         self.credential.compare_binding(
             self.lane,
             session.expiry,
+            self.request,
             statement.slot.credential_binding,
         )?;
         let table = statement.table()?;
@@ -329,6 +334,7 @@ impl Source<'_> {
         opening: &StatusOpening,
     ) -> Result<Statement, ClaimAcirError> {
         let [issuer_x, issuer_y] = self.credential.coordinates;
+        let request = self.request.context();
         let signature_digest = hash(
             HashLane::Sha256,
             &[
@@ -345,13 +351,17 @@ impl Source<'_> {
         )?;
         Ok(Statement {
             slot: Public {
-                challenge: CHALLENGE,
-                audience_hash: AUDIENCE,
-                transaction_data_hash: TRANSACTION,
+                challenge: request.challenge,
+                audience_hash: request.audience_hash,
+                transaction_data_hash: request.transaction_data_hash,
                 issuer_x,
                 issuer_y,
                 presentation_expiry: session.expiry,
-                credential_binding: self.credential.binding(self.lane, session.expiry)?,
+                credential_binding: self.credential.binding(
+                    self.lane,
+                    session.expiry,
+                    self.request,
+                )?,
                 status_root: opening.root,
                 status_length: length,
                 status_list_id: LIST_ID,
@@ -420,7 +430,14 @@ impl Statement {
         .into_iter()
         .map(|(name, field)| (name.into(), field))
         .collect();
-        let mut table = request_table()?;
+        let mut table = Table::from_iter([
+            ("challenge".into(), value(self.slot.challenge)?),
+            ("audience_hash".into(), value(self.slot.audience_hash)?),
+            (
+                "transaction_data_hash".into(),
+                value(self.slot.transaction_data_hash)?,
+            ),
+        ]);
         table.insert("slot".into(), Value::Table(slot));
         table.insert("witness".into(), Value::Table(witness));
         Ok(table)

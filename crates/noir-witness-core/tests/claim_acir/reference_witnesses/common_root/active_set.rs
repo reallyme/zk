@@ -18,9 +18,8 @@ use reallyme_zk_noir_witness_core::{
 use toml::Table;
 
 use super::{
-    fixture_error, hash, join, program, replace, request_table, value, ClaimAcirError, DigestBytes,
-    HashLane, Program, PublicWitness, Reason, AUDIENCE, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT,
-    TRANSACTION,
+    fixture_error, hash, program, replace, value, ClaimAcirError, DigestBytes, HashLane, Program,
+    PublicWitness, Reason, Request, AUDIENCE, BASE_REQUEST, DIGEST_BYTES, ROOT, TRANSACTION,
 };
 
 const MAX_DEPTH: usize = 20;
@@ -49,12 +48,13 @@ fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
 pub(super) fn capture(
     lane: HashLane,
     attestation: DigestBytes,
+    request: Request,
 ) -> Result<(PublicWitness, DigestBytes), ClaimAcirError> {
     let program = load(lane)?;
     let opening = Opening::build(attestation, 1, 1)?;
     let observed = program.capture(
-        generate(program.json()?, &opening.inputs()?),
-        &opening.table()?,
+        generate(program.json()?, &opening.inputs(request)?),
+        &opening.table(request)?,
         u64::from(opening.index),
     )?;
     Ok((observed, opening.status_root))
@@ -89,8 +89,8 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
         accept(&program, &opening)?;
     }
 
-    let single = Opening::build(attestation, 0, 0)?.table()?;
-    let max = Opening::build(attestation, MAX_DEPTH, CAPACITY - 1)?.table()?;
+    let single = Opening::build(attestation, 0, 0)?.table(BASE_REQUEST)?;
+    let max = Opening::build(attestation, MAX_DEPTH, CAPACITY - 1)?.table(BASE_REQUEST)?;
     let right = Opening::build(attestation, 1, 1)?;
     let mut dirty = [DigestBytes::default(); MAX_DEPTH];
     dirty[MAX_DEPTH - 1][DIGEST_BYTES - 1] = 1;
@@ -142,7 +142,7 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
         replace(&mut invalid, field, changed)?;
         program.reject(&invalid, label)?;
     }
-    let mut changed = right.table()?;
+    let mut changed = right.table(BASE_REQUEST)?;
     let genuine_leaf = attestation_leaf(&attestation)?;
     let sibling = &right.siblings[0];
     let issuer_leaf = hash(HashLane::Sha256, &[b"RMCSL1", &attestation])?;
@@ -168,8 +168,8 @@ pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), Clai
 
 fn accept(program: &Program, opening: &Opening) -> Result<(), ClaimAcirError> {
     program.check(
-        generate(program.json()?, &opening.inputs()?),
-        &opening.table()?,
+        generate(program.json()?, &opening.inputs(BASE_REQUEST)?),
+        &opening.table(BASE_REQUEST)?,
         u64::from(opening.index),
     )
 }
@@ -183,25 +183,24 @@ struct Opening {
 }
 
 impl Opening {
-    fn inputs(&self) -> Result<Inputs, ClaimAcirError> {
+    fn inputs(&self, request: Request) -> Result<Inputs, ClaimAcirError> {
         let length =
             CommonCredentialRootStatusPathLength::new(self.depth).map_err(|_| fixture_error())?;
         Ok(Inputs {
             public_inputs: Public {
-                challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+                challenge_nonce_hash: ChallengeNonceHash::new(request.challenge),
                 audience_hash: AudienceHash::new(AUDIENCE),
                 transaction_data_hash: TransactionDataHash::new(TRANSACTION),
                 active_status_root: ActiveStatusRoot::new(self.status_root),
-                root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
-                attestation_join_hash: AttestationJoinHash::new(join(
-                    b"RMATJOIN1",
-                    &[&self.attestation],
-                )?),
+                root_join_hash: RootJoinHash::new(request.join(b"RMRJOIN1", &[&ROOT])?),
+                attestation_join_hash: AttestationJoinHash::new(
+                    request.join(b"RMATJOIN1", &[&self.attestation])?,
+                ),
             },
             private_inputs: SecretInputs::new(Private {
                 root: RootCommitment::new(ROOT),
                 attestation_id: AttestationId::new(self.attestation),
-                join_salt: JoinSalt::new(JOIN_SALT),
+                join_salt: JoinSalt::new(*request.join_salt),
                 status_index: CommonCredentialRootStatusIndex::new(self.index),
                 status_path: CommonCredentialRootStatusPath::new(
                     self.siblings.map(MerkleSiblingHash::new),
@@ -256,18 +255,18 @@ impl Opening {
         })
     }
 
-    fn table(&self) -> Result<Table, ClaimAcirError> {
-        let mut input = request_table()?;
+    fn table(&self, request: Request) -> Result<Table, ClaimAcirError> {
+        let mut input = request.table()?;
         for (field, datum) in [
             ("active_status_root", value(self.status_root)?),
-            ("root_join", value(join(b"RMRJOIN1", &[&ROOT])?)?),
+            ("root_join", value(request.join(b"RMRJOIN1", &[&ROOT])?)?),
             (
                 "attestation_join",
-                value(join(b"RMATJOIN1", &[&self.attestation])?)?,
+                value(request.join(b"RMATJOIN1", &[&self.attestation])?)?,
             ),
             ("root", value(ROOT)?),
             ("attestation_id", value(self.attestation)?),
-            ("join_salt", value(JOIN_SALT)?),
+            ("join_salt", value(*request.join_salt)?),
             ("status_index", value(self.index)?),
             ("status_path_len", value(self.depth)?),
             ("status_path", value(self.siblings)?),

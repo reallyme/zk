@@ -25,6 +25,8 @@ on:
       - "scripts/test-prepared-transcript-composition.py"
       - "scripts/check-prepared-presentation-observations.py"
       - "scripts/test-prepared-presentation-observations.py"
+      - "scripts/check-common-root-observations.py"
+      - "scripts/test-common-root-observations.py"
       - "scripts/check-protobuf-payload-copy.py"
       - "scripts/test-protobuf-payload-copy.py"
       - "scripts/check-protobuf-stream-comparison.py"
@@ -56,6 +58,8 @@ on:
       - "scripts/test-prepared-transcript-composition.py"
       - "scripts/check-prepared-presentation-observations.py"
       - "scripts/test-prepared-presentation-observations.py"
+      - "scripts/check-common-root-observations.py"
+      - "scripts/test-common-root-observations.py"
       - "scripts/check-protobuf-payload-copy.py"
       - "scripts/test-protobuf-payload-copy.py"
       - "scripts/check-protobuf-stream-comparison.py"
@@ -101,6 +105,10 @@ jobs:
         run: python3 scripts/check-prepared-presentation-observations.py
       - name: Check counterexamples to changed observation assumptions
         run: python3 scripts/test-prepared-presentation-observations.py
+      - name: Check common-root presentation observation conditions
+        run: python3 scripts/check-common-root-observations.py
+      - name: Check counterexamples to changed common-root observations
+        run: python3 scripts/test-common-root-observations.py
       - name: Check protobuf payload copy bounds and preservation
         run: python3 scripts/check-protobuf-payload-copy.py
       - name: Check that broken payload copy contracts yield counterexamples

@@ -27,9 +27,9 @@ use reallyme_zk_noir_witness_core::{
 use toml::Table;
 
 use super::{
-    coordinates, hash, join, program, public_key, replace, request_table, sign, uint, value,
-    ClaimAcirError, Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason, SigningKey,
-    AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, JOIN_SALT, ROOT, SIGNATURE_BYTES, TRANSACTION,
+    coordinates, hash, program, public_key, replace, sign, uint, value, ClaimAcirError,
+    Coordinates, DigestBytes, HashLane, Program, PublicWitness, Reason, Request, SigningKey,
+    AUDIENCE, BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES, ROOT, SIGNATURE_BYTES, TRANSACTION,
 };
 
 const NAMES: [&str; 10] = [
@@ -75,13 +75,14 @@ fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
 pub(super) fn capture(
     lane: HashLane,
     authority: &SigningKey,
+    request: Request,
 ) -> Result<(PublicWitness, DigestBytes), ClaimAcirError> {
     let program = load(lane)?;
     let attestation = Attestation::new(authority, BASE, POLICY, 1)?;
     attestation.compare_derivations()?;
     let observed = program.capture(
-        generate(program.json()?, &attestation.inputs()?),
-        &attestation.table()?,
+        generate(program.json()?, &attestation.inputs(request)?),
+        &attestation.table(request)?,
         BASE.request,
     )?;
     Ok((observed, attestation.id))
@@ -146,12 +147,15 @@ pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestByte
             },
         ),
     ] {
-        let input = Attestation::new(authority, times, POLICY, 1)?.table()?;
+        let input = Attestation::new(authority, times, POLICY, 1)?.table(BASE_REQUEST)?;
         program.reject(&input, label)?;
     }
     let zero_policy = Attestation::new(authority, BASE, DigestBytes::default(), 1)?;
-    program.reject(&zero_policy.table()?, "signed zero assurance policy")?;
-    let original = base.table()?;
+    program.reject(
+        &zero_policy.table(BASE_REQUEST)?,
+        "signed zero assurance policy",
+    )?;
+    let original = base.table(BASE_REQUEST)?;
     for (field, changed) in [
         ("root_join", value(DigestBytes::default())?),
         ("attestation_join", value(DigestBytes::default())?),
@@ -173,8 +177,8 @@ pub(super) fn check(lane: HashLane, authority: &SigningKey) -> Result<DigestByte
 fn accept(program: &Program, attestation: &Attestation) -> Result<(), ClaimAcirError> {
     attestation.compare_derivations()?;
     program.check(
-        generate(program.json()?, &attestation.inputs()?),
-        &attestation.table()?,
+        generate(program.json()?, &attestation.inputs(BASE_REQUEST)?),
+        &attestation.table(BASE_REQUEST)?,
         attestation.times.request,
     )
 }
@@ -272,18 +276,20 @@ impl Attestation {
         Ok(())
     }
 
-    fn inputs(&self) -> Result<Inputs, ClaimAcirError> {
+    fn inputs(&self, request: Request) -> Result<Inputs, ClaimAcirError> {
         Ok(Inputs {
             public_inputs: Public {
                 reallyme_public_key: public_key(self.authority),
                 assurance_policy_id: AssurancePolicyId::new(self.policy),
                 request_unix: UnixTimestamp::new(self.times.request),
                 presentation_expiry_unix: UnixTimestamp::new(self.times.presentation_expiry),
-                challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+                challenge_nonce_hash: ChallengeNonceHash::new(request.challenge),
                 audience_hash: AudienceHash::new(AUDIENCE),
                 transaction_data_hash: TransactionDataHash::new(TRANSACTION),
-                root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
-                attestation_join_hash: AttestationJoinHash::new(join(b"RMATJOIN1", &[&self.id])?),
+                root_join_hash: RootJoinHash::new(request.join(b"RMRJOIN1", &[&ROOT])?),
+                attestation_join_hash: AttestationJoinHash::new(
+                    request.join(b"RMATJOIN1", &[&self.id])?,
+                ),
             },
             private_inputs: SecretInputs::new(Private {
                 root: RootCommitment::new(ROOT),
@@ -291,13 +297,13 @@ impl Attestation {
                 attestation_expires_unix: UnixTimestamp::new(self.times.expires),
                 attestation_epoch: AttestationEpoch::new(self.epoch),
                 attestation_signature: IssuerSignature::new(self.signature),
-                join_salt: JoinSalt::new(JOIN_SALT),
+                join_salt: JoinSalt::new(*request.join_salt),
             }),
         })
     }
 
-    fn table(&self) -> Result<Table, ClaimAcirError> {
-        let mut table = request_table()?;
+    fn table(&self, request: Request) -> Result<Table, ClaimAcirError> {
+        let mut table = request.table()?;
         for (name, field) in [
             ("reallyme_x", value(self.authority[0])?),
             ("reallyme_y", value(self.authority[1])?),
@@ -307,14 +313,17 @@ impl Attestation {
                 "presentation_expiry_unix",
                 uint(self.times.presentation_expiry),
             ),
-            ("root_join", value(join(b"RMRJOIN1", &[&ROOT])?)?),
-            ("attestation_join", value(join(b"RMATJOIN1", &[&self.id])?)?),
+            ("root_join", value(request.join(b"RMRJOIN1", &[&ROOT])?)?),
+            (
+                "attestation_join",
+                value(request.join(b"RMATJOIN1", &[&self.id])?)?,
+            ),
             ("root", value(ROOT)?),
             ("attestation_issued_unix", uint(self.times.issued)),
             ("attestation_expires_unix", uint(self.times.expires)),
             ("attestation_epoch", value(self.epoch)?),
             ("attestation_signature", value(self.signature.as_slice())?),
-            ("join_salt", value(JOIN_SALT)?),
+            ("join_salt", value(*request.join_salt)?),
         ] {
             table.insert(name.into(), field);
         }

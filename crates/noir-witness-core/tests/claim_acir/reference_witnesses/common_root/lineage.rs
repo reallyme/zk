@@ -26,10 +26,10 @@ use toml::{Table, Value};
 
 use super::super::{claim_leaf, ClaimPath, ReferenceTree, DEPTH, SALT};
 use super::{
-    coordinates, fixture_error, hash, join, program, public_key, replace, request_table, section,
-    sign, uint, value, ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program,
-    PublicWitness, Reason, SigningKey, AUDIENCE, BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE,
-    JOIN_SALT, ROOT, SIGNATURE_BYTES, TRANSACTION,
+    coordinates, fixture_error, hash, program, public_key, replace, section, sign, uint, value,
+    ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason,
+    Request, SigningKey, AUDIENCE, BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES, ENVELOPE, ROOT,
+    SIGNATURE_BYTES, TRANSACTION,
 };
 
 const PUBLIC_FIELDS: [&str; 5] = [
@@ -75,12 +75,22 @@ pub(super) fn capture<'a>(
     issuer: &'a SigningKey,
     subject: Coordinates,
     selected: (usize, DigestBytes),
+    request: Request,
 ) -> Result<(Credential<'a>, ClaimPath, PublicWitness), ClaimAcirError> {
     let program = load(lane)?;
     let (lineage, tree) = Lineage::build(lane, issuer, subject, RESERVED, Some(selected))?;
+    lineage.credential.compare_binding(
+        lane,
+        BASE_EXPIRY,
+        request,
+        lineage.credential.binding(lane, BASE_EXPIRY, request)?,
+    )?;
     let observed = program.capture(
-        generate(program.json()?, &lineage.inputs(lane, BASE_EXPIRY)?),
-        &lineage.table(lane, BASE_EXPIRY)?,
+        generate(
+            program.json()?,
+            &lineage.inputs(lane, BASE_EXPIRY, request)?,
+        ),
+        &lineage.table(lane, BASE_EXPIRY, request)?,
         u64::from(lineage.index),
     )?;
     Ok((lineage.credential, tree.path(selected.0)?, observed))
@@ -121,7 +131,7 @@ pub(super) fn check<'a>(
         None,
     )?;
     program.reject(
-        &wrong_slot.table(lane, BASE_EXPIRY)?,
+        &wrong_slot.table(lane, BASE_EXPIRY, BASE_REQUEST)?,
         "signed lineage in another slot",
     )?;
     let (wrong_name, _) = Lineage::build(
@@ -135,11 +145,11 @@ pub(super) fn check<'a>(
         None,
     )?;
     program.reject(
-        &wrong_name.table(lane, BASE_EXPIRY)?,
+        &wrong_name.table(lane, BASE_EXPIRY, BASE_REQUEST)?,
         "signed lineage under another name",
     )?;
 
-    let original = base.table(lane, BASE_EXPIRY)?;
+    let original = base.table(lane, BASE_EXPIRY, BASE_REQUEST)?;
     for (field, changed) in [
         ("root", value([0xb3_u8; DIGEST_BYTES])?),
         ("join_salt", value(DigestBytes::default())?),
@@ -183,12 +193,18 @@ fn accept(
     lineage: &Lineage<'_>,
     expiry: u64,
 ) -> Result<(), ClaimAcirError> {
-    lineage
-        .credential
-        .compare_binding(lane, expiry, lineage.credential.binding(lane, expiry)?)?;
+    lineage.credential.compare_binding(
+        lane,
+        expiry,
+        BASE_REQUEST,
+        lineage.credential.binding(lane, expiry, BASE_REQUEST)?,
+    )?;
     program.check(
-        generate(program.json()?, &lineage.inputs(lane, expiry)?),
-        &lineage.table(lane, expiry)?,
+        generate(
+            program.json()?,
+            &lineage.inputs(lane, expiry, BASE_REQUEST)?,
+        ),
+        &lineage.table(lane, expiry, BASE_REQUEST)?,
         u64::from(lineage.index),
     )
 }
@@ -264,29 +280,33 @@ impl<'a> Lineage<'a> {
         Ok((witness, tree))
     }
 
-    fn inputs(&self, lane: HashLane, expiry: u64) -> Result<Inputs, ClaimAcirError> {
+    fn inputs(
+        &self,
+        lane: HashLane,
+        expiry: u64,
+        request: Request,
+    ) -> Result<Inputs, ClaimAcirError> {
         let path_length = MerklePathLength::new(self.depth).map_err(|_| fixture_error())?;
         Ok(Inputs {
             public_inputs: Public {
-                challenge_nonce_hash: ChallengeNonceHash::new(CHALLENGE),
+                challenge_nonce_hash: ChallengeNonceHash::new(request.challenge),
                 audience_hash: AudienceHash::new(AUDIENCE),
                 transaction_data_hash: TransactionDataHash::new(TRANSACTION),
-                root_join_hash: RootJoinHash::new(join(b"RMRJOIN1", &[&ROOT])?),
+                root_join_hash: RootJoinHash::new(request.join(b"RMRJOIN1", &[&ROOT])?),
                 slot: CommonCredentialRootLineagePublicSlot {
                     issuer_public_key: public_key(self.credential.coordinates),
                     expiry_unix: UnixTimestamp::new(expiry),
                     credential_binding_hash: CredentialBindingHash::new(
-                        self.credential.binding(lane, expiry)?,
+                        self.credential.binding(lane, expiry, request)?,
                     ),
-                    subject_join_hash: SubjectJoinHash::new(join(
-                        b"RMSJOIN1",
-                        &[&self.subject[0], &self.subject[1]],
-                    )?),
+                    subject_join_hash: SubjectJoinHash::new(
+                        request.join(b"RMSJOIN1", &[&self.subject[0], &self.subject[1]])?,
+                    ),
                 },
             },
             private_inputs: SecretInputs::new(Private {
                 root: RootCommitment::new(ROOT),
-                join_salt: JoinSalt::new(JOIN_SALT),
+                join_salt: JoinSalt::new(*request.join_salt),
                 witness: CommonCredentialRootLineageCredentialWitness {
                     envelope_hash: EnvelopeHash::new(ENVELOPE),
                     merkle_root: MerkleRoot::new(self.credential.claims_root),
@@ -307,18 +327,23 @@ impl<'a> Lineage<'a> {
         })
     }
 
-    fn table(&self, lane: HashLane, expiry: u64) -> Result<Table, ClaimAcirError> {
+    fn table(
+        &self,
+        lane: HashLane,
+        expiry: u64,
+        request: Request,
+    ) -> Result<Table, ClaimAcirError> {
         let slot = [
             ("issuer_x", value(self.credential.coordinates[0])?),
             ("issuer_y", value(self.credential.coordinates[1])?),
             ("expiry_unix", uint(expiry)),
             (
                 "credential_binding",
-                value(self.credential.binding(lane, expiry)?)?,
+                value(self.credential.binding(lane, expiry, request)?)?,
             ),
             (
                 "subject_join",
-                value(join(b"RMSJOIN1", &[&self.subject[0], &self.subject[1]])?)?,
+                value(request.join(b"RMSJOIN1", &[&self.subject[0], &self.subject[1]])?)?,
             ),
         ]
         .into_iter()
@@ -343,10 +368,13 @@ impl<'a> Lineage<'a> {
         .into_iter()
         .map(|(name, field)| (name.into(), field))
         .collect();
-        let mut table = request_table()?;
-        table.insert("root_join".into(), value(join(b"RMRJOIN1", &[&ROOT])?)?);
+        let mut table = request.table()?;
+        table.insert(
+            "root_join".into(),
+            value(request.join(b"RMRJOIN1", &[&ROOT])?)?,
+        );
         table.insert("root".into(), value(ROOT)?);
-        table.insert("join_salt".into(), value(JOIN_SALT)?);
+        table.insert("join_salt".into(), value(*request.join_salt)?);
         table.insert("slot".into(), Value::Table(slot));
         table.insert("witness".into(), Value::Table(witness));
         Ok(table)
