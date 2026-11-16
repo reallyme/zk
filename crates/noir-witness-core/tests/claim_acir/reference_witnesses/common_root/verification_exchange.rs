@@ -43,6 +43,9 @@ use super::{
     PublicWitness, Reason, Slot, BASE_EXPIRY, DIGEST_BYTES,
 };
 
+#[path = "verification_exchange/active_set_snapshots.rs"]
+mod active_set_snapshots;
+
 type Streams<'a> = [&'a PublicWitness; COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT];
 const EXPECTED_PROOF_COUNT: u8 = 9;
 
@@ -127,20 +130,47 @@ fn check_status_snapshots(
     baseline: &Exchange,
     expected: ZkCommonCredentialRootVerificationReport,
 ) -> Result<(), ClaimAcirError> {
-    const STATUS_SLOTS: [Slot; 2] = [Slot::IssuerCredentialStatus0, Slot::IssuerCredentialStatus1];
-    const SNAPSHOT_SELECTIONS: [[bool; 2]; 4] =
-        [[false, false], [false, true], [true, false], [true, true]];
+    const STATUS_SLOTS: [Slot; 3] = [
+        Slot::RootStatus,
+        Slot::IssuerCredentialStatus0,
+        Slot::IssuerCredentialStatus1,
+    ];
+    const SNAPSHOT_SELECTIONS: [[bool; 3]; 8] = [
+        [false, false, false],
+        [false, false, true],
+        [false, true, false],
+        [false, true, true],
+        [true, false, false],
+        [true, false, true],
+        [true, true, false],
+        [true, true, true],
+    ];
 
-    let comparisons = original.status_comparisons()?;
-    let original = original.slots();
     let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
-    for (role, slot) in STATUS_SLOTS.into_iter().enumerate() {
+    let alternate_set = original.alternate_status.as_ref().ok_or(mismatch)?;
+    let active_sets = active_set_snapshots::admit(
+        &original.status,
+        alternate_set,
+        policy.status_validation_time_unix,
+    )?;
+    assert!(active_sets[0].root() == policy.status_root);
+    let [first, second] = original.status_comparisons()?;
+    let witnesses = [
+        &alternate_set.witness,
+        &first.alternate_snapshot,
+        &second.alternate_snapshot,
+    ];
+    let original = original.slots();
+    let root_fields: [&[&str]; 3] = [
+        &["active_status_root"],
+        &["slot", "status_root"],
+        &["slot", "status_root"],
+    ];
+    for ((slot, witness), root_field) in STATUS_SLOTS.into_iter().zip(witnesses).zip(root_fields) {
         let mut inputs = original[usize::from(slot.index())].inputs.clone();
-        let mut updated = comparisons[role].alternate_snapshot.inputs.clone();
-        let source_root =
-            remove_commitment(&mut inputs, &["slot", "status_root"]).ok_or(mismatch)?;
-        let alternate_root =
-            remove_commitment(&mut updated, &["slot", "status_root"]).ok_or(mismatch)?;
+        let mut updated = witness.inputs.clone();
+        let source_root = remove_commitment(&mut inputs, root_field).ok_or(mismatch)?;
+        let alternate_root = remove_commitment(&mut updated, root_field).ok_or(mismatch)?;
         assert!(source_root != alternate_root);
         assert!(
             inputs == updated,
@@ -148,21 +178,27 @@ fn check_status_snapshots(
         );
     }
 
-    // Each role can refresh independently. Both versions have satisfiable
-    // witnesses at the same check time. Each proof must use its own role's
-    // trusted root even when all of the other joins still agree.
+    // Each of the three snapshots can change independently. Even with the
+    // other joins fixed, all three proofs must match the trusted selection.
     for proofs in SNAPSHOT_SELECTIONS {
         let mut streams = original;
-        for (role, slot) in STATUS_SLOTS.into_iter().enumerate() {
-            if proofs[role] {
-                streams[usize::from(slot.index())] = &comparisons[role].alternate_snapshot;
+        for ((slot, witness), updated) in STATUS_SLOTS.into_iter().zip(witnesses).zip(proofs) {
+            if updated {
+                streams[usize::from(slot.index())] = witness;
             }
         }
         for trusted in SNAPSHOT_SELECTIONS {
             let mut selected = policy;
-            for (role, updated) in trusted.into_iter().enumerate() {
+            let [active_set, first_issuer, second_issuer] = trusted;
+            selected.status_root = active_sets[usize::from(active_set)].root();
+            for ((issuer, updated), root) in selected
+                .issuer_status
+                .iter_mut()
+                .zip([first_issuer, second_issuer])
+                .zip([first.alternate_root, second.alternate_root])
+            {
                 if updated {
-                    selected.issuer_status[role].root = comparisons[role].alternate_root;
+                    issuer.root = root;
                 }
             }
             let exchange = exchange(lane, streams, selected).map_err(reference_error)?;

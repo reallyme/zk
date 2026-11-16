@@ -1677,12 +1677,24 @@ status bit while keeping the signed index active. The update changes the
 opened chunk for one role and a sibling chunk for the other. Both openings
 match the native wallet's root and path and satisfy the compiled circuit
 at the same check time. The alternate witness changes only the public root.
-The canonical exchange checks every pairing of the four selections of
-proof roots with the four selections of trusted roots. Acceptance requires
-the proof for each role to match that role's trusted root. Every mismatch
-returns `BindingMismatch` after the injected backend accepts the exact
-streams. Matching selections, including an update to just one role,
-return the same verification report metadata.
+
+For the global active set, the paired fixture solves a two-member opening
+and a singleton opening for the same attestation. A separate synthetic
+status authority signs both roots using the reviewed `RMRSTAT1` transcript.
+The signed snapshots round-trip through canonical protobuf and verify
+against the pinned status-authority key. The native wallet returns the
+same position and siblings as each independent opening. At the same clock,
+advancing the supplied sequence floor to the newer authenticated sequence
+rejects the older publication with `SequenceRollback`. The deployment
+owns persistence of the floor. [Signed root-status admission and rollback protection](#signed-root-status-admission-and-rollback-protection)
+
+The canonical exchange checks all 64 pairings of proof and trusted
+selections across the global active set and the two issuer lists in each
+lane and persona mode. The global policy root comes from the corresponding
+authenticated snapshot. Acceptance requires all three proof roots to match
+their trusted values. Every mismatch returns `BindingMismatch` after the
+injected backend accepts the exact streams. Updating one snapshot while
+holding the other two fixed preserves the verification report metadata.
 
 Each corresponding slot exposes identical named public fields after removing
 its lane-specific credential and session bindings. Each removed binding is

@@ -127,7 +127,7 @@ fn common_root_acir_relates_full_presentations_across_hash_lanes() -> Result<(),
             status_validation_max_age_seconds: 60,
             attestation_signer: ZkAttestationPublicKey { x, y },
             assurance_policy_id: attestation::POLICY,
-            status_root: sha.status_root,
+            status_root: sha.status.root(),
             claims: claim_policy,
             issuer_status: status_policy,
             persona_mode: mode,
@@ -148,8 +148,8 @@ fn common_root_acir_relates_full_presentations_across_hash_lanes() -> Result<(),
 
 struct Presentation {
     attestation: PublicWitness,
-    status: PublicWitness,
-    status_root: DigestBytes,
+    status: active_set::ActiveSetWitness,
+    alternate_status: Option<active_set::ActiveSetWitness>,
     lineage: [PublicWitness; 2],
     claim: [PublicWitness; 2],
     session: PublicWitness,
@@ -167,7 +167,12 @@ impl Presentation {
         coverage: StatusCoverage,
     ) -> Result<Self, ClaimAcirError> {
         let (attestation, id) = attestation::capture(lane, authority, request)?;
-        let (status, status_root) = active_set::capture(lane, id, request)?;
+        let (status, alternate_status) = active_set::capture(
+            lane,
+            id,
+            request,
+            matches!(coverage, StatusCoverage::SnapshotAndTimeBoundaries),
+        )?;
         let [first, second] = roles;
         let (first_lineage, first_claim, first_status) =
             capture_role(lane, mode, persona, first, request, coverage)?;
@@ -178,7 +183,7 @@ impl Presentation {
         Ok(Self {
             attestation,
             status,
-            status_root,
+            alternate_status,
             lineage: [first_lineage, second_lineage],
             claim: [first_claim, second_claim],
             session,
@@ -189,7 +194,7 @@ impl Presentation {
     fn slots(&self) -> [&PublicWitness; 9] {
         [
             &self.attestation,
-            &self.status,
+            &self.status.witness,
             &self.lineage[0],
             &self.lineage[1],
             &self.claim[0],
@@ -265,7 +270,7 @@ impl Presentation {
     ) -> ZkCommonCredentialRootPublicInputs<'a> {
         ZkCommonCredentialRootPublicInputs {
             attestation: &self.attestation.raw,
-            status: &self.status.raw,
+            status: &self.status.witness.raw,
             lineage: self
                 .lineage
                 .each_ref()

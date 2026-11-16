@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use reallyme_zk_api::{circuits::ZkCircuitStage, common_root::ZkCommonCredentialRootActiveSet};
+use reallyme_zk_api::{
+    circuits::ZkCircuitStage,
+    common_root::{ZkCommonCredentialRootActiveSet, ZkVerifiedRootStatusSnapshot},
+};
 use reallyme_zk_noir_witness_core::{
     circuits::common_credential_root_v1_root_status::{
         generate_witness_from_artifact_json as generate,
@@ -49,15 +52,74 @@ pub(super) fn capture(
     lane: HashLane,
     attestation: DigestBytes,
     request: Request,
-) -> Result<(PublicWitness, DigestBytes), ClaimAcirError> {
+    include_alternate: bool,
+) -> Result<(ActiveSetWitness, Option<ActiveSetWitness>), ClaimAcirError> {
     let program = load(lane)?;
-    let opening = Opening::build(attestation, 1, 1)?;
-    let observed = program.capture(
+    let original = capture_opening(&program, request, Opening::build(attestation, 1, 1)?)?;
+    let alternate = if include_alternate {
+        // Only the unrelated attestation leaves the active set. The same
+        // selected attestation is now a singleton with a depth-zero opening.
+        Some(capture_opening(
+            &program,
+            request,
+            Opening::build(attestation, 0, 0)?,
+        )?)
+    } else {
+        None
+    };
+    Ok((original, alternate))
+}
+
+fn capture_opening(
+    program: &Program,
+    request: Request,
+    opening: Opening,
+) -> Result<ActiveSetWitness, ClaimAcirError> {
+    let witness = program.capture(
         generate(program.json()?, &opening.inputs(request)?),
         &opening.table(request)?,
         u64::from(opening.index),
     )?;
-    Ok((observed, opening.status_root))
+    Ok(ActiveSetWitness { witness, opening })
+}
+
+pub(super) struct ActiveSetWitness {
+    pub(super) witness: PublicWitness,
+    opening: Opening,
+}
+
+impl ActiveSetWitness {
+    pub(super) fn root(&self) -> DigestBytes {
+        self.opening.status_root
+    }
+
+    pub(super) fn compare_wallet(
+        &self,
+        snapshot: ZkVerifiedRootStatusSnapshot,
+        now: u64,
+    ) -> Result<(), ClaimAcirError> {
+        let ids = [EARLIER_ATTESTATION, self.opening.attestation];
+        let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
+        let published = match (self.opening.depth, self.opening.index) {
+            (0, 0) => &ids[1..],
+            (1, 1) => ids.as_slice(),
+            _ => return Err(mismatch),
+        };
+        let set = ZkCommonCredentialRootActiveSet::try_from_sorted_ids(published)
+            .map_err(|_| mismatch)?;
+        let actual = set
+            .open_against(snapshot, now, &self.opening.attestation)
+            .map_err(|_| mismatch)?;
+        let depth = usize::try_from(self.opening.depth).map_err(|_| mismatch)?;
+        let expected_path = self.opening.siblings.get(..depth).ok_or(mismatch)?;
+        if set.root() != self.root()
+            || actual.index() != self.opening.index
+            || actual.siblings() != expected_path
+        {
+            return Err(mismatch);
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn check(lane: HashLane, attestation: DigestBytes) -> Result<(), ClaimAcirError> {
