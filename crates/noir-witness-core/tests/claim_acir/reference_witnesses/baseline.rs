@@ -21,6 +21,8 @@ use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 
 #[path = "baseline/fixture.rs"]
 mod fixture;
+#[path = "baseline/verification.rs"]
+mod verification;
 
 use fixture::{Claim, Keys, Reference};
 
@@ -102,8 +104,8 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
         ] {
             left.compare(right)?;
             let name = hash(HashLane::Sha256, &[claim.name])?;
-            left.check_statement(issuer, name, claim.prefix)?;
-            right.check_statement(issuer, name, claim.prefix)?;
+            verification::check_statement(left, issuer, name, claim.prefix)?;
+            verification::check_statement(right, issuer, name, claim.prefix)?;
         }
         sha_short.reject_substitutions(&poseidon_short, &sha_full);
         poseidon_short.reject_substitutions(&sha_short, &poseidon_full);
@@ -277,10 +279,6 @@ impl Presentation {
             .get(usize::from(stage.index()))
             .ok_or(ZkError::new(ZkErrorReason::MissingStage))?;
         let inputs = BarretenbergPublicInputCodec::decode(circuit, &witness.raw)?;
-        assert!(
-            BarretenbergPublicInputCodec::encode(circuit, &inputs)?.as_slice()
-                == witness.raw.as_slice()
-        );
         // The constructor exercises the production decoder and joins. The
         // solved ACIR witnesses supply the public fields, and this separate
         // structural check makes no cryptographic verification claim.
@@ -293,27 +291,6 @@ impl Presentation {
             inputs,
         )?;
         ZkClaimProofBundleStageProof::try_from_parts(self.kind, stage, proof)
-    }
-
-    fn check_statement(
-        &self,
-        issuer: ZkIssuerPublicKey,
-        name: DigestBytes,
-        value: &[u8],
-    ) -> Result<(), ClaimAcirError> {
-        let bundle = self.bundle(BINDING, None).map_err(api_error)?;
-        let statement = bundle.decode_claimed_statement().map_err(api_error)?;
-        assert_eq!(statement.issuer(), issuer);
-        assert!(statement.persona().is_none());
-        assert_eq!(statement.presentation_expiry_unix(), EXPIRY);
-        assert_eq!(statement.claim_name_hash(), name);
-        assert!(statement.claim_value() == value);
-        assert_eq!(statement.credential_binding(), self.credential_binding);
-        assert_eq!(
-            bundle.session_link_commitment().map_err(api_error)?,
-            self.session_binding
-        );
-        Ok(())
     }
 
     fn reject_substitutions(&self, other_lane: &Self, other_credential: &Self) {

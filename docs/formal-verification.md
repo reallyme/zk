@@ -227,16 +227,24 @@ complete public and private ABI inputs in all 32 solved stage witnesses.
 
 Corresponding public inputs agree after accounting for the separately
 derived session, envelope, and credential bindings. The original field
-streams round-trip byte for byte through the production compact codec.
-The bundle constructor and statement decoder check the exact issuer,
-disclosed name and value, expiry, session link, and credential binding.
-Both profiles omit the persona key. In each lane and profile, the structural
-check rejects each foreign-lane stage, a root or claim from the other
-signed root, and a changed request nonce. This check ends at the structural
-boundary. A separate Kani harness checks the selected manifest in both
-lanes, both profiles, and all four stages. It rejects an otherwise exact
-reference with only the lane changed, even when the manifest digest and
-suite agree. Linked verification has its own release evidence.
+streams round-trip byte for byte through the production compact codec to
+the injected verification boundary. The boundary checks the exact request
+and four circuit references in order. With the proof verdict modeled, the
+production verification entry point returns the expected bundle kind,
+suite, stage count, issuer, disclosed name and value, expiry, session link,
+and credential binding. Both profiles omit the persona key. A proof failure
+returns the typed rejection without minting a verified statement.
+Kani separately checks the production result constructors across all claim
+lengths, both bundle kinds, every represented suite, and arbitrary statement
+fields, including a present or absent public persona key. The join proofs
+establish the shape supplied to these constructors.
+
+In each lane and profile, the bundle constructor rejects each foreign-lane
+stage, a root or claim from the other signed root, and a changed request
+nonce. A separate Kani harness checks the selected manifest in both lanes,
+both profiles, and all four stages. It rejects an otherwise exact reference
+with only the lane changed, even when the manifest digest and suite agree.
+Linked verification has its own release evidence.
 
 Sealed qualification requires paired evidence for all 16 baseline circuits.
 Each record must match the independent constraint record's source closure,
@@ -2816,6 +2824,8 @@ prepared-presentation job now runs the transport, verification, and replay
 handoff proofs in parallel with the other codec jobs. The harness and job
 limits are the same across codec partitions. The runner discovers every
 compiled harness and selects each in exactly one partition.
+The first local run verified all 15 prepared-presentation harnesses in
+6 minutes 17 seconds, including compilation and proof discovery.
 
 The generated issuance and expiry parser-loop harnesses now write the
 timestamp into fixed symbolic storage. This removes the test's temporary

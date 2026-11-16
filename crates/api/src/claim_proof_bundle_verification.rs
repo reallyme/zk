@@ -413,6 +413,7 @@ impl core::fmt::Debug for ZkPresentationBoundClaimStatement {
 }
 
 #[cfg(kani)]
+#[path = "claim_proof_bundle_verification/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

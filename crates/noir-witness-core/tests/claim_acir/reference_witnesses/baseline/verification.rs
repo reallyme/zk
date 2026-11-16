@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use reallyme_zk_api::{
+    claim_bundle::{
+        verify_presentation_bound_claim_bundle_with, ZkClaimProofBundle,
+        ZkPresentationBoundClaimBundleVerifier, ZkPresentationBoundClaimBundleVerifyRequest,
+    },
+    errors::{ZkError, ZkErrorReason},
+    keys::ZkIssuerPublicKey,
+    proofs::ZkProofSuite,
+};
+use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
+use zeroize::Zeroizing;
+
+use super::{
+    algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage, BINDING, EXPIRY,
+};
+
+pub(super) fn check_statement(
+    presentation: &Presentation,
+    issuer: ZkIssuerPublicKey,
+    name: DigestBytes,
+    value: &[u8],
+) -> Result<(), ClaimAcirError> {
+    let bundle = presentation.bundle(BINDING, None).map_err(api_error)?;
+    let trusted_issuers = [issuer];
+    let now = EXPIRY - 1;
+    let request = ZkPresentationBoundClaimBundleVerifyRequest::try_new(
+        &bundle,
+        ZkProofSuite::PRODUCTION,
+        BINDING,
+        &trusted_issuers,
+        now,
+    )
+    .map_err(api_error)?;
+    let mut verifier = CapturedWitnessVerifier {
+        presentation,
+        bundle: &bundle,
+        trusted_issuers: &trusted_issuers,
+        now,
+        proof_result: Ok(()),
+        called: AtomicBool::new(false),
+    };
+    let verified =
+        verify_presentation_bound_claim_bundle_with(&verifier, request).map_err(api_error)?;
+    assert!(*verifier.called.get_mut());
+    assert_eq!(verified.bundle_kind(), presentation.kind);
+    assert_eq!(
+        usize::from(verified.verified_stage_count()),
+        Stage::ALL.len()
+    );
+    assert_eq!(verified.proof_suite(), ZkProofSuite::PRODUCTION);
+    let statement = verified.statement();
+    assert_eq!(statement.issuer(), issuer);
+    assert!(statement.persona().is_none());
+    assert_eq!(statement.presentation_expiry_unix(), EXPIRY);
+    assert_eq!(statement.claim_name_hash(), name);
+    assert!(statement.claim_value() == value);
+    assert_eq!(
+        statement.credential_binding(),
+        presentation.credential_binding
+    );
+    assert_eq!(
+        statement.session_link_commitment(),
+        presentation.session_binding
+    );
+
+    *verifier.called.get_mut() = false;
+    verifier.proof_result = Err(ZkError::new(ZkErrorReason::InvalidProof));
+    assert_eq!(
+        verify_presentation_bound_claim_bundle_with(&verifier, request)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::InvalidProof)
+    );
+    assert!(*verifier.called.get_mut());
+    Ok(())
+}
+
+// Keep the captured ACIR bytes independent of the bundle under verification.
+// This models the proof verdict and tests the API's handoff and result. The
+// linked release gate separately verifies generated Barretenberg proofs.
+struct CapturedWitnessVerifier<'a> {
+    presentation: &'a Presentation,
+    bundle: &'a ZkClaimProofBundle,
+    trusted_issuers: &'a [ZkIssuerPublicKey],
+    now: u64,
+    proof_result: Result<(), ZkError>,
+    called: AtomicBool,
+}
+
+impl ZkPresentationBoundClaimBundleVerifier for CapturedWitnessVerifier<'_> {
+    fn verify_presentation_bound_claim_bundle_evidence(
+        &self,
+        request: ZkPresentationBoundClaimBundleVerifyRequest<'_>,
+    ) -> Result<(), ZkError> {
+        assert!(!self.called.swap(true, Ordering::Relaxed));
+        assert!(core::ptr::eq(request.bundle(), self.bundle));
+        assert!(core::ptr::eq(
+            request.trusted_issuers(),
+            self.trusted_issuers
+        ));
+        assert_eq!(request.expected_binding(), BINDING);
+        assert_eq!(request.expected_proof_suite(), ZkProofSuite::PRODUCTION);
+        assert_eq!(request.verification_time_unix(), self.now);
+
+        let stages = request.bundle().stage_proofs();
+        assert_eq!(stages.len(), Stage::ALL.len());
+        assert_eq!(stages.len(), self.presentation.stages.len());
+        for ((&stage, proof), witness) in
+            Stage::ALL.iter().zip(stages).zip(&self.presentation.stages)
+        {
+            let reference = self
+                .presentation
+                .kind
+                .source_ref(algorithm(self.presentation.lane), stage);
+            assert_eq!(proof.stage(), stage);
+            assert_eq!(proof.proof().circuit_ref(), reference);
+            let encoded = Zeroizing::new(BarretenbergPublicInputCodec::encode(
+                reference,
+                proof.proof().public_inputs(),
+            )?);
+            assert!(encoded.as_slice() == witness.raw.as_slice());
+        }
+        self.proof_result
+    }
+}
