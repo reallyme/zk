@@ -11,7 +11,10 @@ use thiserror::Error;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
-    common_root::{ZkCommonCredentialRootClaimsCommitment, ZkCommonCredentialRootSubjectPublicKey},
+    common_root::{
+        ZkCommonCredentialRootClaimOpening, ZkCommonCredentialRootClaimsCommitment,
+        ZkCommonCredentialRootSubjectPublicKey,
+    },
     keys::ZkIssuerPublicKey,
 };
 
@@ -101,29 +104,41 @@ impl ZkCommonCredentialRootPrivateLineageMaterial {
         subject_key: ZkCommonCredentialRootSubjectPublicKey,
         claims: &ZkCommonCredentialRootClaimsCommitment,
     ) -> Result<(), ZkCommonCredentialRootLineageError> {
-        let derived = derive_common_credential_root_v1_lineage(
+        self.validate_with(
+            issuer_key,
+            subject_key,
+            claims.openings(),
+            derive_common_credential_root_v1_lineage,
+        )
+    }
+
+    fn validate_with(
+        &self,
+        issuer_key: ZkIssuerPublicKey,
+        subject_key: ZkCommonCredentialRootSubjectPublicKey,
+        openings: &[ZkCommonCredentialRootClaimOpening],
+        derive: impl FnOnce(
+            &[u8; FIELD_BYTES],
+            ZkIssuerPublicKey,
+            &str,
+            ZkCommonCredentialRootSubjectPublicKey,
+            &[u8; FIELD_BYTES],
+        ) -> Result<
+            ZkCommonCredentialRootDerivedLineage,
+            ZkCommonCredentialRootLineageError,
+        >,
+    ) -> Result<(), ZkCommonCredentialRootLineageError> {
+        let derived = derive(
             &self.root,
             issuer_key,
             &self.relationship_did,
             subject_key,
             &self.nonce,
         )?;
-        let opening = claims
-            .openings()
-            .first()
-            .ok_or(ZkCommonCredentialRootLineageError {
-                reason: ZkCommonCredentialRootLineageReason::OpeningMismatch,
-            })?;
-        let value = opening.value();
-        let mut expected = Zeroizing::new([0_u8; 2 * FIELD_BYTES]);
-        expected[..FIELD_BYTES].copy_from_slice(&derived.context_hash());
-        expected[FIELD_BYTES..].copy_from_slice(derived.tag());
-        if value.len() != expected.len() || !bool::from(expected.as_slice().ct_eq(value)) {
-            return Err(ZkCommonCredentialRootLineageError {
-                reason: ZkCommonCredentialRootLineageReason::OpeningMismatch,
-            });
-        }
-        Ok(())
+        let opening = openings.first().ok_or(ZkCommonCredentialRootLineageError {
+            reason: ZkCommonCredentialRootLineageReason::OpeningMismatch,
+        })?;
+        verify_reserved_value(opening.value(), &derived)
     }
 
     /// Borrow the common secret root only while constructing a private witness.
@@ -143,6 +158,21 @@ impl ZkCommonCredentialRootPrivateLineageMaterial {
     pub fn nonce(&self) -> &[u8; FIELD_BYTES] {
         &self.nonce
     }
+}
+
+fn verify_reserved_value(
+    value: &[u8],
+    derived: &ZkCommonCredentialRootDerivedLineage,
+) -> Result<(), ZkCommonCredentialRootLineageError> {
+    let mut expected = Zeroizing::new([0_u8; 2 * FIELD_BYTES]);
+    expected[..FIELD_BYTES].copy_from_slice(&derived.context_hash());
+    expected[FIELD_BYTES..].copy_from_slice(derived.tag());
+    if value.len() != expected.len() || !bool::from(expected.as_slice().ct_eq(value)) {
+        return Err(ZkCommonCredentialRootLineageError {
+            reason: ZkCommonCredentialRootLineageReason::OpeningMismatch,
+        });
+    }
+    Ok(())
 }
 
 impl ZkCommonCredentialRootDerivedLineage {
@@ -228,3 +258,7 @@ pub fn derive_common_credential_root_v1_lineage(
 #[cfg(test)]
 #[path = "common_credential_root_lineage/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "common_credential_root_lineage/tests/restoration_proofs.rs"]
+mod proofs;

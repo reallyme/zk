@@ -8,7 +8,6 @@
 //! builder owns the circuit transcript so an issuer can commit to the same
 //! ordered leaves for which the wallet later constructs private witnesses.
 
-use crypto_sha2_256::digest as sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
@@ -17,6 +16,7 @@ use crate::{
 
 mod error;
 mod issuer;
+mod restore;
 mod transcript;
 
 pub use error::{
@@ -29,9 +29,7 @@ pub use issuer::{
     ZkCommonCredentialRootApprovedIssuerRoot,
 };
 
-use transcript::{
-    append_claim, empty_subtree_digests, opening_claim_digest, opening_leaf_digest, parent_digest,
-};
+use transcript::{append_claim, empty_subtree_digests, opening_claim_digest, parent_digest};
 
 const LINEAGE_NAME: &str = "reallyme.lineage.v1";
 const CLAIM_DOMAIN: &[u8; 4] = b"CLM1";
@@ -169,62 +167,6 @@ impl Drop for ZkCommonCredentialRootClaimsCommitment {
 impl ZeroizeOnDrop for ZkCommonCredentialRootClaimsCommitment {}
 
 impl ZkCommonCredentialRootClaimsCommitment {
-    /// Reconstitute private openings only after decrypting wallet-owned
-    /// storage. Each path is checked against the issuer-authenticated root;
-    /// positional and lineage constraints prevent path substitution.
-    pub fn restore_verified(
-        issuer_root: [u8; HASH_BYTES],
-        openings: Vec<ZkCommonCredentialRootClaimOpening>,
-    ) -> Result<Self, ZkCommonCredentialRootClaimCommitmentError> {
-        Self::restore_verified_for_lane(ZkCredentialHashAlgorithm::Sha256, issuer_root, openings)
-    }
-
-    /// Restore private openings under the exact issuer-authenticated hash lane.
-    /// A stored Poseidon2 opening must never be reinterpreted as SHA-256.
-    pub fn restore_verified_for_lane(
-        credential_hash_algorithm: ZkCredentialHashAlgorithm,
-        issuer_root: [u8; HASH_BYTES],
-        openings: Vec<ZkCommonCredentialRootClaimOpening>,
-    ) -> Result<Self, ZkCommonCredentialRootClaimCommitmentError> {
-        if !(MIN_LEAVES..=MAX_LEAVES).contains(&openings.len()) {
-            return Err(invalid(
-                ZkCommonCredentialRootClaimCommitmentReason::InvalidClaimCount,
-            ));
-        }
-        let lineage_hash = sha256(LINEAGE_NAME.as_bytes()).into_bytes();
-        for (position, opening) in openings.iter().enumerate() {
-            let expected_index = u32::try_from(position)
-                .map_err(|_| invalid(ZkCommonCredentialRootClaimCommitmentReason::SizeExceeded))?;
-            if opening.leaf_index != expected_index
-                || opening.salt.iter().all(|byte| *byte == 0)
-                || opening.value.is_empty()
-                || opening.value.len() > MAX_CLAIM_VALUE_BYTES
-                || (position == 0
-                    && (opening.name_hash != lineage_hash
-                        || opening.value.len() != LINEAGE_VALUE_BYTES))
-                || (position != 0 && opening.name_hash == lineage_hash)
-                || openings[..position]
-                    .iter()
-                    .any(|earlier| earlier.name_hash == opening.name_hash)
-            {
-                return Err(invalid(
-                    ZkCommonCredentialRootClaimCommitmentReason::InvalidOpening,
-                ));
-            }
-            verify_opening(
-                credential_hash_algorithm,
-                issuer_root,
-                opening,
-                openings.len(),
-            )?;
-        }
-        Ok(Self {
-            credential_hash_algorithm,
-            root: issuer_root,
-            openings,
-        })
-    }
-
     /// Exact issuer-signed credential hash lane.
     #[must_use]
     pub const fn credential_hash_algorithm(&self) -> ZkCredentialHashAlgorithm {
@@ -273,44 +215,6 @@ impl ZkCommonCredentialRootClaimsCommitment {
             .ok_or_else(|| invalid(ZkCommonCredentialRootClaimCommitmentReason::InvalidOpening))?;
         opening_claim_digest(self.credential_hash_algorithm, opening)
     }
-}
-
-fn verify_opening(
-    credential_hash_algorithm: ZkCredentialHashAlgorithm,
-    issuer_root: [u8; HASH_BYTES],
-    opening: &ZkCommonCredentialRootClaimOpening,
-    leaf_count: usize,
-) -> Result<(), ZkCommonCredentialRootClaimCommitmentError> {
-    let mut digest = opening_leaf_digest(credential_hash_algorithm, opening)?;
-    let mut index = usize::try_from(opening.leaf_index)
-        .map_err(|_| invalid(ZkCommonCredentialRootClaimCommitmentReason::SizeExceeded))?;
-    let mut width = leaf_count;
-    let mut siblings = opening.siblings.iter();
-    // Every opening spans the full fixed depth. A position beyond the issued
-    // leaves at any level must hold the canonical empty subtree.
-    for empty in empty_subtree_digests(credential_hash_algorithm)?.iter() {
-        let sibling = siblings
-            .next()
-            .ok_or_else(|| invalid(ZkCommonCredentialRootClaimCommitmentReason::InvalidOpening))?;
-        if (index ^ 1) >= width && sibling != empty {
-            return Err(invalid(
-                ZkCommonCredentialRootClaimCommitmentReason::InvalidOpening,
-            ));
-        }
-        digest = if index % 2 == 0 {
-            parent_digest(credential_hash_algorithm, &digest, sibling)?
-        } else {
-            parent_digest(credential_hash_algorithm, sibling, &digest)?
-        };
-        index /= 2;
-        width = width.div_ceil(2);
-    }
-    if siblings.next().is_some() || digest != issuer_root {
-        return Err(invalid(
-            ZkCommonCredentialRootClaimCommitmentReason::InvalidOpening,
-        ));
-    }
-    Ok(())
 }
 
 /// Build the exact `CLM1`/`LEAF1`/`NODE1` SHA-256 commitment used by the

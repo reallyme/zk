@@ -5,9 +5,66 @@
 use core::mem::ManuallyDrop;
 
 use super::{
-    invalid, pb, require_issuer_envelope, require_payload_shape, LineageParts,
-    ZkWalletStoredCredentialReason as Reason,
+    invalid, pb, require_issuer_envelope, require_payload_shape, restore_wallet_components,
+    LineageParts, ZkWalletStoredCredentialReason as Reason,
 };
+
+#[kani::proof]
+#[kani::unwind(35)]
+fn wallet_requires_claims_then_matching_lineage() {
+    let (claim_ok, lineage_present, lineage_ok): (bool, bool, bool) = kani::any();
+    let (restored_claims, restored_lineage): (u64, u64) = kani::any();
+    let claims_pb: [u8; 32] = kani::any();
+    let mut wire = ManuallyDrop::new(pb::ZkCommonCredentialRootPrivateLineageMaterial::default());
+    wire.root = vec![1; 32];
+    wire.relationship_did = "did:me:retained".to_owned();
+    wire.nonce = vec![2; 32];
+    let did_ptr = wire.relationship_did.as_ptr();
+    let calls = core::cell::Cell::new(0);
+    let result = restore_wallet_components(
+        &claims_pb,
+        lineage_present.then_some(&mut *wire),
+        |original| {
+            assert_eq!(calls.replace(1), 0);
+            assert!(core::ptr::eq(original, claims_pb.as_slice()));
+            if claim_ok {
+                Ok(restored_claims)
+            } else {
+                Err(invalid(Reason::PrivateClaimMismatch))
+            }
+        },
+        |parts, claims| {
+            assert_eq!(calls.replace(2), 1);
+            assert!(claim_ok && lineage_present);
+            assert_eq!(*claims, restored_claims);
+            let parts = ManuallyDrop::new(parts);
+            assert_eq!(parts.relationship_did.as_ptr(), did_ptr);
+            if lineage_ok {
+                Ok(restored_lineage)
+            } else {
+                Err(invalid(Reason::PrivateLineageMismatch))
+            }
+        },
+    );
+    let expected = if !claim_ok {
+        Err(invalid(Reason::PrivateClaimMismatch))
+    } else if !lineage_present {
+        Err(invalid(Reason::InvalidEncoding))
+    } else if !lineage_ok {
+        Err(invalid(Reason::PrivateLineageMismatch))
+    } else {
+        Ok((restored_claims, restored_lineage))
+    };
+    assert_eq!(result, expected);
+    assert_eq!(calls.get(), if claim_ok && lineage_present { 2 } else { 1 });
+    if !claim_ok {
+        assert_eq!(wire.relationship_did.as_ptr(), did_ptr);
+    }
+    kani::cover!(claim_ok && lineage_present && lineage_ok);
+    kani::cover!(!claim_ok && lineage_present && lineage_ok);
+    kani::cover!(claim_ok && !lineage_present);
+    kani::cover!(claim_ok && lineage_present && !lineage_ok);
+}
 
 #[kani::proof]
 fn wallet_header_requires_exact_version_and_limits() {

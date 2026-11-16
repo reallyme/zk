@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::{
-    assert_exact_openings, build_common_credential_root_sha256_claims_commitment,
-    decode_prepared_claims_for_lane, decode_wallet_stored_credential,
+    assert_exact_openings, build_common_credential_root_poseidon2_claims_commitment,
+    build_common_credential_root_sha256_claims_commitment, decode_prepared_claims_for_lane,
+    decode_wallet_stored_credential, decode_wallet_stored_credential_for_lane,
     derive_common_credential_root_v1_lineage, encode_prepared_claims,
     encode_wallet_stored_credential, issuer_key, prepared, prepared_poseidon2, private_lineage,
     subject_key, DecodeOptions, Message, ZkCommonCredentialRootClaim,
@@ -14,6 +15,100 @@ use super::{
     ZkCommonCredentialRootPrivateLineageMaterial, ZkWalletStoredCredential,
     ZkWalletStoredCredentialReason,
 };
+
+#[test]
+fn wallet_requires_the_last_opening_and_reserved_lineage_in_both_lanes() {
+    const APPLICATION_CLAIMS: usize = 63;
+    let issuer = issuer_key();
+    let subject = subject_key();
+    let root = [1; 32];
+    let nonce = [6; 32];
+    let salt = [7; 16];
+    let binding = [9; 32];
+    let credential = b"authenticated envelope at the full claim count";
+    let lineage = derive_common_credential_root_v1_lineage(
+        &root,
+        issuer,
+        "did:me:issuer-relationship",
+        subject,
+        &nonce,
+    )
+    .expect("bounded relationship derives");
+    let names: [String; APPLICATION_CLAIMS] =
+        core::array::from_fn(|position| format!("claim-{position}"));
+    let inputs = names.each_ref().map(|name| ZkCommonCredentialRootClaim {
+        name,
+        value: b"issued",
+        salt: &salt,
+    });
+    for tree in [
+        build_common_credential_root_sha256_claims_commitment(&lineage, &salt, &inputs),
+        build_common_credential_root_poseidon2_claims_commitment(&lineage, &salt, &inputs),
+    ] {
+        let tree = tree.expect("exact capacity builds");
+        let stored = encode_wallet_stored_credential(
+            credential,
+            &tree,
+            &private_lineage(&tree),
+            issuer,
+            subject,
+            tree.root(),
+            binding,
+        )
+        .expect("full tree encodes");
+        let restore = |bytes: &[u8]| {
+            decode_wallet_stored_credential_for_lane(
+                bytes,
+                credential,
+                issuer,
+                subject,
+                tree.credential_hash_algorithm(),
+                tree.root(),
+                binding,
+            )
+        };
+        let restored = restore(&stored).expect("every path and lineage verifies");
+        assert_exact_openings(&tree, restored.prepared_claims());
+
+        let mut wire = DecodeOptions::new()
+            .decode_from_slice::<ZkWalletStoredCredential>(&stored)
+            .expect("record decodes for mutation");
+        let original = Zeroizing::new(core::mem::take(&mut wire.prepared_claims_pb));
+        let mut openings = DecodeOptions::new()
+            .decode_from_slice::<ZkCommonCredentialRootPreparedClaims>(&original)
+            .expect("inner record decodes");
+        let tail = openings
+            .openings
+            .last_mut()
+            .expect("full tree has a last leaf");
+        tail.siblings[0].value[0] ^= 1;
+        wire.prepared_claims_pb = openings.encode_to_vec();
+        let check = |wire: &ZkWalletStoredCredential, reason| {
+            let bytes = Zeroizing::new(wire.encode_to_vec());
+            let error = restore(&bytes)
+                .err()
+                .expect("invalid private material fails");
+            assert_eq!(error.reason(), reason);
+        };
+        check(&wire, ZkWalletStoredCredentialReason::PrivateClaimMismatch);
+
+        let did = &mut wire
+            .private_lineage
+            .as_option_mut()
+            .expect("lineage is present")
+            .relationship_did;
+        did.zeroize();
+        did.push_str("did:me:another-relationship");
+        check(&wire, ZkWalletStoredCredentialReason::PrivateClaimMismatch);
+
+        wire.prepared_claims_pb.zeroize();
+        wire.prepared_claims_pb.extend_from_slice(&original);
+        check(
+            &wire,
+            ZkWalletStoredCredentialReason::PrivateLineageMismatch,
+        );
+    }
+}
 
 #[test]
 fn wallet_record_checks_full_size_envelope_and_utf8_lineage() {

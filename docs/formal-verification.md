@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
-| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Extend the [root-assurance](#wallet-root-assurance-attestation-record) and [Wallet credential record](#wallet-credential-and-prepared-claim-records) evidence to the generated field handlers. Check the composition of every restored claim path with the reserved-lineage check. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Extend the [root-assurance](#wallet-root-assurance-attestation-record) and [Wallet credential record](#wallet-credential-and-prepared-claim-records) evidence to the generated field handlers. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
@@ -1094,6 +1094,53 @@ Attempts to combine malformed layouts, allocation cleanup, and exact
 field projection reached two-minute local caps. The fixed-width opening
 projection passed in about 81 seconds. The width and depth guards have
 separate proofs, with native regressions for their use inside the decoder.
+
+#### Wallet claim and lineage restoration
+
+The opening traversal proof covers every admitted count from 2 to 64
+and a failure at any opening. Each call receives the original opening,
+its exact preceding slice, the total leaf count, and the caller's
+authenticated hash lane and issuer root. Success requires all calls to
+succeed. The field checks require the opening index to equal its
+position and reserve slot zero for the lineage name and its 64-byte
+value. A later opening must have a different name from the reserved
+name. Every opening also needs a nonzero salt and an admitted value length.
+
+The Merkle step proof covers all occupied positions and widths through
+64. It rejects a missing neighbor with noncanonical padding, chooses
+the exact left and right operands for the current index, and advances
+the position and width only after the selected parent hash succeeds.
+The path proof checks the original leaf and six sibling references,
+digest chaining, missing or extra siblings, hash failure propagation,
+and equality with the exact issuer root. The traversal harness uses
+equal sibling and empty digests to exercise the path under canonical
+padding and varies a digest at any level. The step proof separately
+ranges over arbitrary sibling and empty digests. The
+[compiled membership checks](#common-credential-root-claim-membership-and-subject-join)
+and native vectors cover the concrete hash transcripts.
+
+The lineage check passes the original secret root, relationship DID,
+nonce, issuer key, and subject key to the derivation. It requires
+the first opening to contain exactly the derived context hash followed
+by the tag. A matching later value cannot stand in for the reserved
+opening. The comparison proof ranges over arbitrary context hashes,
+tags, and lengths through 65 bytes. The Wallet composition proof
+propagates a claim failure before lineage validation, passes the same
+verified claim owner to that validation, and requires both results for
+success. Native tests restore 64 openings in both lanes, then reject a
+changed last path and a different relationship identifier. When both
+are wrong, the claim failure is returned first.
+
+The proofs model hash and derivation outcomes at their typed call
+boundaries. The [compiled lineage checks](#common-credential-root-lineage-derivation-and-reserved-leaf)
+and reviewed derivation vectors cover concrete transcript agreement.
+The proof suite relies on the selected hash and HKDF implementations
+for their cryptographic properties.
+
+The combined path and padding harness reached its two-minute local
+cap. The single-level proof passed in 4 to 7 seconds and the six-level
+proof in 30 to 42 seconds. The opening traversal proof passed at the complete
+64-opening bound in about 81 seconds.
 
 ### Bulk active-set publication
 

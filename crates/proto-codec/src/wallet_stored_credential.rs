@@ -202,20 +202,37 @@ pub fn decode_wallet_stored_credential_for_lane(
         message.prepared_claims_pb.len(),
         expected_credential_envelope_pb,
     )?;
-    let prepared_claims = decode_prepared_claims_for_lane(
+    let (prepared_claims, private_lineage) = restore_wallet_components(
         &message.prepared_claims_pb,
-        expected_credential_hash_algorithm,
-        issuer_root,
-        issuance_binding,
-    )
-    .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateClaimMismatch))?;
-    let private_lineage = LineageParts::take_from(message.private_lineage.as_option_mut())?
-        .validate(issuer_key, subject_key, &prepared_claims)?;
+        message.private_lineage.as_option_mut(),
+        |bytes| {
+            decode_prepared_claims_for_lane(
+                bytes,
+                expected_credential_hash_algorithm,
+                issuer_root,
+                issuance_binding,
+            )
+            .map_err(|_| invalid(ZkWalletStoredCredentialReason::PrivateClaimMismatch))
+        },
+        |parts, claims| parts.validate(issuer_key, subject_key, claims),
+    )?;
     Ok(ZkWalletStoredCredential {
         credential_envelope_pb: Zeroizing::new(core::mem::take(&mut message.credential_pb)),
         prepared_claims,
         private_lineage,
     })
+}
+
+fn restore_wallet_components<C, L>(
+    prepared_claims_pb: &[u8],
+    lineage: Option<&mut pb::ZkCommonCredentialRootPrivateLineageMaterial>,
+    restore_claims: impl FnOnce(&[u8]) -> Result<C, ZkWalletStoredCredentialError>,
+    validate_lineage: impl FnOnce(LineageParts, &C) -> Result<L, ZkWalletStoredCredentialError>,
+) -> Result<(C, L), ZkWalletStoredCredentialError> {
+    // Lineage must open the reserved leaf of the same verified claim tree.
+    let claims = restore_claims(prepared_claims_pb)?;
+    let lineage = validate_lineage(LineageParts::take_from(lineage)?, &claims)?;
+    Ok((claims, lineage))
 }
 
 fn require_issuer_envelope(
