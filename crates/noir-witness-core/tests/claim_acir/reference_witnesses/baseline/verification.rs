@@ -8,6 +8,7 @@ use reallyme_zk_api::{
     claim_bundle::{
         verify_presentation_bound_claim_bundle_with, ZkClaimProofBundle,
         ZkPresentationBoundClaimBundleVerifier, ZkPresentationBoundClaimBundleVerifyRequest,
+        MAX_PRESENTATION_LIFETIME_SECONDS,
     },
     errors::{ZkError, ZkErrorReason},
     keys::ZkIssuerPublicKey,
@@ -16,9 +17,7 @@ use reallyme_zk_api::{
 use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 use zeroize::Zeroizing;
 
-use super::{
-    algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage, BINDING, EXPIRY,
-};
+use super::{algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage, BINDING};
 
 pub(super) fn check_statement(
     presentation: &Presentation,
@@ -28,20 +27,75 @@ pub(super) fn check_statement(
 ) -> Result<(), ClaimAcirError> {
     let bundle = presentation.bundle(BINDING, None).map_err(api_error)?;
     let trusted_issuers = [issuer];
-    let now = EXPIRY - 1;
-    let request = ZkPresentationBoundClaimBundleVerifyRequest::try_new(
-        &bundle,
-        ZkProofSuite::PRODUCTION,
-        BINDING,
-        &trusted_issuers,
-        now,
-    )
-    .map_err(api_error)?;
+    let admit = |now| {
+        ZkPresentationBoundClaimBundleVerifyRequest::try_new(
+            &bundle,
+            ZkProofSuite::PRODUCTION,
+            BINDING,
+            &trusted_issuers,
+            now,
+        )
+    };
+    let expiry = presentation.expiry;
+    let first_positive_clock = super::FIRST_CLOCK;
+    let after_expiry = expiry.checked_add(1);
+    let earliest = expiry.checked_sub(MAX_PRESENTATION_LIFETIME_SECONDS);
+    let too_early = earliest.and_then(|now| now.checked_sub(1));
+
+    // The solved stages supply the same unsigned expiry at every clock.
+    // Only verifier admission determines whether a clock may use them.
+    for now in [Some(0), Some(expiry), after_expiry].into_iter().flatten() {
+        assert_eq!(
+            admit(now).err().map(|error| error.reason()),
+            Some(ZkErrorReason::PresentationExpired),
+            "expiry {expiry}, clock {now}"
+        );
+    }
+    if let Some(now) = too_early.filter(|now| *now >= first_positive_clock) {
+        assert_eq!(
+            admit(now).err().map(|error| error.reason()),
+            Some(ZkErrorReason::PresentationExpiryTooFar)
+        );
+    }
+    if let Some(last_valid) = expiry
+        .checked_sub(1)
+        .filter(|now| *now >= first_positive_clock)
+    {
+        let first_valid = earliest
+            .unwrap_or(first_positive_clock)
+            .max(first_positive_clock);
+        verify_at(
+            presentation,
+            admit(first_valid).map_err(api_error)?,
+            issuer,
+            name,
+            value,
+        )?;
+        if last_valid != first_valid {
+            verify_at(
+                presentation,
+                admit(last_valid).map_err(api_error)?,
+                issuer,
+                name,
+                value,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn verify_at(
+    presentation: &Presentation,
+    request: ZkPresentationBoundClaimBundleVerifyRequest<'_>,
+    issuer: ZkIssuerPublicKey,
+    name: DigestBytes,
+    value: &[u8],
+) -> Result<(), ClaimAcirError> {
     let mut verifier = CapturedWitnessVerifier {
         presentation,
-        bundle: &bundle,
-        trusted_issuers: &trusted_issuers,
-        now,
+        bundle: request.bundle(),
+        trusted_issuers: request.trusted_issuers(),
+        now: request.verification_time_unix(),
         proof_result: Ok(()),
         called: AtomicBool::new(false),
     };
@@ -57,7 +111,7 @@ pub(super) fn check_statement(
     let statement = verified.statement();
     assert_eq!(statement.issuer(), issuer);
     assert!(statement.persona().is_none());
-    assert_eq!(statement.presentation_expiry_unix(), EXPIRY);
+    assert_eq!(statement.presentation_expiry_unix(), presentation.expiry);
     assert_eq!(statement.claim_name_hash(), name);
     assert!(statement.claim_value() == value);
     assert_eq!(

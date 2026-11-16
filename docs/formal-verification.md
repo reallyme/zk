@@ -221,9 +221,12 @@ The `baseline-paired` scope independently derives and signs both lanes'
 session, envelope, credential-root, and claim transcripts for the same
 synthetic request and keys. The subject and private-persona profiles each
 open a one-byte claim at leaf zero and a 64-byte claim at the last leaf of
-a different issuer-signed root. The expiry exercises the unsigned 64-bit
-encoding with distinct bytes. The production typed builders preserve the
-complete public and private ABI inputs in all 32 solved stage witnesses.
+a different issuer-signed root. The expiry with distinct bytes exercises
+the unsigned 64-bit encoding. Each profile and lane also independently
+constructs the four stages for the same short claim with expiry 0, the
+earliest admissible expiry of 2, and `u64::MAX`. The production typed builders
+preserve the complete public and private ABI inputs in all 80 solved stage
+witnesses.
 
 Corresponding public inputs agree after accounting for the separately
 derived session, envelope, and credential bindings. The original field
@@ -239,12 +242,24 @@ lengths, both bundle kinds, every represented suite, and arbitrary statement
 fields, including a present or absent public persona key. The join proofs
 establish the shape supplied to these constructors.
 
+The verifier checks the clock against the expiry decoded from these solved
+stages. It accepts a clock of 1 with expiry 2, the last second before
+expiry, and a remaining lifetime equal to the configured maximum. It
+returns `PresentationExpired` for clock zero, exact expiry, or one second
+after expiry when representable. One second beyond the lifetime limit
+returns `PresentationExpiryTooFar`. The circuit witnesses at expiry zero
+still solve, and verifier admission rejects their use. The Kani expiry
+arithmetic proof covers arbitrary unsigned 64-bit expiry and clock pairs.
+
 In each lane and profile, the bundle constructor rejects each foreign-lane
 stage, a root or claim from the other signed root, and a changed request
-nonce. A separate Kani harness checks the selected manifest in both lanes,
-both profiles, and all four stages. It rejects an otherwise exact reference
-with only the lane changed, even when the manifest digest and suite agree.
-Linked verification has its own release evidence.
+nonce. It also rejects every individual stage substitution from the same
+credential and request hashes at a different expiry. Each replacement
+comes from its own solved stage with signatures and commitments for that
+expiry. A separate Kani harness checks the selected manifest in both
+lanes, both profiles, and all four stages. It rejects an otherwise exact
+reference with only the lane changed, even when the manifest digest and
+suite agree. Linked verification has its own release evidence.
 
 Sealed qualification requires paired evidence for all 16 baseline circuits.
 Each record must match the independent constraint record's source closure,
@@ -3245,8 +3260,10 @@ retained release index in both hash lanes and persona modes.
 The five status-tree and credential-frame harnesses passed with a
 two-minute per-harness cap. The longest took 45 seconds.
 
-The baseline and prepared compiled constraint checks took about 31 and
-51 seconds locally. The common-root check took about 72 to 78 seconds.
+The sealed paired baseline witness check took about 49 seconds locally
+with the expiry boundary cases. An earlier baseline constraint check took
+about 31 seconds, and the prepared check took about 51 seconds. The
+common-root check took about 72 to 78 seconds.
 The sealed common-root run with the paired presentation witnesses took
 74 seconds across its three tests. A later concurrent local run with the
 status-tree checks took 92 seconds. The targeted four-harness provider and

@@ -38,7 +38,7 @@ use super::super::{
 };
 use super::{
     fixture_error, hash, ClaimAcirError, DigestBytes, HashLane, Kind, Program, Reason, Stage,
-    BINDING, EXPIRY, TRANSACTION,
+    BINDING, TRANSACTION,
 };
 
 const ENVELOPE: DigestBytes = [0xcd; 32];
@@ -59,6 +59,7 @@ pub(super) struct Keys {
 
 #[derive(ZeroizeOnDrop)]
 pub(super) struct Reference {
+    pub(super) expiry: u64,
     issuer: Coordinates,
     subject: Coordinates,
     persona: Coordinates,
@@ -84,6 +85,7 @@ impl Reference {
         kind: Kind,
         keys: &Keys,
         claim: &Claim<'_>,
+        expiry: u64,
     ) -> Result<Self, ClaimAcirError> {
         let issuer = coordinates(&keys.issuer)?;
         let subject = coordinates(&keys.subject)?;
@@ -93,7 +95,7 @@ impl Reference {
             Kind::PrivatePersonaClaimV1 => (&keys.persona, persona, b"PERS2", b"PSESB2"),
             _ => return Err(fixture_error()),
         };
-        let expires = EXPIRY.to_be_bytes();
+        let expires = expiry.to_be_bytes();
         let nonce = &BINDING.nonce_hash;
         let audience = &BINDING.audience_hash;
         let claim_name = hash(HashLane::Sha256, &[claim.name])?;
@@ -130,7 +132,7 @@ impl Reference {
                     audience_hash: *audience,
                     transaction_data_hash: TRANSACTION,
                 },
-                expiry_unix: EXPIRY,
+                expiry_unix: expiry,
             },
         )
         .map_err(|_| mismatch)?;
@@ -143,6 +145,7 @@ impl Reference {
             .ok_or_else(fixture_error)?
             .copy_from_slice(claim.prefix);
         Ok(Self {
+            expiry,
             issuer,
             subject,
             persona,
@@ -203,7 +206,7 @@ impl Reference {
             ("challenge".into(), value(BINDING.nonce_hash)?),
             ("audience_hash".into(), value(BINDING.audience_hash)?),
             ("transaction_data_hash".into(), value(TRANSACTION)?),
-            ("expiry_unix".into(), uint(EXPIRY)),
+            ("expiry_unix".into(), uint(self.expiry)),
         ]);
         if stage == Stage::Session {
             let ([x, y], x_name, y_name, sig) = match kind {
@@ -283,7 +286,7 @@ impl Reference {
             challenge_nonce_hash: ChallengeNonceHash::new(BINDING.nonce_hash),
             audience_hash: AudienceHash::new(BINDING.audience_hash),
             transaction_data_hash: TransactionDataHash::new(TRANSACTION),
-            expiry_unix: UnixTimestamp::new(EXPIRY),
+            expiry_unix: UnixTimestamp::new(self.expiry),
         }
     }
 
@@ -345,7 +348,7 @@ impl Reference {
             challenge_nonce_hash: ChallengeNonceHash::new(BINDING.nonce_hash),
             audience_hash: AudienceHash::new(BINDING.audience_hash),
             transaction_data_hash: TransactionDataHash::new(TRANSACTION),
-            expiry_unix: UnixTimestamp::new(EXPIRY),
+            expiry_unix: UnixTimestamp::new(self.expiry),
             session_binding_hash: SessionBindingHash::new(self.session_binding),
         };
         Ok(match kind {

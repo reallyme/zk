@@ -33,6 +33,8 @@ const BINDING: ZkSessionBinding = ZkSessionBinding {
 };
 const TRANSACTION: DigestBytes = [0x9b; 32];
 const EXPIRY: u64 = 0xf1e2_d3c4_b5a6_9788;
+const FIRST_CLOCK: u64 = 1;
+const FIRST_LIVE_EXPIRY: u64 = FIRST_CLOCK + 1;
 const SESSION_FIELDS: &[&str] = &[
     "challenge",
     "audience_hash",
@@ -85,15 +87,15 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
     for &kind in Kind::ALL {
         let sha = Programs::load(HashLane::Sha256, kind)?;
         let poseidon = Programs::load(HashLane::Poseidon2, kind)?;
-        let capture = |programs: &Programs, claim: &Claim<'_>| {
-            let reference = Reference::new(programs.lane, kind, &keys, claim)?;
+        let capture = |programs: &Programs, claim: &Claim<'_>, expiry| {
+            let reference = Reference::new(programs.lane, kind, &keys, claim, expiry)?;
             programs.capture(&reference)
         };
         let [short, full] = &ISSUED_CLAIMS;
-        let sha_short = capture(&sha, short)?;
-        let sha_full = capture(&sha, full)?;
-        let poseidon_short = capture(&poseidon, short)?;
-        let poseidon_full = capture(&poseidon, full)?;
+        let sha_short = capture(&sha, short, EXPIRY)?;
+        let sha_full = capture(&sha, full, EXPIRY)?;
+        let poseidon_short = capture(&poseidon, short, EXPIRY)?;
+        let poseidon_full = capture(&poseidon, full, EXPIRY)?;
         if kind == Kind::CredentialSubjectClaimV1 {
             sha.check_subject_session_domains(&keys, short)?;
             poseidon.check_subject_session_domains(&keys, short)?;
@@ -109,6 +111,17 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
         }
         sha_short.reject_substitutions(&poseidon_short, &sha_full);
         poseidon_short.reject_substitutions(&sha_short, &poseidon_full);
+
+        let name = hash(HashLane::Sha256, &[short.name])?;
+        for expiry in [0, FIRST_LIVE_EXPIRY, u64::MAX] {
+            let left = capture(&sha, short, expiry)?;
+            let right = capture(&poseidon, short, expiry)?;
+            left.compare(&right)?;
+            for (boundary, original) in [(&left, &sha_short), (&right, &poseidon_short)] {
+                verification::check_statement(boundary, issuer, name, short.prefix)?;
+                original.reject_expiry_substitutions(boundary);
+            }
+        }
     }
     Ok(())
 }
@@ -157,6 +170,7 @@ impl Programs {
             kind: self.kind,
             lane: self.lane,
             stages,
+            expiry: reference.expiry,
             session_binding: reference.session_binding,
             credential_binding: reference.credential_binding,
         })
@@ -172,7 +186,7 @@ impl Programs {
             .zip(&self.programs)
             .find_map(|(stage, program)| (*stage == Stage::Session).then_some(program))
             .ok_or_else(fixture_error)?;
-        let reference = Reference::new(self.lane, self.kind, keys, claim)?;
+        let reference = Reference::new(self.lane, self.kind, keys, claim, EXPIRY)?;
         let expected = reference.expected(self.kind, Stage::Session)?;
         let [x, y] = coordinates(&keys.subject)?;
         let expiry = EXPIRY.to_be_bytes();
@@ -225,6 +239,7 @@ struct Presentation {
     kind: Kind,
     lane: HashLane,
     stages: Vec<PublicWitness>,
+    expiry: u64,
     session_binding: DigestBytes,
     credential_binding: DigestBytes,
 }
@@ -320,6 +335,21 @@ impl Presentation {
                 .map(|error| error.reason()),
             Some(ZkErrorReason::BindingMismatch)
         );
+    }
+
+    fn reject_expiry_substitutions(&self, other: &Self) {
+        // Each alternate stage has its own solved witness for the same
+        // credential and request hashes. The expiry and the transcripts
+        // that commit to it are the only differences.
+        for &stage in Stage::ALL {
+            assert_eq!(
+                self.bundle(BINDING, Some((stage, other)))
+                    .err()
+                    .map(|error| error.reason()),
+                Some(ZkErrorReason::BindingMismatch),
+                "other expiry in {stage:?}"
+            );
+        }
     }
 }
 
