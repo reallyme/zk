@@ -175,13 +175,31 @@ test("published or wrong-source candidate metadata fails closed", () => {
   );
 });
 
-test("bounded ustar extraction admits one canonical sealed release", () => {
+test("bounded ustar extraction admits all sealed release artifact families", () => {
   const root = temporaryRoot();
+  const files = [
+    { name: "v1/0.1.0/index.pb", data: Buffer.from([1]) },
+    { name: "v1/sha256/credential_subject_claim_v1/claim/program.json", data: Buffer.from([2]) },
+    { name: "common-credential-root-v1/poseidon2/root_status/program.json", data: Buffer.from([3]) },
+    { name: "common-credential-root-v1/sha256/root_status/verification-key.bin", data: Buffer.from([4]) },
+    { name: "persona-credential-evidence-v1/poseidon2/public_claim/program.json", data: Buffer.from([5]) },
+    { name: "persona-credential-evidence-v1/sha256/public_claim/verification-key.bin", data: Buffer.from([6]) },
+    { name: "common-credential-root-v1/modern-circuit-source-lock.tsv", data: Buffer.from([7]) },
+    { name: "persona-credential-evidence-v1/modern-circuit-source-lock.tsv", data: Buffer.from([8]) },
+  ];
+  const directories = [
+    "v1",
+    "v1/0.1.0",
+    "common-credential-root-v1",
+    "common-credential-root-v1/poseidon2",
+    "persona-credential-evidence-v1",
+    "persona-credential-evidence-v1/sha256",
+  ];
   const archive = writeArchive(
     root,
     createTar([
-      { name: "v1/0.1.0/index.pb", data: Buffer.from([1, 2, 3]) },
-      { name: "v1/0.1.0/packages/manifest.pb", data: Buffer.from([4, 5]) },
+      ...directories.map((name) => ({ name: `${name}/`, type: "5" })),
+      ...files,
     ]),
   );
   const outputPath = join(root, "extracted");
@@ -193,9 +211,40 @@ test("bounded ustar extraction admits one canonical sealed release", () => {
     releaseVersion,
   });
 
-  assert.equal(result.entryCount, 2);
-  assert.equal(result.extractedBytes, 5);
-  assert.deepEqual(readFileSync(join(outputPath, "v1", "0.1.0", "index.pb")), Buffer.from([1, 2, 3]));
+  assert.equal(result.entryCount, directories.length + files.length);
+  assert.equal(result.extractedBytes, files.length);
+  for (const { name, data } of files) {
+    assert.deepEqual(readFileSync(join(outputPath, name)), data);
+  }
+});
+
+test("raw artifact families admit only directories and members of the supported lanes", () => {
+  for (const [entry, expected] of [
+    [{ name: "common-credential-root-v1/other/root_status/program.json" }, "archive-path-outside-release"],
+    [{ name: "persona-credential-evidence-v1/sha256-extra/public_claim/program.json" }, "archive-path-outside-release"],
+    [{ name: "common-credential-root-v1-extra/sha256/root_status/program.json" }, "archive-path-outside-release"],
+    [{ name: "common-credential-root-v1" }, "archive-path-outside-release"],
+    [{ name: "persona-credential-evidence-v1/poseidon2" }, "archive-path-outside-release"],
+    [{ name: "persona-credential-evidence-v1/modern-circuit-source-lock.tsv/extra" }, "archive-path-outside-release"],
+    [{ name: "v1/modern-circuit-source-lock.tsv" }, "archive-path-outside-release"],
+    [{ name: "common-credential-root-v1/sha256/../outside" }, "invalid-archive-path"],
+    [{ name: "persona-credential-evidence-v1/sha256/link", type: "2" }, "unsupported-tar-entry-type"],
+  ]) {
+    const root = temporaryRoot();
+    const archive = writeArchive(root, createTar([
+      { name: "v1/0.1.0/index.pb", data: Buffer.from([1]) },
+      { ...entry, data: Buffer.from([2]) },
+    ]));
+    assert.throws(
+      () => extractCandidateArchive({
+        archivePath: archive.path,
+        expectedSha256: archive.sha256,
+        outputPath: join(root, "extracted"),
+        releaseVersion,
+      }),
+      (error) => error instanceof SealedReleaseCandidateError && error.code === expected,
+    );
+  }
 });
 
 test("candidate extraction rejects non-POSIX tar magic and version", () => {

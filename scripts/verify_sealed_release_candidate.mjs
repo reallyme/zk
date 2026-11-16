@@ -35,6 +35,9 @@ const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const VERSION_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 const ARCHIVE_PATH_PATTERN = /^[A-Za-z0-9._/-]+$/u;
+const ARCHIVE_FAMILY_ROOTS = new Set(["v1", "common-credential-root-v1", "persona-credential-evidence-v1"]);
+const ARCHIVE_HASH_LANES = new Set(["poseidon2", "sha256"]);
+const ARCHIVE_SOURCE_LOCK = "modern-circuit-source-lock.tsv";
 
 export class SealedReleaseCandidateError extends Error {
   constructor(code) {
@@ -210,14 +213,18 @@ const requireArchivePath = (rawPath, releaseVersion, isDirectory) => {
   if (components.some((component) => component === "" || component === "." || component === "..")) {
     fail("invalid-archive-path");
   }
-  const permittedRoots = [`v1/${releaseVersion}`, "v1/poseidon2", "v1/sha256"];
+  // Limit extraction to sealed tree namespaces. Rust admission checks the
+  // exact files and directories required by the release index.
+  const [family, laneOrVersion] = components;
+  const isPermittedRoot = ARCHIVE_FAMILY_ROOTS.has(family);
+  const isPermittedSubtree =
+    ARCHIVE_HASH_LANES.has(laneOrVersion) || (family === "v1" && laneOrVersion === releaseVersion);
   const isContainerDirectory =
-    isDirectory &&
-    (withoutTrailingSlash === "v1" || permittedRoots.includes(withoutTrailingSlash));
-  const isPermittedMember = permittedRoots.some((root) =>
-    withoutTrailingSlash.startsWith(`${root}/`),
-  );
-  if (!isContainerDirectory && !isPermittedMember) {
+    isDirectory && (components.length === 1 || (components.length === 2 && isPermittedSubtree));
+  const isPermittedMember = components.length > 2 && isPermittedSubtree;
+  const isSourceLock =
+    !isDirectory && family !== "v1" && components.length === 2 && laneOrVersion === ARCHIVE_SOURCE_LOCK;
+  if (!isPermittedRoot || (!isContainerDirectory && !isPermittedMember && !isSourceLock)) {
     fail("archive-path-outside-release");
   }
   if (normalize(withoutTrailingSlash).split(sep).join("/") !== withoutTrailingSlash) {
