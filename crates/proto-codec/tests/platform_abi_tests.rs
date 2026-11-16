@@ -4,13 +4,23 @@
 
 #![allow(missing_docs, unsafe_code)]
 
+use std::{
+    ptr,
+    sync::{
+        atomic::{AtomicPtr, Ordering},
+        Barrier,
+    },
+    thread,
+};
+
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 use reallyme_zk_artifacts::Digest32;
 use reallyme_zk_proto_codec::{
     operation::MAX_ZK_PROTO_OPERATION_BYTES,
     platform_abi::{
-        reallyme_zk_platform_buffer_destroy, reallyme_zk_platform_encode_failure_response,
-        ReallyMeZkPlatformBuffer, REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
+        owned_buffer_from_vec, reallyme_zk_platform_buffer_destroy,
+        reallyme_zk_platform_encode_failure_response, ReallyMeZkPlatformBuffer,
+        REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
         REALLYME_ZK_PLATFORM_STATUS_INVALID_ERROR_REASON,
         REALLYME_ZK_PLATFORM_STATUS_NULL_ARGUMENT, REALLYME_ZK_PLATFORM_STATUS_OK,
         REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE,
@@ -172,4 +182,86 @@ fn platform_destroy_rejects_forged_owner_without_consuming_live_buffer() {
     // original descriptor must still destroy successfully exactly once.
     let real_status = unsafe { reallyme_zk_platform_buffer_destroy(result.output) };
     assert_eq!(real_status.status_code, REALLYME_ZK_PLATFORM_STATUS_OK);
+}
+
+#[test]
+fn platform_buffer_keeps_exact_allocation_until_valid_release() -> Result<(), ZkError> {
+    let mut bytes = Vec::with_capacity(16);
+    bytes.extend_from_slice(b"original");
+    let pointer = bytes.as_mut_ptr();
+    let capacity = bytes.capacity();
+    let live = owned_buffer_from_vec(bytes)?;
+    assert!(ptr::eq(live.ptr, pointer));
+    assert_eq!(live.len, b"original".len());
+    assert_eq!(live.capacity, capacity);
+
+    let mut other = 0;
+    for invalid in [
+        ReallyMeZkPlatformBuffer {
+            ptr: ptr::from_mut(&mut other),
+            ..live
+        },
+        ReallyMeZkPlatformBuffer { len: 1, ..live },
+        ReallyMeZkPlatformBuffer {
+            capacity: live.len,
+            ..live
+        },
+    ] {
+        // SAFETY: no call overlaps access to the live bytes. Each descriptor
+        // disagrees with the stored owner in exactly one field.
+        let status = unsafe { reallyme_zk_platform_buffer_destroy(invalid) };
+        assert_eq!(
+            status.status_code,
+            REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER
+        );
+    }
+
+    // SAFETY: the exact owner is still registered, no other caller holds an
+    // access to this allocation, and the borrow ends before destruction.
+    let contents = unsafe { core::slice::from_raw_parts_mut(live.ptr, live.len) };
+    assert_eq!(contents, b"original");
+    contents.copy_from_slice(b"modified");
+
+    // SAFETY: the caller has finished accessing the registered allocation.
+    let status = unsafe { reallyme_zk_platform_buffer_destroy(live) };
+    assert_eq!(status.status_code, REALLYME_ZK_PLATFORM_STATUS_OK);
+    Ok(())
+}
+
+#[test]
+fn concurrent_platform_destroy_releases_one_owner_once() -> Result<(), ZkError> {
+    let live = owned_buffer_from_vec(vec![3, 1, 4])?;
+    let pointer = AtomicPtr::new(live.ptr);
+    let (len, capacity, owner_id) = (live.len, live.capacity, live.owner_id);
+    let ready = Barrier::new(2);
+    let mut statuses = thread::scope(|threads| {
+        let destroy = || {
+            let copied = ReallyMeZkPlatformBuffer {
+                ptr: pointer.load(Ordering::Relaxed),
+                len,
+                capacity,
+                owner_id,
+            };
+            ready.wait();
+            // SAFETY: both contenders have stopped all access to the bytes.
+            // Only the winning destroy call releases the stored allocation.
+            unsafe { reallyme_zk_platform_buffer_destroy(copied) }.status_code
+        };
+        let first = threads.spawn(destroy);
+        let second = threads.spawn(destroy);
+        let join_failure = ZkError::new(ZkErrorReason::BackendFailure);
+        Ok::<_, ZkError>([
+            first.join().map_err(|_| join_failure)?,
+            second.join().map_err(|_| join_failure)?,
+        ])
+    })?;
+    statuses.sort_unstable();
+    assert_eq!(
+        statuses,
+        [
+            REALLYME_ZK_PLATFORM_STATUS_OK,
+            REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
+        ],
+    );
+    Ok(())
 }

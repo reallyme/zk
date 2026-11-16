@@ -12,7 +12,6 @@
 #![allow(unsafe_code)]
 
 use std::{
-    collections::HashMap,
     panic, ptr, slice,
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -21,9 +20,17 @@ use std::{
 };
 
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
-use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 use crate::{operation::MAX_ZK_PROTO_OPERATION_BYTES, result::encode_operation_failure_response};
+
+mod buffer_registry;
+
+use buffer_registry::BufferRegistry;
+
+#[cfg(kani)]
+#[path = "platform_abi/tests/proofs.rs"]
+mod proofs;
 
 /// Operation completed and any returned buffer is owned by the caller.
 pub const REALLYME_ZK_PLATFORM_STATUS_OK: u32 = 0;
@@ -76,18 +83,6 @@ impl ReallyMeZkPlatformBuffer {
             owner_id: 0,
         }
     }
-}
-
-#[derive(Clone, Copy)]
-struct BufferEntry {
-    ptr_addr: usize,
-    len: usize,
-    capacity: usize,
-}
-
-#[derive(Default)]
-struct BufferRegistry {
-    entries: HashMap<usize, BufferEntry>,
 }
 
 static BUFFER_REGISTRY: OnceLock<Mutex<BufferRegistry>> = OnceLock::new();
@@ -234,60 +229,32 @@ fn encode_failure_response_impl(
 /// by an opaque id in this module rather than trusting `ptr/len/capacity`
 /// alone when the buffer is destroyed.
 pub fn owned_buffer_from_vec(bytes: Vec<u8>) -> Result<ReallyMeZkPlatformBuffer, ZkError> {
-    let mut bytes = zeroize::Zeroizing::new(bytes);
+    let bytes = Zeroizing::new(bytes);
     if bytes.is_empty() {
         return Ok(ReallyMeZkPlatformBuffer::empty());
     }
 
-    let owner_id = next_buffer_id()?;
-    let output = ReallyMeZkPlatformBuffer {
-        ptr: bytes.as_mut_ptr(),
-        len: bytes.len(),
-        capacity: bytes.capacity(),
-        owner_id,
-    };
-    insert_buffer(output)?;
-    let mut owned = Vec::new();
-    core::mem::swap(&mut *bytes, &mut owned);
-    core::mem::forget(bytes);
-    core::mem::forget(owned);
-    Ok(output)
-}
-
-fn insert_buffer(buffer: ReallyMeZkPlatformBuffer) -> Result<(), ZkError> {
+    let owner_id = next_buffer_id(&NEXT_BUFFER_ID)?;
     let mut registry = buffer_registry()
         .lock()
         .map_err(|_| ZkError::new(ZkErrorReason::BackendFailure))?;
-    registry
-        .entries
-        .try_reserve(1)
-        .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
-    let entry = BufferEntry {
-        ptr_addr: buffer.ptr as usize,
-        len: buffer.len,
-        capacity: buffer.capacity,
-    };
-    if registry.entries.contains_key(&buffer.owner_id) {
-        return Err(ZkError::new(ZkErrorReason::BackendFailure));
-    }
-    registry.entries.insert(buffer.owner_id, entry);
-    Ok(())
+    registry.register(owner_id, bytes)
 }
 
 fn buffer_registry() -> &'static Mutex<BufferRegistry> {
     BUFFER_REGISTRY.get_or_init(|| Mutex::new(BufferRegistry::default()))
 }
 
-fn next_buffer_id() -> Result<usize, ZkError> {
+fn next_buffer_id(counter: &AtomicUsize) -> Result<usize, ZkError> {
     loop {
-        let current = NEXT_BUFFER_ID.load(Ordering::Relaxed);
+        let current = counter.load(Ordering::Relaxed);
         if current == 0 {
             return Err(ZkError::new(ZkErrorReason::BackendFailure));
         }
         let next = current
             .checked_add(1)
             .ok_or(ZkError::new(ZkErrorReason::ResourceExhausted))?;
-        if NEXT_BUFFER_ID
+        if counter
             .compare_exchange(current, next, Ordering::AcqRel, Ordering::Relaxed)
             .is_ok()
         {
@@ -300,9 +267,9 @@ fn next_buffer_id() -> Result<usize, ZkError> {
 ///
 /// # Safety
 ///
-/// Non-null buffers must be values returned by this ABI and must not have been
-/// destroyed previously. Passing arbitrary pointers, mismatched lengths, or
-/// mismatched capacities is outside the C ABI ownership contract.
+/// End all access to the buffer's bytes before calling this function. Copied
+/// descriptors share the same owner id and the first successful call releases
+/// that owner. An invalid descriptor returns a status without accessing bytes.
 #[no_mangle]
 pub unsafe extern "C" fn reallyme_zk_platform_buffer_destroy(
     buffer: ReallyMeZkPlatformBuffer,
@@ -338,7 +305,7 @@ fn destroy_buffer_impl(buffer: ReallyMeZkPlatformBuffer) -> ReallyMeZkPlatformSt
             ZkErrorReason::BackendFailure,
         );
     }
-    let registry = match buffer_registry().lock() {
+    let mut registry = match buffer_registry().lock() {
         Ok(registry) => registry,
         Err(_) => {
             return ReallyMeZkPlatformStatus::failed(
@@ -347,9 +314,8 @@ fn destroy_buffer_impl(buffer: ReallyMeZkPlatformBuffer) -> ReallyMeZkPlatformSt
             );
         }
     };
-    let mut registry = registry;
-    let entry = match registry.entries.get(&buffer.owner_id) {
-        Some(entry) => *entry,
+    let bytes = match registry.take(buffer) {
+        Some(bytes) => bytes,
         None => {
             return ReallyMeZkPlatformStatus::failed(
                 REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
@@ -357,21 +323,9 @@ fn destroy_buffer_impl(buffer: ReallyMeZkPlatformBuffer) -> ReallyMeZkPlatformSt
             );
         }
     };
-    if entry.ptr_addr != buffer.ptr as usize
-        || entry.len != buffer.len
-        || entry.capacity != buffer.capacity
-    {
-        return ReallyMeZkPlatformStatus::failed(
-            REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
-            ZkErrorReason::BackendFailure,
-        );
-    }
-    let _removed = registry.entries.remove(&buffer.owner_id);
-
-    // SAFETY: ownership is reclaimed only after the opaque owner id and the
-    // full descriptor match one live registry entry, which prevents stale,
-    // copied, or forged descriptors from reaching the allocator.
-    let mut bytes = unsafe { Vec::from_raw_parts(buffer.ptr, buffer.len, buffer.capacity) };
-    bytes.zeroize();
+    // The lock protects removal. Erasing the detached owner can take time
+    // proportional to its capacity and needs no access to the registry.
+    drop(registry);
+    drop(bytes);
     ReallyMeZkPlatformStatus::ok()
 }

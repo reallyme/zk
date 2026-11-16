@@ -2352,6 +2352,37 @@ checks for each accepted request, rejection of mixed valid slots, and
 proof and public-input mutations. The timings cover the entire test
 process and exclude compilation.
 
+### Native response-buffer ownership
+
+The C response registry owns each nonempty `Zeroizing<Vec<u8>>` and
+issues the pointer, length, capacity, and opaque owner id for that
+allocation. A registration error drops the unissued owner. Destruction
+matches every descriptor field and removes the owner while holding the
+registry mutex. The removed owner erases the vector on drop after the lock
+is released. The Rust pointer operations use the allocation without
+borrowing its bytes during descriptor validation. [Rust vector pointer contract](https://doc.rust-lang.org/std/vec/struct.Vec.html#method.as_mut_ptr)
+
+Kani checks two consecutive owner-id allocations from every `usize`
+counter state, including the last issued id and permanent exhaustion. It
+also checks that the production removal guard calls its removal action
+only when the pointers agree and the length, capacity, and owner id match.
+The numeric fields range over every `usize` value. The removal action
+models one occupied entry and returns its original owner. A failed match
+leaves that owner available. The time-bounded harness uses the standard
+map's occupied-entry contract. An earlier run through the map and
+allocator internals reached its solver limit.
+
+A native registry test verifies that a failed second registration preserves
+the original allocation. Removing that allocation returns the original
+pointer and contents, and subsequent removal attempts fail.
+
+A native C-ABI regression races two destruction calls and requires exactly
+one successful release. The ABI suite also checks that a buffer remains
+readable and writable after rejecting an incorrect descriptor. The seven
+ABI tests passed under Miri with strict provenance. The concurrency argument
+uses the mutex contract and requires callers to end all access to the bytes
+before destruction.
+
 ### Claim-bundle policy admission
 
 The claim-bundle and status-qualified operation decoders admit one through
