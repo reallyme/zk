@@ -23,6 +23,7 @@ use super::{
     session, ClaimAcirError, DigestBytes, HashLane, PublicWitness, Reason, Request, SigningKey,
     BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES,
 };
+use issuer_status::{StatusComparisons, StatusCoverage};
 
 #[path = "observations.rs"]
 mod observations;
@@ -99,11 +100,19 @@ fn common_root_acir_relates_full_presentations_across_hash_lanes() -> Result<(),
     ];
 
     for mode in Mode::ALL.iter().copied() {
-        let capture = |lane, request| {
-            Presentation::capture(lane, mode, &authority, &persona, &roles, request)
+        let capture = |lane, request, coverage| {
+            Presentation::capture(lane, mode, &authority, &persona, &roles, request, coverage)
         };
-        let sha = capture(HashLane::Sha256, BASE_REQUEST)?;
-        let poseidon = capture(HashLane::Poseidon2, BASE_REQUEST)?;
+        let sha = capture(
+            HashLane::Sha256,
+            BASE_REQUEST,
+            StatusCoverage::SnapshotAndTimeBoundaries,
+        )?;
+        let poseidon = capture(
+            HashLane::Poseidon2,
+            BASE_REQUEST,
+            StatusCoverage::SnapshotAndTimeBoundaries,
+        )?;
         compare_lanes(&sha, &poseidon)?;
 
         // The policy contains the known fixture data. The active-set root
@@ -125,8 +134,8 @@ fn common_root_acir_relates_full_presentations_across_hash_lanes() -> Result<(),
         };
         for (lane, original) in [(HashLane::Sha256, &sha), (HashLane::Poseidon2, &poseidon)] {
             original.check(lane, policy)?;
-            let salt_only = capture(lane, ROTATED_SALT)?;
-            let fresh = capture(lane, FRESH_REQUEST)?;
+            let salt_only = capture(lane, ROTATED_SALT, StatusCoverage::AtRequest)?;
+            let fresh = capture(lane, FRESH_REQUEST, StatusCoverage::AtRequest)?;
             let fresh_policy = ZkCommonCredentialRootJoinPolicy {
                 challenge: FRESH_REQUEST.challenge,
                 ..policy
@@ -155,14 +164,15 @@ impl Presentation {
         persona: &SigningKey,
         roles: &[Role; 2],
         request: Request,
+        coverage: StatusCoverage,
     ) -> Result<Self, ClaimAcirError> {
         let (attestation, id) = attestation::capture(lane, authority, request)?;
         let (status, status_root) = active_set::capture(lane, id, request)?;
         let [first, second] = roles;
         let (first_lineage, first_claim, first_status) =
-            capture_role(lane, mode, persona, first, request)?;
+            capture_role(lane, mode, persona, first, request, coverage)?;
         let (second_lineage, second_claim, second_status) =
-            capture_role(lane, mode, persona, second, request)?;
+            capture_role(lane, mode, persona, second, request, coverage)?;
         let binding = session::binding(lane, mode, &coordinates(persona)?, BASE_EXPIRY, request)?;
         let session = session::check(lane, mode, persona, BASE_EXPIRY, binding, request)?;
         Ok(Self {
@@ -221,14 +231,11 @@ impl Presentation {
 
         let mut other_request = policy;
         other_request.challenge[0] ^= 1;
-        let mut other_snapshot = policy;
-        other_snapshot.issuer_status[1].root[0] ^= 1;
         let mut other_order = policy;
         other_order.claims.swap(0, 1);
         other_order.issuer_status.swap(0, 1);
         for (changed, reason) in [
             (other_request, ZkErrorReason::BindingMismatch),
-            (other_snapshot, ZkErrorReason::BindingMismatch),
             (other_order, ZkErrorReason::UntrustedIssuer),
         ] {
             assert_eq!(
@@ -241,6 +248,15 @@ impl Presentation {
             );
         }
         self.check_status_windows(lane, policy)
+    }
+
+    fn status_comparisons(&self) -> Result<[&StatusComparisons; 2], ClaimAcirError> {
+        let [first, second] = &self.issuer_status;
+        let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
+        Ok([
+            first.comparisons.as_ref().ok_or(mismatch)?,
+            second.comparisons.as_ref().ok_or(mismatch)?,
+        ])
     }
 
     fn inputs<'a>(
@@ -276,6 +292,7 @@ impl Presentation {
             .issuer_status
             .each_ref()
             .map(|status| &status.at_request);
+        let comparisons = self.status_comparisons()?;
         let check_at = |statuses, time, maximum_age| {
             let policy = ZkCommonCredentialRootJoinPolicy {
                 status_validation_time_unix: time,
@@ -290,11 +307,11 @@ impl Presentation {
             .into_iter()
             .enumerate()
         {
-            let status = &self.issuer_status[role];
+            let status = comparisons[role];
             let circuit = policy.persona_mode.source_ref(algorithm(lane), slot);
             for (witness, checked_at) in [
                 (&status.before_request, before_request),
-                (&status.at_request, request),
+                (initial[role], request),
                 (&status.refreshed, issuer_status::REFRESH_TIME),
                 (&status.at_expiry, BASE_EXPIRY),
             ] {
@@ -330,10 +347,7 @@ impl Presentation {
             assert_eq!(check_at(at_slot, last_tick, u64::MAX), expired);
             assert_eq!(check_at(at_slot, BASE_EXPIRY, u64::MAX), expired);
         }
-        let both_refreshed = self
-            .issuer_status
-            .each_ref()
-            .map(|status| &status.refreshed);
+        let both_refreshed = comparisons.map(|status| &status.refreshed);
         assert_eq!(check_at(both_refreshed, first_stale, max_age), Ok(()));
         assert_eq!(check_at(initial, last_tick, u64::MAX), Ok(()));
         assert_eq!(check_at(initial, BASE_EXPIRY, u64::MAX), expired);
@@ -347,6 +361,7 @@ fn capture_role(
     persona: &SigningKey,
     role: &Role,
     request: Request,
+    coverage: StatusCoverage,
 ) -> Result<(PublicWitness, PublicWitness, issuer_status::StatusWitnesses), ClaimAcirError> {
     let selected = claim::Selected::from_value(lane, role.name, role.value, role.leaf_index)?;
     let (credential, path, lineage) = lineage::capture(
@@ -376,6 +391,7 @@ fn capture_role(
         role.status_index,
         role.purpose,
         request,
+        coverage,
     )?;
     Ok((lineage, claim, status))
 }

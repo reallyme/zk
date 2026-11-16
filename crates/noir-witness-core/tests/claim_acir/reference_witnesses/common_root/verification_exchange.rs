@@ -39,8 +39,8 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::{
-    algorithm, ClaimAcirError, DigestBytes, HashLane, Mode, Presentation, PublicWitness, Reason,
-    Slot, BASE_EXPIRY, DIGEST_BYTES,
+    algorithm, remove_commitment, ClaimAcirError, DigestBytes, HashLane, Mode, Presentation,
+    PublicWitness, Reason, Slot, BASE_EXPIRY, DIGEST_BYTES,
 };
 
 type Streams<'a> = [&'a PublicWitness; COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT];
@@ -54,10 +54,10 @@ pub(super) fn check(
     policy: Policy<'_>,
     fresh_policy: Policy<'_>,
 ) -> Result<(), ClaimAcirError> {
-    let original = original.slots();
+    let original_streams = original.slots();
     let fresh = fresh.slots();
     let run = |streams, policy| exchange(lane, streams, policy).map_err(reference_error);
-    let baseline = run(original, policy)?;
+    let baseline = run(original_streams, policy)?;
     let expected = ZkCommonCredentialRootVerificationReport {
         persona_mode: policy.persona_mode,
         verified_proof_count: EXPECTED_PROOF_COUNT,
@@ -78,7 +78,7 @@ pub(super) fn check(
     // Keep each imported witness and its modeled proof together. The backend
     // admits that pair under its own source circuit so the join has to reject.
     for &slot in Slot::ALL {
-        let mut mixed = original;
+        let mut mixed = original_streams;
         let index = usize::from(slot.index());
         mixed[index] = fresh[index];
         let rejected = run(mixed, policy)?;
@@ -95,8 +95,8 @@ pub(super) fn check(
         (Slot::IssuerCredentialStatus0, Slot::IssuerCredentialStatus1),
     ] {
         for (destination, source) in [(first, second), (second, first)] {
-            let mut mixed = original;
-            mixed[usize::from(destination.index())] = original[usize::from(source.index())];
+            let mut mixed = original_streams;
+            mixed[usize::from(destination.index())] = original_streams[usize::from(source.index())];
             let rejected = run(mixed, policy)?;
             assert_eq!(
                 rejected.outcome,
@@ -107,15 +107,9 @@ pub(super) fn check(
         }
     }
 
-    for role in 0..policy.issuer_status.len() {
-        let mut changed = policy;
-        changed.issuer_status[role].root[0] ^= 1;
-        let rejected = run(original, changed)?;
-        assert_eq!(rejected.outcome, Err(ZkErrorReason::BindingMismatch));
-        assert_eq!(rejected.diagnostics, baseline.diagnostics);
-    }
+    check_status_snapshots(lane, original, policy, &baseline, expected)?;
     let expired = run(
-        original,
+        original_streams,
         Policy {
             status_validation_time_unix: BASE_EXPIRY,
             ..policy
@@ -123,6 +117,67 @@ pub(super) fn check(
     )?;
     assert_eq!(expired.outcome, Err(ZkErrorReason::PresentationExpired));
     assert_eq!(expired.diagnostics, baseline.diagnostics);
+    Ok(())
+}
+
+fn check_status_snapshots(
+    lane: HashLane,
+    original: &Presentation,
+    policy: Policy<'_>,
+    baseline: &Exchange,
+    expected: ZkCommonCredentialRootVerificationReport,
+) -> Result<(), ClaimAcirError> {
+    const STATUS_SLOTS: [Slot; 2] = [Slot::IssuerCredentialStatus0, Slot::IssuerCredentialStatus1];
+    const SNAPSHOT_SELECTIONS: [[bool; 2]; 4] =
+        [[false, false], [false, true], [true, false], [true, true]];
+
+    let comparisons = original.status_comparisons()?;
+    let original = original.slots();
+    let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
+    for (role, slot) in STATUS_SLOTS.into_iter().enumerate() {
+        let mut inputs = original[usize::from(slot.index())].inputs.clone();
+        let mut updated = comparisons[role].alternate_snapshot.inputs.clone();
+        let source_root =
+            remove_commitment(&mut inputs, &["slot", "status_root"]).ok_or(mismatch)?;
+        let alternate_root =
+            remove_commitment(&mut updated, &["slot", "status_root"]).ok_or(mismatch)?;
+        assert!(source_root != alternate_root);
+        assert!(
+            inputs == updated,
+            "status root is the only public change in {slot:?}"
+        );
+    }
+
+    // Each role can refresh independently. Both versions have satisfiable
+    // witnesses at the same check time. Each proof must use its own role's
+    // trusted root even when all of the other joins still agree.
+    for proofs in SNAPSHOT_SELECTIONS {
+        let mut streams = original;
+        for (role, slot) in STATUS_SLOTS.into_iter().enumerate() {
+            if proofs[role] {
+                streams[usize::from(slot.index())] = &comparisons[role].alternate_snapshot;
+            }
+        }
+        for trusted in SNAPSHOT_SELECTIONS {
+            let mut selected = policy;
+            for (role, updated) in trusted.into_iter().enumerate() {
+                if updated {
+                    selected.issuer_status[role].root = comparisons[role].alternate_root;
+                }
+            }
+            let exchange = exchange(lane, streams, selected).map_err(reference_error)?;
+            let outcome = if proofs == trusted {
+                Ok(expected)
+            } else {
+                Err(ZkErrorReason::BindingMismatch)
+            };
+            assert_eq!(
+                exchange.outcome, outcome,
+                "proofs {proofs:?}, trusted {trusted:?}"
+            );
+            assert_eq!(exchange.diagnostics, baseline.diagnostics);
+        }
+    }
     Ok(())
 }
 

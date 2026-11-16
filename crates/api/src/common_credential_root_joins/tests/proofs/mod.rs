@@ -9,7 +9,7 @@ use super::{
 
 mod fields;
 
-use fields::{inputs, Model, Slot, REQUEST_FIELDS, SNAPSHOT_FIELDS};
+use fields::{inputs, Model, Slot, REQUEST_FIELDS, SNAPSHOT_MASK};
 
 #[kani::proof]
 #[kani::unwind(35)]
@@ -88,25 +88,47 @@ fn credential_roles_require_coherent_distinct_triples_and_ordered_policy() {
 #[kani::stub(super::Fields::byte, fields::byte)]
 fn verifier_owned_snapshot_rejects_a_different_root_or_list_descriptor() {
     let mut model = Model::new(arbitrary_mode(), true);
-    let root_changed = kani::any();
-    let issuer_snapshot: [u8; 2] = kani::any();
-    kani::assume(issuer_snapshot[0] <= SNAPSHOT_FIELDS && issuer_snapshot[1] <= SNAPSHOT_FIELDS);
-    model.row(Slot::Status).snapshot = u8::from(root_changed);
-    for (slot, change) in Slot::ISSUER_STATUS.into_iter().zip(issuer_snapshot) {
-        model.row(slot).snapshot = change;
+    let proved_active_root: bool = kani::any();
+    let trusted_active_root: bool = kani::any();
+    let proved_issuers: [u8; 2] = kani::any();
+    let trusted_issuers: [u8; 2] = kani::any();
+    for selected in proved_issuers.into_iter().chain(trusted_issuers) {
+        kani::assume(selected & !SNAPSHOT_MASK == 0);
     }
-    let result = check_common_credential_root_v1_joins(inputs(&model.encode()), model.policy());
-    let changed = root_changed || issuer_snapshot != [0, 0];
+    model.row(Slot::Status).snapshot = u8::from(proved_active_root);
+    for (slot, snapshot) in Slot::ISSUER_STATUS.into_iter().zip(proved_issuers) {
+        model.row(slot).snapshot = snapshot;
+    }
+    let policy = model.policy_with_snapshots(trusted_active_root, trusted_issuers);
+    let result = check_common_credential_root_v1_joins(inputs(&model.encode()), policy);
+    let matching = proved_active_root == trusted_active_root && proved_issuers == trusted_issuers;
     assert_eq!(
         result.map_err(|error| error.reason()),
-        if changed {
-            Err(ZkErrorReason::BindingMismatch)
-        } else {
+        if matching {
             Ok(())
+        } else {
+            Err(ZkErrorReason::BindingMismatch)
         }
     );
-    kani::cover!(result.is_ok());
-    kani::cover!(!root_changed && issuer_snapshot == [0, SNAPSHOT_FIELDS] && result.is_err());
+    kani::cover!(trusted_active_root && trusted_issuers == [SNAPSHOT_MASK; 2] && result.is_ok());
+    kani::cover!(
+        proved_active_root != trusted_active_root
+            && proved_issuers == trusted_issuers
+            && result.is_err()
+    );
+    kani::cover!(
+        proved_active_root == trusted_active_root
+            && proved_issuers[0] != proved_issuers[1]
+            && trusted_issuers == [proved_issuers[1], proved_issuers[0]]
+            && result.is_err()
+    );
+    kani::cover!(
+        proved_active_root == trusted_active_root
+            && proved_issuers[0] == trusted_issuers[0]
+            && proved_issuers[1] == 0
+            && trusted_issuers[1] == SNAPSHOT_MASK
+            && result.is_err()
+    );
 }
 
 #[kani::proof]

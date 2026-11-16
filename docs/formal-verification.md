@@ -1667,11 +1667,22 @@ Replacing any one slot with its independently solved witness from a fresh
 request fails the joins over the compiled inputs after the injected verifier
 accepts all nine slots. That verifier also accepts each lineage, claim, or
 issuer-status witness for the same circuit in the opposite credential role.
-The join checker then rejects the unexpected issuer. Changing the trusted
-status root independently
-for either issuer or advancing the verifier clock to expiry returns the
-expected typed failure bound to the exact request. The request and proof
-diagnostics are identical across the success and rejection cases.
+The join checker then rejects the unexpected issuer. Advancing the verifier
+clock to expiry returns a typed failure bound to the exact request. The
+request and proof diagnostics are identical across the success and rejection
+cases.
+
+For each credential role, the reference builder also changes one unrelated
+status bit while keeping the signed index active. The update changes the
+opened chunk for one role and a sibling chunk for the other. Both openings
+match the native wallet's root and path and satisfy the compiled circuit
+at the same check time. The alternate witness changes only the public root.
+The canonical exchange checks every pairing of the four selections of
+proof roots with the four selections of trusted roots. Acceptance requires
+the proof for each role to match that role's trusted root. Every mismatch
+returns `BindingMismatch` after the injected backend accepts the exact
+streams. Matching selections, including an update to just one role,
+return the same verification report metadata.
 
 Each corresponding slot exposes identical named public fields after removing
 its lane-specific credential and session bindings. Each removed binding is
@@ -1690,6 +1701,8 @@ acceptance. Each role independently rejects a status witness from before
 the request or after the verifier clock. The circuit admits a check time
 equal to presentation expiry. The host requires a live presentation and
 rejects at that boundary, even with a permissive maximum age.
+The rotated-salt and fresh-request fixtures solve only the status witnesses
+used in their exchange checks.
 
 ### Common-root presentation observations
 
@@ -2063,10 +2076,20 @@ validation.
   subject, issuer, and status policy for both credentials. Success requires one
   coherent triple per role, distinct credential bindings, and the requested
   claim order when the two policies distinguish the roles.
-- The snapshot harness varies the global status root and either issuer's
-  status root, list length, list identity, URL hash, or purpose. The
-  verifier-owned values must match. A separate harness proves the issuer
-  status time window and maximum age for arbitrary `u64` timestamps.
+- The snapshot harness chooses one of two active-set roots independently
+  for the proof and verifier policy. Each issuer proof and policy value
+  independently choose any combination of changes to the status root,
+  list length, list identity, URL hash, and purpose. The checker succeeds
+  exactly when the active-set roots match and both complete issuer snapshots
+  match their own roles. The proof models decoding and status values
+  supplied by the verifier. A separate harness proves the issuer status
+  time window and maximum age for arbitrary `u64` timestamps.
+
+The expanded snapshot harness passed in 107 seconds locally and reached
+all four cover conditions. These include matching updated snapshots and
+rejection for an active-set mismatch, exchanged issuer roles, and an
+independently updated second issuer. The request-subset harness passed in
+188 seconds in a separate local run.
 
 The linked regression swaps intact proof and public-input pairs between
 credential roles, replays the proofs against a different active challenge,

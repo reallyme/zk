@@ -57,11 +57,23 @@ const BASE: Session = Session {
 
 pub(super) const REFRESH_TIME: u64 = attestation::REQUEST_TIME + 1;
 
+#[derive(Clone, Copy)]
+pub(super) enum StatusCoverage {
+    AtRequest,
+    SnapshotAndTimeBoundaries,
+}
+
 pub(super) struct StatusWitnesses {
-    pub(super) before_request: PublicWitness,
     pub(super) at_request: PublicWitness,
+    pub(super) comparisons: Option<StatusComparisons>,
+}
+
+pub(super) struct StatusComparisons {
+    pub(super) before_request: PublicWitness,
     pub(super) refreshed: PublicWitness,
     pub(super) at_expiry: PublicWitness,
+    pub(super) alternate_snapshot: PublicWitness,
+    pub(super) alternate_root: DigestBytes,
 }
 
 pub(in crate::reference_witnesses) fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
@@ -141,6 +153,7 @@ pub(super) fn capture(
     index: u64,
     purpose: ZkIssuerStatusPurpose,
     request: Request,
+    coverage: StatusCoverage,
 ) -> Result<StatusWitnesses, ClaimAcirError> {
     let program = load(lane)?;
     let source = Source {
@@ -149,19 +162,16 @@ pub(super) fn capture(
         program: &program,
         request,
     };
-    let (opening, _) = StatusOpening::build(length, index, false)?;
-    let before_request = attestation::REQUEST_TIME
-        .checked_sub(1)
-        .ok_or_else(fixture_error)?;
-    // Each timestamp comes from a separately solved witness. Before the
-    // request, the issuer interval must still authorize the check time.
-    let capture_at = |verifier_now| {
+    let (opening, list) = StatusOpening::build(length, index, false)?;
+    let capture_at = |verifier_now, opening| {
         let session = Session {
             verifier_now,
+            // The issuer interval must still authorize the comparison
+            // against a proof checked before the request.
             valid_from: BASE.valid_from.min(verifier_now),
             ..BASE
         };
-        let statement = source.statement(session, length, index, purpose.wire_value(), &opening)?;
+        let statement = source.statement(session, length, index, purpose.wire_value(), opening)?;
         let expected = statement.table()?;
         program.capture(
             generate(program.json()?, &statement.into_inputs()),
@@ -169,12 +179,45 @@ pub(super) fn capture(
             index,
         )
     };
+    let at_request = capture_at(attestation::REQUEST_TIME, &opening)?;
+    let comparisons = match coverage {
+        StatusCoverage::AtRequest => None,
+        StatusCoverage::SnapshotAndTimeBoundaries => {
+            let before_request = attestation::REQUEST_TIME
+                .checked_sub(1)
+                .ok_or_else(fixture_error)?;
+            let alternate = alternate_opening(list, length, index)?;
+            Some(StatusComparisons {
+                before_request: capture_at(before_request, &opening)?,
+                refreshed: capture_at(REFRESH_TIME, &opening)?,
+                at_expiry: capture_at(BASE_EXPIRY, &opening)?,
+                alternate_snapshot: capture_at(attestation::REQUEST_TIME, &alternate)?,
+                alternate_root: alternate.root,
+            })
+        }
+    };
     Ok(StatusWitnesses {
-        before_request: capture_at(before_request)?,
-        at_request: capture_at(attestation::REQUEST_TIME)?,
-        refreshed: capture_at(REFRESH_TIME)?,
-        at_expiry: capture_at(BASE_EXPIRY)?,
+        at_request,
+        comparisons,
     })
+}
+
+fn alternate_opening(
+    mut list: Vec<u8>,
+    length: u64,
+    index: u64,
+) -> Result<StatusOpening, ClaimAcirError> {
+    const UPDATED_BIT_MASK: u8 = 1;
+
+    // The selected index remains active. The paired roles exercise an
+    // update in the opening's own chunk and an update in a sibling chunk.
+    if index == 0 {
+        return Err(fixture_error());
+    }
+    *list.first_mut().ok_or_else(fixture_error)? &= !UPDATED_BIT_MASK;
+    let opening = StatusOpening::from_bytes(&list, length, index)?;
+    opening.compare_wallet(&list, length, index)?;
+    Ok(opening)
 }
 
 pub(super) fn check(lane: HashLane, credential: &Credential<'_>) -> Result<(), ClaimAcirError> {

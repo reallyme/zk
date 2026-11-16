@@ -15,7 +15,13 @@ use super::super::{
 };
 
 pub(super) const REQUEST_FIELDS: u8 = 3;
-pub(super) const SNAPSHOT_FIELDS: u8 = 5;
+const SNAPSHOT_ROOT: u8 = 1 << 0;
+const SNAPSHOT_LENGTH: u8 = 1 << 1;
+const SNAPSHOT_LIST: u8 = 1 << 2;
+const SNAPSHOT_URL: u8 = 1 << 3;
+const SNAPSHOT_PURPOSE: u8 = 1 << 4;
+pub(super) const SNAPSHOT_MASK: u8 =
+    SNAPSHOT_ROOT | SNAPSHOT_LENGTH | SNAPSHOT_LIST | SNAPSHOT_URL | SNAPSHOT_PURPOSE;
 const REQUEST_TIME: u64 = 1_000;
 const EXPIRY: u64 = 1_180;
 const CLAIM_VALUE: &[u8; 2] = b"ok";
@@ -172,6 +178,14 @@ impl Model {
     }
 
     pub(super) fn policy(&self) -> ZkCommonCredentialRootJoinPolicy<'static> {
+        self.policy_with_snapshots(false, [0; 2])
+    }
+
+    pub(super) fn policy_with_snapshots(
+        &self,
+        updated_root: bool,
+        issuer_snapshots: [u8; 2],
+    ) -> ZkCommonCredentialRootJoinPolicy<'static> {
         ZkCommonCredentialRootJoinPolicy {
             challenge: CHALLENGE,
             audience_hash: AUDIENCE,
@@ -183,19 +197,13 @@ impl Model {
                 crate::keys::ZkP256PublicKey::from(SIGNER),
             ),
             assurance_policy_id: POLICY_ID,
-            status_root: STATUS_ROOT,
+            status_root: changed(STATUS_ROOT, updated_root),
             claims: [0, 1].map(|role| ZkCommonCredentialRootClaimExpectation {
                 issuer: ISSUER,
                 claim_name_hash: claim_name(self.distinguish_claims, role),
                 value: CLAIM_VALUE,
             }),
-            issuer_status: [ZkCommonCredentialRootIssuerStatusExpectation {
-                root: ISSUER_ROOT,
-                length: ISSUER_LENGTH,
-                list_id: ISSUER_LIST,
-                url_hash: ISSUER_URL,
-                purpose: ZkIssuerStatusPurpose::Revocation,
-            }; 2],
+            issuer_status: issuer_snapshots.map(issuer_snapshot),
             persona_mode: self.mode,
         }
     }
@@ -270,9 +278,9 @@ where
         (SlotKind::Status, 96) => changed(STATUS_ROOT, row.snapshot != 0),
         (SlotKind::Lineage, 193) | (SlotKind::IssuerStatus, 161) => credential,
         (SlotKind::Lineage, 225) => SUBJECT_JOIN,
-        (SlotKind::IssuerStatus, 193) => changed(ISSUER_ROOT, row.snapshot == 1),
-        (SlotKind::IssuerStatus, 226) => changed(ISSUER_LIST, row.snapshot == 3),
-        (SlotKind::IssuerStatus, 258) => changed(ISSUER_URL, row.snapshot == 4),
+        (SlotKind::IssuerStatus, 193) => issuer_snapshot(row.snapshot).root,
+        (SlotKind::IssuerStatus, 226) => issuer_snapshot(row.snapshot).list_id,
+        (SlotKind::IssuerStatus, 258) => issuer_snapshot(row.snapshot).url_hash,
         (SlotKind::Session, field) if field == 97 + row.offset() => SESSION_BINDING,
         (SlotKind::Claim, field) => match field.checked_sub(row.offset()) {
             Some(161) => SESSION_BINDING,
@@ -319,7 +327,7 @@ where
         (SlotKind::Attestation, 97) | (SlotKind::Lineage, 192) | (SlotKind::IssuerStatus, 160) => {
             Ok(EXPIRY)
         }
-        (SlotKind::IssuerStatus, 225) => Ok(ISSUER_LENGTH + u64::from(row.snapshot == 2)),
+        (SlotKind::IssuerStatus, 225) => Ok(issuer_snapshot(row.snapshot).length),
         (SlotKind::Claim, field) if field == 160 + row.offset() => Ok(EXPIRY),
         (SlotKind::Session, field) if field == 96 + row.offset() => Ok(EXPIRY),
         _ => unexpected_field(),
@@ -337,12 +345,7 @@ where
     let row = Row::from_fields(fields);
     assert!(matches!(row.slot.kind(), SlotKind::IssuerStatus));
     assert_eq!(index, 290);
-    Ok(if row.snapshot == 5 {
-        ZkIssuerStatusPurpose::Suspension
-    } else {
-        ZkIssuerStatusPurpose::Revocation
-    }
-    .wire_value())
+    Ok(issuer_snapshot(row.snapshot).purpose.wire_value())
 }
 
 // All modeled claims have the same disclosed value. Real value decoding
@@ -366,6 +369,22 @@ pub(super) fn check_value(
 fn changed(mut digest: [u8; 32], different: bool) -> [u8; 32] {
     digest[0] ^= u8::from(different);
     digest
+}
+
+fn issuer_snapshot(snapshot: u8) -> ZkCommonCredentialRootIssuerStatusExpectation {
+    // Each bit changes exactly one typed field. Proof streams and trusted
+    // policy choose their masks independently.
+    ZkCommonCredentialRootIssuerStatusExpectation {
+        root: changed(ISSUER_ROOT, snapshot & SNAPSHOT_ROOT != 0),
+        length: ISSUER_LENGTH + u64::from(snapshot & SNAPSHOT_LENGTH != 0),
+        list_id: changed(ISSUER_LIST, snapshot & SNAPSHOT_LIST != 0),
+        url_hash: changed(ISSUER_URL, snapshot & SNAPSHOT_URL != 0),
+        purpose: if snapshot & SNAPSHOT_PURPOSE == 0 {
+            ZkIssuerStatusPurpose::Revocation
+        } else {
+            ZkIssuerStatusPurpose::Suspension
+        },
+    }
 }
 
 fn claim_name(distinguish: bool, role: u8) -> [u8; 32] {
