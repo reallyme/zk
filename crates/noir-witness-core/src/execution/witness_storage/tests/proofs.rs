@@ -22,16 +22,16 @@ fn admission_charges_existing_storage_and_releases_only_the_temporary_part() {
     assert_eq!(reservation.is_ok(), complete <= u32::from(limit));
     match reservation {
         Ok(token) => {
-            assert_eq!(budget.used, usize::try_from(complete).unwrap());
+            assert_eq!(budget.used(), usize::try_from(complete).unwrap());
             assert_eq!(budget.leave(token), Ok(()));
             assert_eq!(
-                budget.used,
+                budget.used(),
                 usize::try_from(complete - u32::from(temporary)).unwrap()
             );
         }
         Err(error) => {
             assert_eq!(error, STORAGE_EXCEEDED);
-            assert_eq!(budget.used, usize::from(used));
+            assert_eq!(budget.used(), usize::from(used));
         }
     }
     kani::cover!(complete == u32::from(limit) && temporary > 0);
@@ -69,7 +69,7 @@ fn completed_child_witnesses_and_active_callers_count_against_a_sibling() {
         .enter(usize::from(child_fields), child_storage)
         .unwrap();
     budget.leave(child).unwrap();
-    assert_eq!(budget.used, overlap);
+    assert_eq!(budget.used(), overlap);
 
     let sibling_storage = FrameStorage {
         insertions: 0,
@@ -80,9 +80,9 @@ fn completed_child_witnesses_and_active_callers_count_against_a_sibling() {
     assert_eq!(sibling.is_ok(), requested <= limit);
     if let Ok(token) = sibling {
         budget.leave(token).unwrap();
-        assert_eq!(budget.used, overlap + 1 + usize::from(sibling_fields));
+        assert_eq!(budget.used(), overlap + 1 + usize::from(sibling_fields));
     } else {
-        assert_eq!(budget.used, overlap);
+        assert_eq!(budget.used(), overlap);
     }
     budget.leave(parent).unwrap();
     kani::cover!(requested == limit && child_scratch > 0);

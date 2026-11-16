@@ -16,8 +16,6 @@ pub(super) struct ExecutionBudget {
     pub(super) acir: RemainingSteps,
     pub(super) brillig: RemainingSteps,
     pub(super) storage: WitnessStorageBudget,
-    #[cfg(test)]
-    pub(super) peak_brillig_slots: usize,
 }
 
 impl ExecutionBudget {
@@ -30,14 +28,7 @@ impl ExecutionBudget {
             acir: RemainingSteps(acir),
             brillig: RemainingSteps(brillig),
             storage: WitnessStorageBudget::new(MAX_WITNESS_STORAGE_UNITS),
-            #[cfg(test)]
-            peak_brillig_slots: 0,
         }
-    }
-
-    #[cfg(test)]
-    pub(super) const fn remaining(&self) -> (usize, usize) {
-        (self.acir.0, self.brillig.0)
     }
 }
 
@@ -68,3 +59,6 @@ pub(super) fn bounded_sum(
 #[cfg(kani)]
 #[path = "budget/tests/proofs.rs"]
 mod proofs;
+
+#[cfg(test)]
+mod tests;

@@ -20,7 +20,8 @@ use super::super::{
     ExecutionBudget, ProgramExecutor,
 };
 use super::{
-    budget::brillig_program, initial_witness, test_failure, WitnessError, WitnessErrorReason,
+    budget::brillig_program, initial_witness, test_failure, ResourcePeaks, WitnessError,
+    WitnessErrorReason,
 };
 
 #[test]
@@ -36,13 +37,14 @@ fn last_brillig_slot_is_writable_and_next_slot_is_rejected_before_growth(
             empty_stop(size),
         ]);
         let mut budget = ExecutionBudget::new(2, 4);
-        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+        let mut peaks = ResourcePeaks::default();
+        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, &mut peaks)
             .execute(initial_witness(7));
         assert_eq!(
             result.err().map(|error| error.reason),
             (slot == limit).then_some(WitnessErrorReason::ExecutionMemoryLimitExceeded)
         );
-        assert_eq!(budget.peak_brillig_slots, expected_peak);
+        assert_eq!(peaks.brillig_slots, expected_peak);
     }
     Ok(())
 }
@@ -65,13 +67,14 @@ fn empty_calldata_copy_can_extend_memory_only_to_the_limit() -> Result<(), Witne
             empty_stop(size),
         ]);
         let mut budget = ExecutionBudget::new(2, 5);
-        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+        let mut peaks = ResourcePeaks::default();
+        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, &mut peaks)
             .execute(initial_witness(7));
         assert_eq!(
             result.err().map(|error| error.reason),
             (destination == outside).then_some(WitnessErrorReason::ExecutionMemoryLimitExceeded)
         );
-        assert_eq!(budget.peak_brillig_slots, expected_peak);
+        assert_eq!(peaks.brillig_slots, expected_peak);
     }
     Ok(())
 }
@@ -91,7 +94,8 @@ fn stop_and_trap_reject_payloads_that_extend_past_initialized_slots() -> Result<
     ] {
         let program = brillig_program(vec![u32_const(pointer, 3), u32_const(size, 1), terminal]);
         let mut budget = ExecutionBudget::new(2, 4);
-        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+        let mut peaks = ResourcePeaks::default();
+        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, &mut peaks)
             .execute(initial_witness(7));
         assert_eq!(
             result.err().map(|error| error.reason),
@@ -100,7 +104,7 @@ fn stop_and_trap_reject_payloads_that_extend_past_initialized_slots() -> Result<
         // The failed admission must leave the credits for resuming ACIR
         // and finalizing the Brillig result untouched.
         assert_eq!(budget.remaining(), (1, 1));
-        assert_eq!(budget.peak_brillig_slots, 3);
+        assert_eq!(peaks.brillig_slots, 3);
     }
     Ok(())
 }
@@ -116,10 +120,11 @@ fn a_relative_alias_of_slot_zero_does_not_change_the_cached_stack_pointer(
         empty_stop(size),
     ]);
     let mut budget = ExecutionBudget::new(2, 4);
-    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+    let mut peaks = ResourcePeaks::default();
+    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, &mut peaks)
         .execute(initial_witness(7))?;
     assert_eq!(stack.length(), 1);
-    assert_eq!(budget.peak_brillig_slots, 2);
+    assert_eq!(peaks.brillig_slots, 2);
     Ok(())
 }
 
@@ -139,13 +144,14 @@ fn an_indirect_write_to_slot_zero_changes_the_following_relative_address(
         u32_const(MemoryAddress::Relative(0), 1),
     ]);
     let mut budget = ExecutionBudget::new(2, 4);
-    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+    let mut peaks = ResourcePeaks::default();
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, &mut peaks)
         .execute(initial_witness(7));
     assert_eq!(
         result.err().map(|error| error.reason),
         Some(WitnessErrorReason::ExecutionMemoryLimitExceeded)
     );
-    assert_eq!(budget.peak_brillig_slots, 3);
+    assert_eq!(peaks.brillig_slots, 3);
     Ok(())
 }
 

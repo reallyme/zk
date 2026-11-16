@@ -26,18 +26,11 @@ pub(super) struct FrameReservation {
 pub(super) struct WitnessStorageBudget {
     limit: usize,
     used: usize,
-    #[cfg(test)]
-    peak: usize,
 }
 
 impl WitnessStorageBudget {
     pub(super) const fn new(limit: usize) -> Self {
-        Self {
-            limit,
-            used: 0,
-            #[cfg(test)]
-            peak: 0,
-        }
+        Self { limit, used: 0 }
     }
 
     pub(super) fn enter(
@@ -51,10 +44,6 @@ impl WitnessStorageBudget {
         let used = bounded_sum(used, initial_fields, self.limit)?;
         let used = bounded_sum(used, frame.insertions, self.limit)?;
         self.used = bounded_sum(used, frame.temporary, self.limit)?;
-        #[cfg(test)]
-        {
-            self.peak = self.peak.max(self.used);
-        }
         Ok(FrameReservation {
             temporary: frame.temporary,
         })
@@ -68,9 +57,8 @@ impl WitnessStorageBudget {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(super) const fn peak(&self) -> usize {
-        self.peak
+    pub(super) const fn used(&self) -> usize {
+        self.used
     }
 }
 

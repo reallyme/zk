@@ -78,30 +78,46 @@ fn execute_pinned_program(
 ) -> Result<WitnessStack<acvm::FieldElement>, WitnessError> {
     let blackbox_solver = Bn254BlackBoxSolver;
     let mut budget = ExecutionBudget::for_pinned_program();
-    let executor = ProgramExecutor::new(program, &blackbox_solver, &mut budget);
+    let executor = ProgramExecutor::new(program, &blackbox_solver, &mut budget, ());
     executor.execute(initial_witness)
 }
 
-struct ProgramExecutor<'a> {
+trait ExecutionObserver {
+    fn observe_brillig_slots(&mut self, slots: impl FnOnce() -> usize);
+    fn observe_witness_storage(&mut self, units: usize);
+}
+
+// Production uses a zero-sized observer. The Brillig measurement is lazy so
+// the executor only reads the post-step memory length when it is requested.
+impl ExecutionObserver for () {
+    fn observe_brillig_slots(&mut self, _: impl FnOnce() -> usize) {}
+
+    fn observe_witness_storage(&mut self, _: usize) {}
+}
+
+struct ProgramExecutor<'a, Observer> {
     program: &'a Program<acvm::FieldElement>,
     blackbox_solver: &'a Bn254BlackBoxSolver,
     budget: &'a mut ExecutionBudget,
+    observer: Observer,
     frame_storage: Vec<FrameStorage>,
     witness_stack: WitnessStack<acvm::FieldElement>,
 }
 
-impl<'a> ProgramExecutor<'a> {
+impl<'a, Observer: ExecutionObserver> ProgramExecutor<'a, Observer> {
     const MAIN_FUNCTION_INDEX: usize = 0;
 
     fn new(
         program: &'a Program<acvm::FieldElement>,
         blackbox_solver: &'a Bn254BlackBoxSolver,
         budget: &'a mut ExecutionBudget,
+        observer: Observer,
     ) -> Self {
         Self {
             program,
             blackbox_solver,
             budget,
+            observer,
             frame_storage: Vec::new(),
             witness_stack: WitnessStack::default(),
         }
@@ -147,6 +163,8 @@ impl<'a> ProgramExecutor<'a> {
             .budget
             .storage
             .enter(initial_witness.fields, *storage)?;
+        self.observer
+            .observe_witness_storage(self.budget.storage.used());
         active_functions.push(function_index);
         let result = self.execute_frame(circuit, initial_witness.map, active_functions);
         active_functions.pop();
@@ -257,13 +275,8 @@ impl<'a> ProgramExecutor<'a> {
                 memory.observe_write(write, || read_brillig_u32(&solver, 0));
                 Ok::<_, WitnessError>(status)
             })??;
-            #[cfg(test)]
-            {
-                self.budget.peak_brillig_slots = self
-                    .budget
-                    .peak_brillig_slots
-                    .max(solver.get_memory().len());
-            }
+            self.observer
+                .observe_brillig_slots(|| solver.get_memory().len());
             match status {
                 BrilligSolverStatus::InProgress => {}
                 BrilligSolverStatus::ForeignCallWait(_) => {

@@ -32,7 +32,7 @@ use super::{
     read_manifest_bytes, PlatformContext, PlatformCrsMode,
 };
 
-#[path = "release_admission.rs"]
+#[path = "tests/release_admission.rs"]
 mod release_admission;
 
 #[cfg(unix)]

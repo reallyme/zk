@@ -2633,6 +2633,11 @@ declared destination widths, including the skipped-call zero writes.
 The reservation charges these potential writes even when they reuse an
 existing witness. Brillig's active memory has its own operand limits.
 
+Executor tests observe reserved storage after each admitted frame and Brillig
+memory after each successful step. The tests accumulate the peaks. Production
+uses a zero-sized observer that leaves the post-step Brillig memory probe
+unevaluated.
+
 Kani checks admission over symbolic 16-bit storage costs, preservation of
 the budget on rejection, and reclamation after a frame exits. An 8-bit
 sequence checks the overlap between a caller and siblings. The shared

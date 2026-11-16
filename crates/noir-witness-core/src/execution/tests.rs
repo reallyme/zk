@@ -24,7 +24,7 @@ use reallyme_zk_api::circuits::{ZkCircuitFamily, ZkCircuitRef};
 
 use super::{
     execute_pinned_program, generate_witness, parse_program_artifact, validate_artifact_abi,
-    AdmittedAbi, InitialWitness, MAX_ACIR_CALL_DEPTH,
+    AdmittedAbi, ExecutionObserver, InitialWitness, MAX_ACIR_CALL_DEPTH,
 };
 use crate::witness_serialization::serialize_witness_stack;
 use crate::{CompiledProgramArtifactJson, WitnessError, WitnessErrorReason};
@@ -35,6 +35,22 @@ mod storage;
 
 const ALL_CIRCUITS_V1_ROOT_ENV: &str = "REALLYME_ZK_ALL_CIRCUITS_V1_ROOT";
 const EXPECTED_ALL_CIRCUITS_V1_FIXTURE_COUNT: usize = 20;
+
+#[derive(Default)]
+struct ResourcePeaks {
+    brillig_slots: usize,
+    witness_storage_units: usize,
+}
+
+impl ExecutionObserver for &mut ResourcePeaks {
+    fn observe_brillig_slots(&mut self, slots: impl FnOnce() -> usize) {
+        self.brillig_slots = self.brillig_slots.max(slots());
+    }
+
+    fn observe_witness_storage(&mut self, units: usize) {
+        self.witness_storage_units = self.witness_storage_units.max(units);
+    }
+}
 
 fn parameter(name: &str, visibility: AbiVisibility) -> AbiParameter {
     AbiParameter {

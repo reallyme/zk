@@ -16,7 +16,8 @@ use super::super::{
     ExecutionBudget, InitialWitness, ProgramExecutor,
 };
 use super::{
-    calling_circuit, empty_returning_circuit, initial_witness, WitnessError, WitnessErrorReason,
+    calling_circuit, empty_returning_circuit, initial_witness, ResourcePeaks, WitnessError,
+    WitnessErrorReason,
 };
 
 #[test]
@@ -42,18 +43,20 @@ fn a_sibling_reuses_scratch_but_cannot_reuse_retained_witness_storage() -> Resul
     // temporarily, so the second child needs 12 + 3 + 3 + 2 in total.
     let mut exact = ExecutionBudget::new(10, 0);
     exact.storage = WitnessStorageBudget::new(20);
-    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact)
+    let mut peaks = ResourcePeaks::default();
+    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact, &mut peaks)
         .execute(initial_witness(7))?;
     assert_eq!(stack.length(), 3);
-    assert_eq!(exact.storage.peak(), 20);
+    assert_eq!(peaks.witness_storage_units, 20);
     assert_eq!(exact.remaining(), (2, 0));
 
     let mut short = ExecutionBudget::new(10, 0);
     short.storage = WitnessStorageBudget::new(19);
-    let failure = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short)
+    let mut peaks = ResourcePeaks::default();
+    let failure = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short, &mut peaks)
         .execute(initial_witness(7));
     assert_eq!(failure.err(), Some(STORAGE_EXCEEDED));
-    assert_eq!(short.storage.peak(), 17);
+    assert_eq!(peaks.witness_storage_units, 17);
     assert_eq!(short.remaining(), (5, 0));
     Ok(())
 }
@@ -71,7 +74,7 @@ fn a_call_cannot_reserve_a_smaller_result_than_its_callee_would_return() {
         unconstrained_functions: Vec::new(),
     };
     let mut budget = ExecutionBudget::new(3, 0);
-    let failure = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+    let failure = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, ())
         .execute(initial_witness(7));
     assert_eq!(
         failure.err().map(|error| error.reason),
@@ -93,6 +96,7 @@ fn an_empty_initial_witness_still_requires_a_frame_record() {
         fields: 0,
         map: WitnessMap::new(),
     };
-    let failure = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget).execute(input);
+    let failure =
+        ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, ()).execute(input);
     assert_eq!(failure.err(), Some(STORAGE_EXCEEDED));
 }

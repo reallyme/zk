@@ -30,7 +30,7 @@ use super::super::{
 use super::{
     all_circuits_v1_fixture_root_from_env, calling_circuit, empty_returning_circuit,
     initial_witness, single_file_with_extension, test_failure, CompiledProgramArtifactJson,
-    WitnessError, WitnessErrorReason,
+    ResourcePeaks, WitnessError, WitnessErrorReason,
 };
 use crate::input_cleanup::InputMapOwner;
 
@@ -48,13 +48,13 @@ fn acir_caller_and_callee_use_one_budget_including_the_resume() -> Result<(), Wi
         unconstrained_functions: Vec::new(),
     };
     let mut exact = ExecutionBudget::new(3, 0);
-    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact)
+    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact, ())
         .execute(initial_witness(7))?;
     assert_eq!(stack.length(), 2);
     assert_eq!(exact.remaining(), (0, 0));
 
     let mut short = ExecutionBudget::new(2, 0);
-    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short)
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short, ())
         .execute(initial_witness(7));
     assert_eq!(
         result.err().map(|error| error.reason),
@@ -83,13 +83,13 @@ fn brillig_budget_spans_calls_and_includes_finalizing_each_stop() -> Result<(), 
     let second_call = main.opcodes.first().ok_or_else(test_failure)?.clone();
     main.opcodes.push(second_call);
     let mut exact = ExecutionBudget::new(4, 6);
-    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact)
+    let stack = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact, ())
         .execute(initial_witness(7))?;
     assert_eq!(stack.length(), 1);
     assert_eq!(exact.remaining(), (0, 0));
 
     let mut short = ExecutionBudget::new(4, 5);
-    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short)
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short, ())
         .execute(initial_witness(7));
     assert_eq!(
         result.err().map(|error| error.reason),
@@ -102,7 +102,7 @@ fn brillig_budget_spans_calls_and_includes_finalizing_each_stop() -> Result<(), 
 fn brillig_budget_stops_a_repeated_jump() {
     let program = brillig_program(vec![BrilligOpcode::Jump { location: 0 }]);
     let mut budget = ExecutionBudget::new(1, 3);
-    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, ())
         .execute(initial_witness(7));
     assert_eq!(
         result.err().map(|error| error.reason),
@@ -121,7 +121,7 @@ fn brillig_foreign_calls_remain_unavailable_with_budget_left() {
         input_value_types: Vec::new(),
     }]);
     let mut budget = ExecutionBudget::new(2, 2);
-    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, ())
         .execute(initial_witness(7));
     assert_eq!(
         result.err().map(|error| error.reason),
@@ -138,7 +138,7 @@ fn brillig_fallthrough_returns_a_typed_failure_before_finalizing() {
         value: FieldElement::from(0_u128),
     }]);
     let mut budget = ExecutionBudget::new(2, 2);
-    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget)
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, ())
         .execute(initial_witness(7));
     assert_eq!(
         result.err().map(|error| error.reason),
@@ -240,8 +240,14 @@ fn measure_fixture(
         &mut BTreeMap::new(),
     )?;
     assert!(acir_bound <= initial.0);
-    let solved = ProgramExecutor::new(&artifact.bytecode, &Bn254BlackBoxSolver, &mut budget)
-        .execute(witness)?;
+    let mut peaks = ResourcePeaks::default();
+    let solved = ProgramExecutor::new(
+        &artifact.bytecode,
+        &Bn254BlackBoxSolver,
+        &mut budget,
+        &mut peaks,
+    )
+    .execute(witness)?;
 
     let encoded = Zeroizing::new(
         fs::read(single_file_with_extension(&stage, "gz")?).map_err(|_| test_failure())?,
@@ -257,18 +263,14 @@ fn measure_fixture(
             .checked_add(frame.witness.into_iter().count())
             .ok_or_else(test_failure)?;
     }
-    assert!(retained_units <= budget.storage.peak());
+    assert!(retained_units <= peaks.witness_storage_units);
     let remaining = budget.remaining();
-    writeln!(
-        io::stdout(),
-        "Peak Brillig slots: {}",
-        budget.peak_brillig_slots
-    )
-    .map_err(|_| test_failure())?;
+    writeln!(io::stdout(), "Peak Brillig slots: {}", peaks.brillig_slots)
+        .map_err(|_| test_failure())?;
     writeln!(
         io::stdout(),
         "Initial ABI fields: {initial_fields}, final retained ACVM units: {retained_units}, peak reserved ACVM storage units: {}",
-        budget.storage.peak()
+        peaks.witness_storage_units
     )
     .map_err(|_| test_failure())?;
     let acir = initial
