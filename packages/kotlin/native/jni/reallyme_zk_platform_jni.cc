@@ -22,6 +22,7 @@ constexpr uint32_t kReallyMeZkPlatformStatusInvalidMode = 8;
 constexpr uint32_t kReallyMeZkErrorReasonArtifactMismatch = 10;
 constexpr uint32_t kReallyMeZkErrorReasonBackendFailure = 12;
 constexpr uint32_t kReallyMeZkErrorReasonMalformedProtobuf = 21;
+constexpr uint32_t kReallyMeZkErrorReasonMessageTooLarge = 25;
 constexpr jsize kReallyMeMaxNativeOutputBytes = 4 * 1024 * 1024;
 constexpr jsize kReallyMeMaxProviderOperationBytes =
     (256 * 1024 * 4) + (4 * 1024 * 1024 * 4) + (3 * 1024 * 1024);
@@ -411,6 +412,14 @@ Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeDispatch(
       return make_failure_dispatch_result(env,
                                           kReallyMeZkPlatformStatusInvalidContext,
                                           kReallyMeZkErrorReasonBackendFailure);
+    }
+
+    // Match Rust's ingress result while rejecting the length before a JNI copy.
+    if (request != nullptr &&
+        env->GetArrayLength(request) > kReallyMeMaxProviderOperationBytes) {
+      return make_failure_dispatch_result(env,
+                                          REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE,
+                                          kReallyMeZkErrorReasonMessageTooLarge);
     }
 
     WipingBytes request_bytes;

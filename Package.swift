@@ -93,6 +93,10 @@ let package = Package(
       path: "packages/swift/Sources/ReallyMeZKPlatformNative",
       swiftSettings: [
         .enableUpcomingFeature("StrictConcurrency")
+      ],
+      linkerSettings: [
+        .linkedLibrary("c++"),
+        .linkedLibrary("z"),
       ]
     ),
     .target(
@@ -108,6 +112,7 @@ let package = Package(
       dependencies: [
         "ReallyMeZKKit",
         "ReallyMeZKDemoSupport",
+        "ReallyMeZKPlatformNative",
         "ReallyMeZKProtoCodec",
         "ReallyMeZkProtoGenerated",
       ],

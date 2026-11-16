@@ -17,7 +17,7 @@ both guarantees and an authenticated verification key.
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [prepared observation checks](#prepared-presentation-observations) to the other presentation families and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
-| P2 | FFI and SDK contracts | Check input size and status mapping, original pointer and length on handoff, and single release on success and partial failure where Rust can express the contract. Exercise the linked library and the Swift and Kotlin facades with native sanitizers. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
+| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Reproduce the [SDK sanitizer checks](#native-sdk-release-vectors) on mobile targets. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
 that relies on it, the compiled circuit and public fields, and the witness
@@ -2444,8 +2444,36 @@ before destruction.
 Ten native platform ABI integration tests and the full linked `0.3.2`
 qualification phase passed with Rust AddressSanitizer on macOS arm64. The
 sanitized linked records reconciled with the same compiled report. The Rust
-build linked the pinned Barretenberg archive as shipped. The Swift and Kotlin
-facades still require their own native sanitizer runs.
+build linked the pinned Barretenberg archive as shipped.
+
+### Native SDK release vectors
+
+The Swift binary-package transport and Kotlin JNI transport consume the same
+released claim-bundle success and wrong-nonce cases for each hash lane and
+bundle kind. The native context admits the configured index digest. The SDK
+tests match every vector-set digest to that index and compare the entire
+response, including the exact request digest, successful public statement,
+or typed binding rejection. A request one byte over the operation cap must
+receive the oversized-buffer error. Both tests reuse the same context for
+successful verification after the oversized request. JNI returns the
+matching native reason before allocating a copy of that request.
+
+Both transports passed against the retained `0.3.2` release on macOS
+arm64. Swift ran with AddressSanitizer. Kotlin ran with the JVM's JNI
+checks and an AddressSanitizer build of the JNI bridge in a native JVM
+launcher. Both linked the regular Rust and pinned Barretenberg archives.
+The same Kotlin test against the preceding JNI implementation failed at
+the oversized request with `MalformedProtobuf` in place of `MessageTooLarge`.
+
+Set `REALLYME_ZK_SDK_TEST_FIXTURE_DIR` for the Swift and Kotlin test processes.
+The directory contains `release`, which resolves to the sealed artifact
+root, and `version`, which contains the release version. Provide the
+reviewed 32-byte digest as `index-sha256.bin` and the verifier's 64-byte G1
+prefix and 128-byte G2 value as `bn254_g1.dat` and `bn254_g2.dat`.
+Link Swift to the platform XCFramework and run `swift test --sanitize=address`.
+Build the host JNI library with Clang AddressSanitizer and make it available
+on the test JVM's `java.library.path` with the matching sanitizer runtime
+loaded. Run the Kotlin provider tests with JVM JNI checks enabled.
 
 ### Claim-bundle policy admission
 
