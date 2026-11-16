@@ -17,7 +17,7 @@ both guarantees and an authenticated verification key.
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [prepared observation checks](#prepared-presentation-observations) to the other presentation families and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
-| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Reproduce the [SDK sanitizer checks](#native-sdk-release-vectors) on mobile targets. Check TypeScript and WASM against the same public-input and typed rejection vectors. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
+| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Reproduce the [SDK sanitizer checks](#native-sdk-release-vectors) on mobile targets. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to the browser worker and remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
 that relies on it, the compiled circuit and public fields, and the witness
@@ -2474,6 +2474,46 @@ Link Swift to the platform XCFramework and run `swift test --sanitize=address`.
 Build the host JNI library with Clang AddressSanitizer and make it available
 on the test JVM's `java.library.path` with the matching sanitizer runtime
 loaded. Run the Kotlin provider tests with JVM JNI checks enabled.
+
+### JavaScript and WebAssembly release vectors
+
+The optional `bb.js` adapter verified all 42 linked `0.3.2` circuit fixtures
+using the pinned `6.0.0` WebAssembly runtime in Node. The test authenticates
+each compiled program, proof, and public-input stream against the reconciled
+qualification report. It checks that the key derived in WebAssembly matches
+the pinned native key and that the verifier receives the exact proof and
+public inputs. Changing the first field to a different canonical scalar
+returns `invalid_proof`. Setting that field to the BN254 modulus returns
+`invalid_proof_data` before the runtime is called. The full run took about
+145 seconds on macOS arm64.
+
+Run the linked and reconciliation phases of
+`scripts/check-sealed-release-qualification.sh` with a retained scratch
+directory containing `linked` and `reconciled.tsv`. With the pinned `bb.js`
+peer installed, set `REALLYME_ZK_BBJS_TEST_QUALIFICATION_DIR` to that
+directory, `REALLYME_ZK_BBJS_TEST_CRS_DIR` to the pinned CRS directory, and
+`REALLYME_ZK_BBJS_TEST_REPORT_SHA256` and `REALLYME_ZK_BBJS_TEST_INDEX_SHA256`
+to the reviewed report and index digests. Run `npm --prefix packages/bbjs-provider test`.
+
+The Identity TypeScript SDK also exercised its actual compiled WebAssembly
+executor on the same four successful bundle cases and four wrong-nonce
+cases as Swift and Kotlin. It preserves the original provider request and
+the successful public statement, rejects a response bound to another
+request, and transfers a completed response once. The TypeScript facade
+returns the exact canonical `BindingMismatch` envelope for a wrong nonce
+without invoking the host provider. The Rust executor builds that response
+from the original request digest and local preflight error. The legacy
+constructor retains its `InvalidInput` result for such requests. The
+successful exchanges use host responses already exercised by the native
+release-vector replay. The local run used Identity revision `4c9a0cb` and
+its published `reallyme-zk-proto-codec` `0.3.2` dependency.
+
+To run the composed boundary test, use the same fixture directory as the
+native SDK tests. Set `REALLYME_ZK_IDENTITY_WASM_TEST_MODULE` to the Identity
+`wasm-bindgen --target nodejs` module and `REALLYME_ZK_IDENTITY_TS_TEST_ENTRY`
+to the built TypeScript SDK entry point. The test uses Buf and the canonical
+schema to encode the selected request and response fixtures. It checks the
+request digest against each shipped response before entering the executor.
 
 ### Claim-bundle policy admission
 
