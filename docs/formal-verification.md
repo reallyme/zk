@@ -1842,6 +1842,34 @@ five-stage result. Moving the fifth proof between the supplied and
 absent transaction cases fails during request admission, before either
 proof verification or the status authority lookup.
 
+For both hash lanes, the reference signs and solves otherwise identical
+revocation and suspension status statements with their respective wire
+purpose bytes. Each proof is used with both baseline profiles. Matching
+policy and feed return the exact typed status purpose and the original
+disclosed claim. An opposite-purpose proof fails after proof verification
+and before the authority lookup. When the proof matches policy and the
+authority replies with the other purpose, feed validation rejects it.
+The list root, length, ID, and location are held fixed in these cases.
+
+The same sealed scope accepts a proof at the signed start and an actual
+verification at the last second before presentation expiry. These cases
+use a signed end one second after presentation expiry. The circuit rejects
+freshly signed cases with a proof one second before the signed start,
+a signed end equal to presentation expiry, a proof one second after
+presentation expiry, and an empty signed interval. A proof timestamp at
+presentation expiry solves. Using it at the last live verifier second
+fails the future-proof check, and verification at expiry fails during
+presentation admission.
+
+The timing lemma in `scripts/check-acir-radix-lemma.py` composes the
+checked circuit interval with the Rust expiry join, live presentation
+check, and non-future status timestamp. Over the full unsigned 64-bit
+domain it establishes
+`valid_from <= verifier_now < presentation_expiry < valid_until`.
+It reaches the inclusive signed start, both one-second upper gaps, and
+the maximum signed end. The lemma assumes the signed interval proved by
+the compiled circuit and the exact public inputs admitted by the verifier.
+
 Sealed qualification requires all 18 paired records to identify the same
 source closure, dependency digest, program, key, and reviewed index as
 their corresponding constraint checks. This joins the compiled statement

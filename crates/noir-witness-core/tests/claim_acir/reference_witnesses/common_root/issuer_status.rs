@@ -105,6 +105,19 @@ pub(in crate::reference_witnesses) fn capture_presentation_status(
     )
 }
 
+pub(in crate::reference_witnesses) fn reject_presentation_status(
+    program: &Program,
+    lane: HashLane,
+    credential: IssuedCredential<'_>,
+    request: ZkCommonCredentialRootRequestJoinContext,
+    session: Session,
+    list: ListOpening<'_>,
+    label: &str,
+) -> Result<(), ClaimAcirError> {
+    let statement = Statement::build(lane, &credential, request, session, list)?;
+    program.reject(&statement.table()?, label)
+}
+
 pub(super) fn expectation(
     length: u64,
     index: u64,

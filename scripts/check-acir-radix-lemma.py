@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Check the arithmetic and memory lemmas used to interpret compiled ACIR."""
+"""Check arithmetic, memory, and validity relations used by the ACIR analysis."""
 
 import sys
 
@@ -388,6 +388,38 @@ def status_path_extent_lemmas() -> list[Lemma]:
     ]
 
 
+def status_qualified_validity_lemma() -> Lemma:
+    timestamps = (
+        "valid_from", "valid_until", "status_time", "status_expiry",
+        "presentation_expiry", "verifier_now",
+    )
+    # The first relations come from the signed status circuit. The Rust
+    # verifier joins its expiry to the claim and admits only a live
+    # presentation and a positive, non-future status proof timestamp.
+    return Lemma(
+        "status-qualified acceptance preserves signed validity through presentation expiry",
+        timestamps,
+        (
+            *(bounded(name, 1 << 64) for name in timestamps),
+            "(< valid_from valid_until)",
+            "(<= valid_from status_time status_expiry)",
+            "(< status_expiry valid_until)",
+            "(= status_expiry presentation_expiry)",
+            "(< 0 status_time)",
+            "(<= status_time verifier_now)",
+            "(< verifier_now presentation_expiry)",
+        ),
+        "(not (and (<= valid_from verifier_now)"
+        " (< verifier_now presentation_expiry valid_until)))",
+        (
+            "(and (= valid_from status_time) (= status_time verifier_now))",
+            "(and (= (+ verifier_now 1) presentation_expiry)"
+            " (= (+ presentation_expiry 1) valid_until))",
+            f"(and (= valid_from 0) (= valid_until {(1 << 64) - 1}))",
+        ),
+    )
+
+
 def check_lemmas(lemmas: list[Lemma]) -> int:
     return solve_lemmas(
         lemmas, label="ACIR arithmetic", description="ACIR arithmetic and memory lemmas"
@@ -402,7 +434,7 @@ def main() -> int:
         + unsigned_comparison_lemmas()
         + status_lookup_lemmas()
         + status_path_extent_lemmas()
-        + [memory_address_lemma(), guarded_memory_lemma()]
+        + [status_qualified_validity_lemma(), memory_address_lemma(), guarded_memory_lemma()]
     )
 
 
