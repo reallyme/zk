@@ -7,6 +7,8 @@ use buffa::{DecodeOptions, EnumValue, Message, MessageField};
 #[path = "demo_fixture_witness/active_set_snapshots.rs"]
 mod active_set_snapshots;
 mod demo_fixture_types;
+#[path = "demo_fixture_witness/expiry_proofs.rs"]
+mod expiry_proofs;
 #[path = "demo_fixture_witness/forged_envelope.rs"]
 mod forged_envelope;
 #[path = "demo_fixture_witness/issuer_status_snapshots.rs"]

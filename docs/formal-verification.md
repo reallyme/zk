@@ -1765,6 +1765,23 @@ boundary. These checks exhaust the substitutions for the two compiled
 witness sets. The linked proof gate checks cryptographic verification
 under the release keys.
 
+The linked mobile test also shortens the presentation expiry by one second
+in the checked-in synthetic stage requests. It derives the dependent
+credential and session bindings and signs the new session prehash with
+the fixture persona. The issuer signatures, attestation identity, and
+trusted status roots remain fixed. In each lane and mode, the C ABI
+produces eight fresh proofs under the same exact release pins and accepts
+the coherent shorter presentation with the original root-status proof.
+The test verifies that only expiry and its dependent bindings changed in
+the compiled public fields. It substitutes each shortened proof and each
+complete credential role into the original, and the original attestation
+into the shorter presentation. Every substitution returns `BindingMismatch`.
+The shortened attestation paired with its previous public fields returns
+`InvalidProof`. The linked verifier accepts each coherent proof set
+immediately before its expiry and rejects it at the exclusive deadline.
+The native proving gate completed in 158 seconds on macOS arm64 with
+staged mobile artifacts required.
+
 ### Common-root presentation observations
 
 The paired sealed test solves complete nine-slot presentations in both

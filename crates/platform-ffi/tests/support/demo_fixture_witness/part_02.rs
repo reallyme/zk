@@ -67,6 +67,20 @@ fn exercise_generated_common_credential_root_verify_path(
         operation: "verify_issuer_snapshot_substitution",
         cause: Box::new(cause),
     })?;
+    let algorithm = proofs
+        .first()
+        .ok_or(TestError::UnexpectedResponse)?
+        .public_inputs()
+        .circuit_ref()
+        .credential_hash_algorithm;
+    expiry_proofs::exercise(context, &request, stage_request, report, algorithm).map_err(
+        |cause| TestError::Fixture {
+            bundle_kind: mode,
+            stage: lane,
+            operation: "verify_presentation_expiry_substitution",
+            cause: Box::new(cause),
+        },
+    )?;
     assert_claim_proof_bundle_verify_failure(
         context,
         tamper_common_credential_root_proof(request.clone())?,

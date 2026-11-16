@@ -1652,6 +1652,7 @@ version = "0.1.0"
 dependencies = [
  "buffa",
  "libc",
+ "p256",
  "reallyme-crypto-p256",
  "reallyme-crypto-sha2-256",
  "reallyme-zk-api",
