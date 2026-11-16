@@ -1344,11 +1344,22 @@ The acceptance harness uses the real control flow from the four-stage
 result to the final statement. It varies the first failed claim stage,
 fifth-stage outcome, decoded status statement, authority result, proof
 age, and root match. It checks call order, original owner identity,
-typed failures, and the returned claim. The four-stage result, raw ABI
-and credential and feed predicates are modeled at their typed boundaries.
+typed failures, and the returned claim. The model varies every byte of the
+claim name, full-width value, and session link, and both cases of the optional
+persona key. The four-stage result, raw ABI, and credential and feed
+predicates are modeled at their typed boundaries.
 Their independent proofs and the native regressions provide evidence for
 those boundaries. Erasure of synthetic proof fixtures is outside the
 call-order model.
+
+The native dispatch test generates and verifies five linked proofs for each
+baseline profile in each hash lane. It compares every returned statement and
+report field with the inputs of the solved Noir witnesses, including the exact
+unpadded claim value, the commitment shared with the status proof, the session
+link, expiry, and status purpose. It also checks rejection at the expiry
+boundary, for a different issuer or purpose, and for a different status root.
+The native test supplies the current feed as verifier policy. Signature,
+freshness, and rollback-floor checks belong to the status authority.
 
 Kani checks the fifth-stage provider in both lanes. An unsupported suite
 prevents artifact resolution. Resolution uses the canonical issuer-status

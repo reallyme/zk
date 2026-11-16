@@ -28,7 +28,10 @@ use reallyme_zk_noir_witness_core::{
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use reallyme_zk_proto_codec::{
     exchange::validate_operation_exchange,
-    result::{decode_operation_response, ZkProviderOperationOutcome, ZkProviderOperationResult},
+    result::{
+        decode_operation_response, ZkProviderOperationOutcome, ZkProviderOperationResult,
+        ZkStatusQualifiedClaimProofBundleVerificationReport,
+    },
     status_qualified::encode_status_qualified_claim_proof_bundle,
 };
 use zeroize::Zeroizing;
@@ -40,6 +43,8 @@ use crate::{
 };
 
 const FIXTURE_ROOT_ENV: &str = "REALLYME_ZK_STATUS_QUALIFIED_FIXTURE_ROOT";
+const STATUS_QUALIFIED_PROOF_COUNT: u8 = 5;
+const CLAIM_VALUE_BYTES: usize = 64;
 
 enum NativeTestError {
     Setup(ZkError),
@@ -68,9 +73,9 @@ impl From<ZkError> for NativeTestError {
     }
 }
 
-/// Direct and private credentials use different trusted issuers. Each negative
-/// request keeps its status metadata unchanged while selecting the other issuer,
-/// so a feed's issuer binding must survive the protobuf boundary.
+/// Direct and private credentials use different trusted issuers. The report
+/// must preserve the public statement from the exact witnesses, and the
+/// feed's issuer and purpose must survive the protobuf boundary.
 #[test]
 #[ignore = "requires synthetic direct/private fixtures, pinned mobile artifacts and full prover CRS"]
 fn five_real_proofs_cross_status_qualified_dispatch_with_issuer_isolation(
@@ -183,8 +188,7 @@ fn verify_lane(
         match response {
             ZkProviderOperationOutcome::Success(result) => match *result {
                 ZkProviderOperationResult::StatusQualifiedClaimProofBundleVerification(report) => {
-                    assert_eq!(report.verified_proof_count, 5);
-                    assert_eq!(report.statement.issuer(), expected_issuer);
+                    check_status_qualified_report(&report, kind, expected_issuer, &claim, status)?;
                 }
                 _ => {
                     return Err(NativeTestError::Verification(ZkError::new(
@@ -199,6 +203,18 @@ fn verify_lane(
         let mut wrong_issuer = operation.clone();
         wrong_issuer.expected_issuer = MessageField::some(key(other_issuer));
         require_failure(context, wrong_issuer, ZkErrorReason::BindingMismatch)?;
+
+        let mut wrong_purpose = operation.clone();
+        wrong_purpose
+            .current_issuer_status
+            .get_or_insert_default()
+            .purpose =
+            EnumValue::from(pb::ZkIssuerStatusPurpose::ZK_ISSUER_STATUS_PURPOSE_SUSPENSION);
+        require_failure(context, wrong_purpose, ZkErrorReason::BindingMismatch)?;
+
+        let mut expired = operation.clone();
+        expired.verification_time_unix = fixture_u64(&claim, "expiry_unix")?;
+        require_failure(context, expired, ZkErrorReason::PresentationExpired)?;
 
         assert!(matches!(
             dispatch_baseline(context, operation.clone())?,
@@ -236,6 +252,60 @@ fn verify_lane(
         *first ^= 1;
         require_failure(context, wrong_root, ZkErrorReason::BindingMismatch)?;
     }
+    Ok(())
+}
+
+fn check_status_qualified_report(
+    report: &ZkStatusQualifiedClaimProofBundleVerificationReport,
+    kind: ZkClaimProofBundleKind,
+    issuer: ZkIssuerPublicKey,
+    claim: &toml::Table,
+    status: &toml::Table,
+) -> Result<(), ZkError> {
+    let expiry = fixture_u64(claim, "expiry_unix")?;
+    let credential_binding = fixture_bytes(claim, "credential_binding")?;
+    let value = Zeroizing::new(fixture_bytes::<CLAIM_VALUE_BYTES>(claim, "val_pub")?);
+    let length = usize::try_from(fixture_u64(claim, "val_len")?)
+        .map_err(|_| ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
+    let prefix = value
+        .get(..length)
+        .ok_or(ZkError::new(ZkErrorReason::InvalidProofEncoding))?;
+
+    assert_eq!(report.bundle_kind, kind);
+    assert_eq!(report.verified_proof_count, STATUS_QUALIFIED_PROOF_COUNT);
+    assert_eq!(report.proof_suite, ZkProofSuite::PRODUCTION);
+    assert_eq!(
+        u64::from(report.status_purpose.wire_value()),
+        fixture_u64(status, "status_purpose")?
+    );
+    // These expectations come from the inputs solved by Noir. The report
+    // cannot act as the oracle for the fields shared by the two proofs.
+    assert_eq!(report.statement.issuer(), issuer);
+    assert_eq!(
+        report.statement.issuer().x,
+        fixture_bytes(status, "issuer_x")?
+    );
+    assert_eq!(
+        report.statement.issuer().y,
+        fixture_bytes(status, "issuer_y")?
+    );
+    assert!(report.statement.persona().is_none());
+    assert_eq!(report.statement.presentation_expiry_unix(), expiry);
+    assert_eq!(expiry, fixture_u64(status, "presentation_expiry")?);
+    assert_eq!(report.statement.credential_binding(), credential_binding);
+    assert_eq!(
+        credential_binding,
+        fixture_bytes(status, "credential_binding")?
+    );
+    assert_eq!(
+        report.statement.claim_name_hash(),
+        fixture_bytes(claim, "name_hash")?
+    );
+    assert!(report.statement.claim_value() == prefix);
+    assert_eq!(
+        report.session_link_commitment,
+        fixture_bytes(claim, "session_binding")?
+    );
     Ok(())
 }
 

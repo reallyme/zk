@@ -13,6 +13,7 @@ use crate::{
 };
 
 #[cfg(kani)]
+#[path = "joins/tests/proofs.rs"]
 mod proofs;
 
 #[derive(Default, ZeroizeOnDrop)]

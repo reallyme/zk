@@ -4,10 +4,9 @@
 
 //! Issuer validity and current-status evidence for a request-bound claim.
 //!
-//! The four-stage claim bundle and the issuer-status proof use the same
-//! request-scoped CREDB1 commitment. Neither proof may be accepted alone as a
-//! currently valid credential. This module joins both verified proofs to an
-//! independently authenticated issuer status feed.
+//! The four-stage claim bundle and issuer-status proof share a request-scoped
+//! CREDB1 commitment. Credential acceptance requires both verified components
+//! and an independently authenticated issuer status feed.
 
 #[path = "credential_status_verification/verified_statement.rs"]
 mod verified_statement;
@@ -497,4 +496,5 @@ pub struct ZkVerifiedClaimStatement {
 }
 
 #[cfg(kani)]
+#[path = "credential_status_verification/tests/proofs/mod.rs"]
 mod proofs;
