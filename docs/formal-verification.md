@@ -1649,6 +1649,30 @@ solved slot witnesses in the sealed common-root scope. The production decoder
 checks the field layout and session binding, and the production join checker
 accepts each complete presentation under the same policy.
 
+The fixtures with the original request, a rotated salt, and a fresh request
+also pass through the canonical verification request and response codecs in
+each lane and mode.
+The injected verifier checks all nine original streams byte for byte in
+order, including each slot's exact circuit, mode, suite, and fixture
+artifact identity. The private session carries a manifest digest and the
+raw circuits carry artifact-set identities, as in the release path. The
+injected verifier models linked verification for those solved inputs.
+The response reproduces the verified mode, count, and suite and carries
+the independently computed SHA-256 of its exact request bytes. A report
+from the original request fails correlation with either alternate request.
+The linked release checks separately verify proof bytes under the pinned
+keys.
+
+Replacing any one slot with its independently solved witness from a fresh
+request fails the joins over the compiled inputs after the injected verifier
+accepts all nine slots. That verifier also accepts each lineage, claim, or
+issuer-status witness for the same circuit in the opposite credential role.
+The join checker then rejects the unexpected issuer. Changing the trusted
+status root independently
+for either issuer or advancing the verifier clock to expiry returns the
+expected typed failure bound to the exact request. The request and proof
+diagnostics are identical across the success and rejection cases.
+
 Each corresponding slot exposes identical named public fields after removing
 its lane-specific credential and session bindings. Each removed binding is
 checked against its independent derivation. Both lanes reject a changed

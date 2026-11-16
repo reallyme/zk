@@ -26,6 +26,8 @@ use super::{
 
 #[path = "observations.rs"]
 mod observations;
+#[path = "verification_exchange.rs"]
+mod verification_exchange;
 
 const FRESH_REQUEST: Request = Request {
     challenge: [0xa7; DIGEST_BYTES],
