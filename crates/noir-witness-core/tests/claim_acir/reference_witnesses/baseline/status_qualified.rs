@@ -29,9 +29,10 @@ use crate::reference_witnesses::{
 };
 
 use super::{
-    algorithm, api_error, coordinates, fixture::ENVELOPE, fixture_error, key,
-    verification::CapturedWitnessVerifier, ClaimAcirError, HashLane, Keys, Presentation, Program,
-    Programs, PublicWitness, Reference, BINDING, ISSUED_CLAIMS,
+    algorithm, api_error, coordinates, fixture::ENVELOPE, fixture_error, hash, key,
+    verification::CapturedWitnessVerifier, Claim, ClaimAcirError, HashLane, Keys, Presentation,
+    Program, Programs, PublicWitness, Reference, BINDING, ISSUED_CLAIMS,
+    REQUEST_WITHOUT_TRANSACTION_DATA,
 };
 
 const CLOCK: u64 = 1_900;
@@ -91,48 +92,60 @@ fn status_qualified_paired_acir_checks_join_and_feed_policy() -> Result<(), Clai
             let original = Reference::new(lane, kind, &keys, short, EXPIRY, BINDING)?;
             let other = Reference::new(lane, kind, &keys, full, EXPIRY, BINDING)?;
             let renewed = Reference::new(lane, kind, &keys, short, EXPIRY, fresh)?;
+            let absent = Reference::new(
+                lane,
+                kind,
+                &keys,
+                short,
+                EXPIRY,
+                REQUEST_WITHOUT_TRANSACTION_DATA,
+            )?;
             let presentation = programs.capture(&original)?;
             let other_presentation = programs.capture(&other)?;
             let renewed_presentation = programs.capture(&renewed)?;
+            let without_transaction = programs.capture(&absent)?;
 
             let latest = solve_status(&original, CLOCK, &opening, STATUS_INDEX)?;
             let foreign = solve_status(&other, CLOCK, &other_opening, OTHER_STATUS_INDEX)?;
             let renewed_status = solve_status(&renewed, CLOCK, &opening, STATUS_INDEX)?;
             let changed_status = solve_status(&original, CLOCK, &changed_opening, STATUS_INDEX)?;
+            let status_without_transaction = solve_status(&absent, CLOCK, &opening, STATUS_INDEX)?;
 
-            for (claim, proof, active_feed, expected) in [
-                (&presentation, &latest, &current, Outcome::Accepted),
-                (&other_presentation, &foreign, &current, Outcome::Accepted),
+            let issued_claim = (&presentation, short);
+            let second_claim = (&other_presentation, full);
+            let renewed_claim = (&renewed_presentation, short);
+            let absent_claim = (&without_transaction, short);
+            for ((claim, disclosed), proof, active_feed, expected) in [
+                (issued_claim, &latest, &current, Outcome::Accepted),
+                (second_claim, &foreign, &current, Outcome::Accepted),
+                (renewed_claim, &renewed_status, &current, Outcome::Accepted),
                 (
-                    &renewed_presentation,
+                    issued_claim,
                     &renewed_status,
+                    &current,
+                    Outcome::WrongRequest,
+                ),
+                (renewed_claim, &latest, &current, Outcome::WrongRequest),
+                (issued_claim, &foreign, &current, Outcome::WrongCredential),
+                (second_claim, &latest, &current, Outcome::WrongCredential),
+                (issued_claim, &latest, &changed, Outcome::WrongFeed),
+                (issued_claim, &changed_status, &current, Outcome::WrongFeed),
+                (issued_claim, &changed_status, &changed, Outcome::Accepted),
+                (
+                    absent_claim,
+                    &status_without_transaction,
                     &current,
                     Outcome::Accepted,
                 ),
+                (absent_claim, &latest, &current, Outcome::WrongRequest),
                 (
-                    &presentation,
-                    &renewed_status,
+                    issued_claim,
+                    &status_without_transaction,
                     &current,
                     Outcome::WrongRequest,
                 ),
-                (
-                    &renewed_presentation,
-                    &latest,
-                    &current,
-                    Outcome::WrongRequest,
-                ),
-                (&presentation, &foreign, &current, Outcome::WrongCredential),
-                (
-                    &other_presentation,
-                    &latest,
-                    &current,
-                    Outcome::WrongCredential,
-                ),
-                (&presentation, &latest, &changed, Outcome::WrongFeed),
-                (&presentation, &changed_status, &current, Outcome::WrongFeed),
-                (&presentation, &changed_status, &changed, Outcome::Accepted),
             ] {
-                check(claim, proof, issuer, active_feed, expected)?;
+                check(claim, disclosed, proof, issuer, active_feed, expected)?;
             }
             for (time, expected) in [
                 (CLOCK - FRESHNESS_LIMIT, Outcome::Accepted),
@@ -140,7 +153,7 @@ fn status_qualified_paired_acir_checks_join_and_feed_policy() -> Result<(), Clai
                 (CLOCK + 1, Outcome::Expired),
             ] {
                 let proof = solve_status(&original, time, &opening, STATUS_INDEX)?;
-                check(&presentation, &proof, issuer, &current, expected)?;
+                check(&presentation, short, &proof, issuer, &current, expected)?;
             }
         }
     }
@@ -182,7 +195,7 @@ fn solve(
         ZkCommonCredentialRootRequestJoinContext {
             challenge: reference.request.nonce_hash,
             audience_hash: reference.request.audience_hash,
-            transaction_data_hash: reference.request.transaction_data_public_input(),
+            transaction_data_hash: reference.transaction_hash,
         },
         status::Session {
             valid_from: 1,
@@ -228,6 +241,7 @@ enum Outcome {
 
 fn check(
     presentation: &Presentation,
+    disclosed: &Claim<'_>,
     solved: &SolvedStatus,
     issuer: ZkIssuerPublicKey,
     active: &ZkIssuerStatusFeed,
@@ -283,11 +297,13 @@ fn check(
         assert_eq!(verified.bundle_kind(), presentation.kind);
         assert_eq!(verified.status_purpose(), STATUS_PURPOSE);
         let statement = verified.statement();
-        let decoded = bundle.decode_claimed_statement().map_err(api_error)?;
         assert_eq!(statement.issuer(), issuer);
         assert!(statement.persona().is_none());
-        assert_eq!(statement.claim_name_hash(), decoded.claim_name_hash());
-        assert!(statement.claim_value() == decoded.claim_value());
+        assert_eq!(
+            statement.claim_name_hash(),
+            hash(HashLane::Sha256, &[disclosed.name])?
+        );
+        assert!(statement.claim_value() == disclosed.prefix);
         assert_eq!(
             statement.credential_binding(),
             presentation.credential_binding

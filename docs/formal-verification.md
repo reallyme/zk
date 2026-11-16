@@ -261,6 +261,18 @@ lanes, both profiles, and all four stages. It rejects an otherwise exact
 reference with only the lane changed, even when the manifest digest and
 suite agree. Linked verification has its own release evidence.
 
+The reference derives the absence digest by hashing the literal
+`ReallyMe ZK absent transaction data v1` with SHA-256. It uses that
+value to sign and solve all four stages for a request that omits
+transaction data in both lanes and profiles. The paired request with
+transaction data holds the challenge, audience, credential, claim,
+and expiry fixed. Only the transaction field and the expected transcript
+commitments change. Exact verifier admission rejects crossing either
+request or any individual stage. It also rejects presenting the
+absence digest or the all-zero digest as supplied transaction data.
+Each valid request retains the independently expected claim fields
+and its own commitments through the canonical provider report.
+
 Sealed qualification requires paired evidence for all 16 baseline circuits.
 Each record must match the independent constraint record's source closure,
 dependency digest, program bytes, and pinned key for the same reviewed index.
@@ -1814,13 +1826,21 @@ constructs the list tree in leaf order and checks the wallet opening.
 The production Rust verifier receives the exact solved public fields with
 modeled proof verdicts. Matching evidence for either credential and either
 snapshot reaches the issuer authority and preserves the verified claim and
-request commitments. Crossing request challenges fails at request
+request commitments. The returned name hash and exact disclosed bytes
+match the original reference claim. Crossing request challenges fails at request
 admission. Crossing credentials for the same request, issuer, expiry,
 and feed fails before the authority lookup. A valid proof for the other
 snapshot fails when the authority supplies the current root. With the same
 current root, status proofs at age 300 seconds are admitted, while proofs
 one second older or one second ahead of the verifier clock are rejected.
 Every age case independently solves in ACIR with a valid signed interval.
+
+The fifth proof also solves with the independently derived absence
+digest for the same credential, clock, challenge, audience, and status
+root. A fully matched absent-transaction presentation returns the exact
+five-stage result. Moving the fifth proof between the supplied and
+absent transaction cases fails during request admission, before either
+proof verification or the status authority lookup.
 
 Sealed qualification requires all 18 paired records to identify the same
 source closure, dependency digest, program, key, and reviewed index as

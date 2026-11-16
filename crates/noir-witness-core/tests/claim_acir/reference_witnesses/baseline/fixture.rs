@@ -42,6 +42,7 @@ use super::{
 };
 
 pub(super) const ENVELOPE: DigestBytes = [0xcd; 32];
+const ABSENT_TRANSACTION_DOMAIN: &[u8] = b"ReallyMe ZK absent transaction data v1";
 
 type Solved = Result<SerializedWitnessStack, WitnessError>;
 
@@ -63,6 +64,7 @@ pub(super) struct Reference {
     // Public synthetic challenge, audience and transaction hashes.
     #[zeroize(skip)]
     pub(super) request: ZkSessionBinding,
+    pub(super) transaction_hash: DigestBytes,
     issuer: Coordinates,
     subject: Coordinates,
     persona: Coordinates,
@@ -102,7 +104,10 @@ impl Reference {
         let expires = expiry.to_be_bytes();
         let nonce = &request.nonce_hash;
         let audience = &request.audience_hash;
-        let transaction = request.transaction_data_public_input();
+        let transaction = match request.transaction_data_hash {
+            Some(digest) => digest,
+            None => hash(HashLane::Sha256, &[ABSENT_TRANSACTION_DOMAIN])?,
+        };
         let claim_name = hash(HashLane::Sha256, &[claim.name])?;
         let leaf = claim_leaf(lane, &claim_name, claim.prefix, &SALT)?;
         let tree = ReferenceTree::build(lane, [(claim.index, leaf)])?;
@@ -152,6 +157,7 @@ impl Reference {
         Ok(Self {
             expiry,
             request,
+            transaction_hash: transaction,
             issuer,
             subject,
             persona,
@@ -213,7 +219,7 @@ impl Reference {
             ("audience_hash".into(), value(self.request.audience_hash)?),
             (
                 "transaction_data_hash".into(),
-                value(self.request.transaction_data_public_input())?,
+                value(self.transaction_hash)?,
             ),
             ("expiry_unix".into(), uint(self.expiry)),
         ]);
@@ -294,9 +300,7 @@ impl Reference {
             issuer_public_key: public_key(self.issuer),
             challenge_nonce_hash: ChallengeNonceHash::new(self.request.nonce_hash),
             audience_hash: AudienceHash::new(self.request.audience_hash),
-            transaction_data_hash: TransactionDataHash::new(
-                self.request.transaction_data_public_input(),
-            ),
+            transaction_data_hash: TransactionDataHash::new(self.transaction_hash),
             expiry_unix: UnixTimestamp::new(self.expiry),
         }
     }
@@ -358,9 +362,7 @@ impl Reference {
         let session_context = SessionContext {
             challenge_nonce_hash: ChallengeNonceHash::new(self.request.nonce_hash),
             audience_hash: AudienceHash::new(self.request.audience_hash),
-            transaction_data_hash: TransactionDataHash::new(
-                self.request.transaction_data_public_input(),
-            ),
+            transaction_data_hash: TransactionDataHash::new(self.transaction_hash),
             expiry_unix: UnixTimestamp::new(self.expiry),
             session_binding_hash: SessionBindingHash::new(self.session_binding),
         };

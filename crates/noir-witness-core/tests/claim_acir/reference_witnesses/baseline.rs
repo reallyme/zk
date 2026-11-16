@@ -36,6 +36,10 @@ const BINDING: ZkSessionBinding = ZkSessionBinding {
     transaction_data_hash: Some(TRANSACTION),
 };
 const TRANSACTION: DigestBytes = [0x9b; 32];
+const REQUEST_WITHOUT_TRANSACTION_DATA: ZkSessionBinding = ZkSessionBinding {
+    transaction_data_hash: None,
+    ..BINDING
+};
 const EXPIRY: u64 = 0xf1e2_d3c4_b5a6_9788;
 const FIRST_CLOCK: u64 = 1;
 const FIRST_LIVE_EXPIRY: u64 = FIRST_CLOCK + 1;
@@ -117,6 +121,50 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
         poseidon_short.reject_substitutions(&sha_short, &poseidon_full);
 
         let name = hash(HashLane::Sha256, &[short.name])?;
+        let absent_sha = Reference::new(
+            HashLane::Sha256,
+            kind,
+            &keys,
+            short,
+            EXPIRY,
+            REQUEST_WITHOUT_TRANSACTION_DATA,
+        )?;
+        let absent_poseidon = Reference::new(
+            HashLane::Poseidon2,
+            kind,
+            &keys,
+            short,
+            EXPIRY,
+            REQUEST_WITHOUT_TRANSACTION_DATA,
+        )?;
+        assert_eq!(
+            absent_sha.transaction_hash,
+            absent_poseidon.transaction_hash
+        );
+        let without_sha = sha.capture(&absent_sha)?;
+        let without_poseidon = poseidon.capture(&absent_poseidon)?;
+        without_sha.compare(&without_poseidon, Variation::HashLane)?;
+        for (provided, omitted) in [
+            (&sha_short, &without_sha),
+            (&poseidon_short, &without_poseidon),
+        ] {
+            provided.compare(omitted, Variation::TransactionData)?;
+            observations::check_pair(provided, omitted, issuer, name, short.prefix)?;
+            provided.reject_context_substitutions(omitted, "absent transaction data");
+            omitted.reject_context_substitutions(provided, "supplied transaction data");
+            verification::reject_request(omitted, BINDING, issuer)?;
+            verification::reject_request(provided, omitted.request, issuer)?;
+            for digest in [absent_sha.transaction_hash, [0; 32]] {
+                verification::reject_request(
+                    omitted,
+                    ZkSessionBinding {
+                        transaction_data_hash: Some(digest),
+                        ..omitted.request
+                    },
+                    issuer,
+                )?;
+            }
+        }
         for expiry in [0, FIRST_LIVE_EXPIRY, u64::MAX] {
             let left = capture(&sha, short, expiry)?;
             let right = capture(&poseidon, short, expiry)?;
@@ -285,8 +333,12 @@ impl Presentation {
             };
             let mut left = left.inputs.clone();
             let mut right = right.inputs.clone();
-            let challenge = (variation == Variation::Challenge).then_some("challenge");
-            for name in commitments.iter().copied().chain(challenge) {
+            let request_field = match variation {
+                Variation::Challenge => Some("challenge"),
+                Variation::TransactionData => Some("transaction_data_hash"),
+                Variation::HashLane | Variation::Persona => None,
+            };
+            for name in commitments.iter().copied().chain(request_field) {
                 let a = left.remove(name).ok_or_else(fixture_error)?;
                 let b = right.remove(name).ok_or_else(fixture_error)?;
                 assert!(
@@ -369,7 +421,7 @@ impl Presentation {
 
     fn reject_context_substitutions(&self, other: &Self, reason: &str) {
         // Each alternate stage has its own solved witness for the same
-        // issued credential with a different challenge or expiry.
+        // issued credential with a different request context or expiry.
         for &stage in Stage::ALL {
             assert_eq!(
                 self.bundle(self.request, Some((stage, other)))
@@ -387,6 +439,7 @@ enum Variation {
     HashLane,
     Challenge,
     Persona,
+    TransactionData,
 }
 
 fn api_error(error: ZkError) -> ClaimAcirError {

@@ -12,12 +12,46 @@ use reallyme_zk_api::{
     },
     errors::{ZkError, ZkErrorReason},
     keys::ZkIssuerPublicKey,
-    proofs::ZkProofSuite,
+    proofs::{ZkProofSuite, ZkSessionBinding},
 };
 use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 use zeroize::Zeroizing;
 
 use super::{algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage};
+
+pub(super) fn reject_request(
+    presentation: &Presentation,
+    other: ZkSessionBinding,
+    issuer: ZkIssuerPublicKey,
+) -> Result<(), ClaimAcirError> {
+    assert_eq!(
+        presentation
+            .bundle(other, None)
+            .err()
+            .map(|error| error.reason()),
+        Some(ZkErrorReason::BindingMismatch)
+    );
+    let bundle = presentation
+        .bundle(presentation.request, None)
+        .map_err(api_error)?;
+    let clock = presentation
+        .expiry
+        .checked_sub(1)
+        .ok_or_else(super::fixture_error)?;
+    assert_eq!(
+        ZkPresentationBoundClaimBundleVerifyRequest::try_new(
+            &bundle,
+            ZkProofSuite::PRODUCTION,
+            other,
+            &[issuer],
+            clock,
+        )
+        .err()
+        .map(|error| error.reason()),
+        Some(ZkErrorReason::BindingMismatch)
+    );
+    Ok(())
+}
 
 pub(super) fn check_statement(
     presentation: &Presentation,
