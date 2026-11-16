@@ -750,6 +750,29 @@ and generated field checks do not establish whole-message parser behavior
 for arbitrary nested payloads. Replacing the gate's byte comparison with
 length equality in an isolated run failed the acceptance assertion.
 
+### Release metadata and provider envelopes
+
+The capability registry and both release-vector set decoders use the
+streaming canonical comparator before interpreting the generated fields.
+The original input limits, decoding budgets, and metadata checks apply at
+each route. The registry hashes and owns the original canonical bytes.
+Concrete tests require the registry and both vector routes to reject repeated
+format-version fields and overlong encodings of version one.
+
+The top-level provider request and response decoders also compare generated
+bytes in place. The request still holds the generated witness data under
+its erasure guard throughout comparison. Both paths check the measured
+encoded size before comparing the stream. This removes the second
+whole-envelope allocation while retaining the existing decoding budgets.
+Tests reject duplicated and overlong response digest fields. The prepared
+response builder also requires exact canonical presentation bytes, so
+nesting the signed presentation preserves its bytes.
+
+Four Kani harnesses check the shared stream comparison, including chunk
+boundaries, rejection of differing bytes, over-budget encoded sizes, and
+return of the original decoded owner only on an exact match. The concrete
+route tests exercise the generated messages and their domain conversion.
+
 ### Length-delimited fields
 
 Kani checks the pinned Buffa varint decoder against a base-128 integer
@@ -2395,6 +2418,13 @@ and observes identical status lookups for a shared feed. Assigning a
 different trusted locator changes the lookup even when the token binding
 is unchanged.
 
+The Swift and Kotlin prepared-stage provider tests use both disclosure
+modes in both hash lanes. They preserve the mode, selected slot, exact
+circuit, and suite on success. A substituted native slot produces the
+same typed rejection in every case. The Kotlin bridge fixture also
+observes the original serialized request and response arrays after the
+managed call. Both arrays are cleared on success and on rejection.
+
 The observation model checks two presentations. A status authority with
 shared locator values sees the same lookup for the same clock value,
 whether the credential is the same or different. A stable locator assigned
@@ -3185,6 +3215,34 @@ ABI tests passed under Miri with strict provenance. The concurrency argument
 uses the mutex contract and requires callers to end all access to the bytes
 before destruction.
 
+The allocation-erasure test fills an entire output allocation with nonzero
+bytes, then registers a shorter initialized response. A descriptor with a
+substituted length leaves the owner live. Destruction using the original
+descriptor erases the entire capacity before the allocator releases it.
+The test observes initialized storage at deallocation entry and passed
+under Miri with strict provenance.
+
+#### JNI context handoff
+
+Both JNI context creation operations transfer the native context only after
+the Java result array has been allocated and populated successfully. A VM
+exception during allocation or publication destroys the unpublished context
+once and preserves the pending exception. A C++ regression exercises the
+actual JNI handoff with a test JNI function table and observes native
+destruction on both failures and ownership transfer on success. It passed
+with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+On macOS, compile and run this isolated regression with the JDK headers:
+
+```sh
+scratch=$(mktemp -d)
+clang++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
+  -I "$JAVA_HOME/include" -I "$JAVA_HOME/include/darwin" \
+  -I crates/proto-codec/include packages/kotlin/native/tests/context_handoff_test.cc \
+  -o "$scratch/context-handoff"
+"$scratch/context-handoff"
+```
+
 Ten native platform ABI integration tests and the full linked `0.3.2`
 qualification phase passed with Rust AddressSanitizer on macOS arm64. The
 sanitized linked records reconciled with the same compiled report. The Rust
@@ -3296,6 +3354,11 @@ wallet-side response admission. The verifier establishes proof validity
 using the release-approved key for each stage.
 
 ### JavaScript and WebAssembly release vectors
+
+The JavaScript adapter tests observe the caller's witness and the backend's
+copies when the injected prover or verifier throws after receiving input.
+The adapter clears the consumed witness and both backend copies and returns
+only the typed backend failure. The caller retains its original proof.
 
 The optional `bb.js` adapter verified all 42 linked `0.3.2` circuit fixtures
 using the pinned `6.0.0` WebAssembly runtime in Node. The same checks passed

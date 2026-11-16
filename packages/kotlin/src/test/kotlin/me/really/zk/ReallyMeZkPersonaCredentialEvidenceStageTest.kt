@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class ReallyMeZkPersonaCredentialEvidenceStageTest {
     @Test
@@ -137,33 +138,38 @@ class ReallyMeZkPersonaCredentialEvidenceStageTest {
     }
 
     @Test
-    fun dispatchesPersonaCredentialEvidenceStageAndChecksNativeReport() {
-        val bridge = PersonaCredentialEvidenceStageRecordingBridge(matchingStage = true)
-        val provider = ReallyMeZkNativeProvider(7L, bridge)
-        val proof = personaCredentialEvidenceStageProof()
-
-        val report = provider.verifyPersonaCredentialEvidenceStage(proof)
-
-        assertEquals(proof.mode, report.mode)
-        assertEquals(proof.proofSlot, report.proofSlot)
-        assertEquals(proof.circuitRef, report.circuitRef)
-        assertEquals(1, bridge.dispatchCalls)
-    }
-
-    @Test
-    fun rejectsSubstitutedNativeStageReport() {
-        val provider =
-            ReallyMeZkNativeProvider(
-                7L,
-                PersonaCredentialEvidenceStageRecordingBridge(matchingStage = false),
+    fun preparedStageResponsesPreserveMetadataAndClearTransportBuffers() {
+        val publicMode =
+            Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1
+        val privateMode =
+            Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PRIVATE_PERSONA_ONE_TIME_V1
+        val lanes =
+            listOf(
+                Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256,
+                Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_POSEIDON2,
             )
+        val malformed = ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
+        for (mode in listOf(publicMode, privateMode)) {
+            for (lane in lanes) {
+                val proof = personaCredentialEvidenceStageProof(mode, lane)
+                val accepted = PersonaCredentialEvidenceStageRecordingBridge(matchingStage = true)
+                val report = ReallyMeZkNativeProvider(7L, accepted).verifyPersonaCredentialEvidenceStage(proof)
+                assertEquals(proof.mode, report.mode)
+                assertEquals(proof.proofSlot, report.proofSlot)
+                assertEquals(proof.circuitRef, report.circuitRef)
+                assertEquals(proof.proofSuite, report.proofSuite)
+                accepted.assertTransportCleared()
 
-        val error =
-            assertFailsWith<ReallyMeZkProviderException> {
-                provider.verifyPersonaCredentialEvidenceStage(personaCredentialEvidenceStageProof())
+                val rejected = PersonaCredentialEvidenceStageRecordingBridge(matchingStage = false)
+                val error =
+                    assertFailsWith<ReallyMeZkProviderException> {
+                        ReallyMeZkNativeProvider(7L, rejected).verifyPersonaCredentialEvidenceStage(proof)
+                    }
+                assertEquals(malformed.reason, error.reason)
+                assertEquals(malformed.message, error.message)
+                rejected.assertTransportCleared()
             }
-
-        assertEquals(ZkProviderFailureReason.MALFORMED_PROOF, error.reason)
+        }
     }
 
     @Test
@@ -328,22 +334,32 @@ private fun personaCredentialEvidenceStageProveRequest(): ZkPersonaCredentialEvi
     )
 }
 
-private fun personaCredentialEvidenceStageProof(): Manifest.ZkPersonaCredentialEvidenceStageProof {
+private fun personaCredentialEvidenceStageProof(
+    mode: Manifest.ZkPersonaCredentialEvidenceMode =
+        Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1,
+    lane: Manifest.ZkCredentialHashAlgorithm = Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256,
+): Manifest.ZkPersonaCredentialEvidenceStageProof {
+    val stage =
+        if (mode ==
+            Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PRIVATE_PERSONA_ONE_TIME_V1
+        ) {
+            Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PRIVATE_CLAIM
+        } else {
+            Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PUBLIC_CLAIM
+        }
     val reference =
         Manifest.ZkCircuitRef
             .newBuilder()
             .setFamily(Manifest.ZkCircuitFamily.ZK_CIRCUIT_FAMILY_PERSONA_CREDENTIAL_EVIDENCE_V1)
-            .setStage(Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PUBLIC_CLAIM)
-            .setCredentialHashAlgorithm(Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256)
+            .setStage(stage)
+            .setCredentialHashAlgorithm(lane)
             .setCircuitRevision(1)
             .build()
     val inputs =
         Manifest.ZkPersonaCredentialEvidenceRawPublicInputs
             .newBuilder()
-            .setMode(
-                Manifest.ZkPersonaCredentialEvidenceMode
-                    .ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1,
-            ).setProofSlot(
+            .setMode(mode)
+            .setProofSlot(
                 Manifest.ZkPersonaCredentialEvidenceProofSlot
                     .ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_SELECTED_CLAIM,
             ).setCircuitRef(reference)
@@ -372,6 +388,14 @@ private class PersonaCredentialEvidenceStageRecordingBridge(
 ) : ReallyMeZkPlatformNativeBridge {
     var dispatchCalls: Int = 0
         private set
+    private var ownedRequest = byteArrayOf()
+    private var ownedResponse = byteArrayOf()
+
+    fun assertTransportCleared() {
+        assertEquals(1, dispatchCalls)
+        assertTrue(ownedRequest.isNotEmpty() && ownedRequest.all { it == 0.toByte() })
+        assertTrue(ownedResponse.isNotEmpty() && ownedResponse.all { it == 0.toByte() })
+    }
 
     override fun contextCreate(request: ZkNativeContextCreateRequest): ZkNativeContextResult =
         ZkNativeContextResult(statusCode = 0, errorReasonCode = 0, contextHandle = 7L)
@@ -391,6 +415,7 @@ private class PersonaCredentialEvidenceStageRecordingBridge(
             operation.operationCase,
         )
         dispatchCalls += 1
+        ownedRequest = request
         val proof =
             if (prove) {
                 personaCredentialEvidenceStageProof()
@@ -429,7 +454,8 @@ private class PersonaCredentialEvidenceStageRecordingBridge(
                 .setRequestSha256(ByteString.copyFrom(MessageDigest.getInstance("SHA-256").digest(request)))
                 .setResult(result)
                 .build()
-        return ZkNativeDispatchResult(statusCode = 0, errorReasonCode = 0, output = response.toByteArray())
+        ownedResponse = response.toByteArray()
+        return ZkNativeDispatchResult(statusCode = 0, errorReasonCode = 0, output = ownedResponse)
     }
 
     override fun contextDestroy(contextHandle: Long): ZkNativeStatus = ZkNativeStatus(0, 0)

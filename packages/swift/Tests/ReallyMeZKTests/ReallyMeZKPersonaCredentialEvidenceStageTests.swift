@@ -95,29 +95,33 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
     }
   }
 
-  @Test
-  func dispatchesExactPersonaCredentialEvidenceStageAndAdmitsMatchingNativeReport() async throws {
+  @Test(
+    arguments: [
+      Reallyme_Zk_V1_ZkPersonaCredentialEvidenceMode.publicPersonaV1, .privatePersonaOneTimeV1,
+    ], [Reallyme_Zk_V1_ZkCredentialHashAlgorithm.sha256, .poseidon2])
+  func preparedStageReportsPreserveMetadataAndTypedRejection(
+    mode: Reallyme_Zk_V1_ZkPersonaCredentialEvidenceMode,
+    lane: Reallyme_Zk_V1_ZkCredentialHashAlgorithm
+  ) async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let package = personaCredentialEvidenceStageProof()
+    let package = personaCredentialEvidenceStageProof(mode: mode, lane: lane)
 
     let verified = try await provider.verifyPersonaCredentialEvidenceStage(proof: package)
 
     #expect(verified.mode == package.mode)
     #expect(verified.proofSlot == package.proofSlot)
     #expect(verified.circuitRef == package.circuitRef)
+    #expect(verified.proofSuite == package.proofSuite)
     #expect(await transport.operationCases == [.nativePersonaCredentialEvidenceStageVerify])
-  }
 
-  @Test
-  func rejectsSubstitutedNativeStageReport() async throws {
-    let transport = RecordingNativeTransport(evidenceStageResponseMatches: false)
-    let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
+    let substituted = RecordingNativeTransport(evidenceStageResponseMatches: false)
+    let rejecting = try ReallyMeZKNativeProvider(contextHandle: 7, transport: substituted)
 
     await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
-      _ = try await provider.verifyPersonaCredentialEvidenceStage(
-        proof: personaCredentialEvidenceStageProof())
+      _ = try await rejecting.verifyPersonaCredentialEvidenceStage(proof: package)
     }
+    #expect(await substituted.operationCases == [.nativePersonaCredentialEvidenceStageVerify])
   }
 
   @Test
@@ -188,17 +192,20 @@ private func personaCredentialEvidenceStageProveRequest() throws
   )
 }
 
-private func personaCredentialEvidenceStageProof()
+private func personaCredentialEvidenceStageProof(
+  mode: Reallyme_Zk_V1_ZkPersonaCredentialEvidenceMode = .publicPersonaV1,
+  lane: Reallyme_Zk_V1_ZkCredentialHashAlgorithm = .sha256
+)
   -> Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof
 {
   var reference = Reallyme_Zk_V1_ZkCircuitRef()
   reference.family = .personaCredentialEvidenceV1
-  reference.stage = .evidencePublicClaim
-  reference.credentialHashAlgorithm = .sha256
+  reference.stage = mode == .privatePersonaOneTimeV1 ? .evidencePrivateClaim : .evidencePublicClaim
+  reference.credentialHashAlgorithm = lane
   reference.circuitRevision = 1
 
   var inputs = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceRawPublicInputs()
-  inputs.mode = .publicPersonaV1
+  inputs.mode = mode
   inputs.proofSlot = .selectedClaim
   inputs.circuitRef = reference
   inputs.rawFields = Data(repeating: 1, count: 32)
@@ -207,7 +214,7 @@ private func personaCredentialEvidenceStageProof()
   digest.value = Data(repeating: 2, count: 32)
 
   var package = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof()
-  package.mode = .publicPersonaV1
+  package.mode = mode
   package.proofSlot = .selectedClaim
   package.circuitRef = reference
   package.proof = Data(repeating: 3, count: 96)

@@ -317,7 +317,13 @@ test("witness input is validated and cleared on rejection", async () => {
 test("backend failures are typed and never read as verification", async () => {
   resetFakes();
   class ThrowingBackend extends FakeUltraHonkBackend {
-    async verifyProof() {
+    async generateProof(witness) {
+      this.receivedWitness = witness;
+      throw new globalThis.Error("prover detail must not escape");
+    }
+
+    async verifyProof(proofData) {
+      this.receivedProof = proofData.proof;
       throw new globalThis.Error("backend detail must not escape");
     }
   }
@@ -325,10 +331,22 @@ test("backend failures are typed and never read as verification", async () => {
   assert.equal(runtime.success, true);
   const backend = runtime.value.createUltraHonkBackend(ACIR_BYTECODE, ARTIFACT_PIN);
   assert.equal(backend.success, true);
-  assert.deepEqual(await backend.value.verifyProof(validProofData()), {
+  const failingWitness = new Uint8Array([1, 2, 3, 4]);
+  assert.deepEqual(await backend.value.generateProof(failingWitness), {
     success: false,
     reason: ReallyMeZkBbjsErrorReason.BackendFailure,
   });
+  assert.deepEqual(failingWitness, new Uint8Array(4));
+  assert.deepEqual(FakeUltraHonkBackend.instances[0].receivedWitness, new Uint8Array(4));
+
+  const proofData = validProofData();
+  const originalProof = new Uint8Array(proofData.proof);
+  assert.deepEqual(await backend.value.verifyProof(proofData), {
+    success: false,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+  });
+  assert.deepEqual(FakeUltraHonkBackend.instances[0].receivedProof, new Uint8Array(originalProof.length));
+  assert.deepEqual(proofData.proof, originalProof);
 
   resetFakes();
   FakeBarretenberg.failNew = true;

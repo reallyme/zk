@@ -9,7 +9,7 @@
 //! platform adapters do not leave response envelopes in unmanaged scratch
 //! buffers longer than necessary.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{Message, MessageField};
 use reallyme_zk_api::{
     claim_bundle::{
         ZkClaimProofBundleStage, ZkClaimedStatement, ZkPresentationBoundClaimStatement,
@@ -22,6 +22,7 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::artifact::artifact_manifest_from_proto;
+use crate::canonical;
 use crate::common_credential_root::{
     common_credential_root_persona_mode_from_proto, common_credential_root_presentation_from_proto,
     common_credential_root_raw_proof_package_from_proto,
@@ -73,8 +74,6 @@ use status_qualified::{
 };
 
 const ZK_PROTO_RESPONSE_RECURSION_LIMIT: u32 = 32;
-const ZK_PROTO_RESPONSE_UNKNOWN_FIELD_LIMIT: usize = 0;
-const ZK_PROTO_RESPONSE_ELEMENT_MEMORY_LIMIT: usize = MAX_ZK_PROTO_OPERATION_BYTES;
 
 /// Decodes and converts an untrusted binary canonical provider response.
 ///
@@ -97,20 +96,11 @@ const ZK_PROTO_RESPONSE_ELEMENT_MEMORY_LIMIT: usize = MAX_ZK_PROTO_OPERATION_BYT
 /// let _ = reallyme_zk_proto_codec::error::error_from_proto;
 /// ```
 pub fn decode_operation_response(bytes: &[u8]) -> Result<DecodedOperationResponse, ZkError> {
-    if bytes.len() > MAX_ZK_PROTO_OPERATION_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let response = DecodeOptions::new()
-        .with_recursion_limit(ZK_PROTO_RESPONSE_RECURSION_LIMIT)
-        .with_unknown_field_limit(ZK_PROTO_RESPONSE_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(ZK_PROTO_RESPONSE_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_PROTO_OPERATION_BYTES)
-        .decode_from_slice::<pb::ZkProviderOperationResponse>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    let canonical = encode_canonical_response(&response)?;
-    if canonical.as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let response = canonical::decode_generated_bounded::<pb::ZkProviderOperationResponse>(
+        bytes,
+        MAX_ZK_PROTO_OPERATION_BYTES,
+        ZK_PROTO_RESPONSE_RECURSION_LIMIT,
+    )?;
     operation_response_from_proto(response)
 }
 

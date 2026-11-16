@@ -4,7 +4,7 @@
 
 //! Canonical release-wide semantic-capability registry.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{Message, MessageField};
 use reallyme_zk_api::{
     capabilities::circuit_ref_capabilities,
     circuits::ZkCircuitRef,
@@ -15,6 +15,7 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 
 use crate::{
     artifact::{capabilities_to_proto, circuit_ref_to_proto},
+    canonical,
     domain::{capabilities_from_proto, circuit_ref_from_proto_message},
 };
 
@@ -25,8 +26,6 @@ pub const CAPABILITY_REGISTRY_FORMAT_VERSION: u32 = 1;
 pub const MAX_ZK_CAPABILITY_REGISTRY_BYTES: usize = 64 * 1024;
 
 const REGISTRY_RECURSION_LIMIT: u32 = 16;
-const REGISTRY_UNKNOWN_FIELD_LIMIT: usize = 0;
-const REGISTRY_ELEMENT_MEMORY_LIMIT: usize = MAX_ZK_CAPABILITY_REGISTRY_BYTES;
 
 /// Validated canonical registry bytes and their release-wide SHA-256 identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,20 +65,11 @@ pub fn decode_capability_registry(bytes: &[u8]) -> Result<CanonicalCapabilityReg
     if bytes.is_empty() {
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
-    if bytes.len() > MAX_ZK_CAPABILITY_REGISTRY_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-
-    let registry = DecodeOptions::new()
-        .with_recursion_limit(REGISTRY_RECURSION_LIMIT)
-        .with_unknown_field_limit(REGISTRY_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(REGISTRY_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_CAPABILITY_REGISTRY_BYTES)
-        .decode_from_slice::<pb::ZkCapabilityRegistry>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    if registry.encode_to_vec().as_slice() != bytes {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let registry = canonical::decode_generated::<pb::ZkCapabilityRegistry>(
+        bytes,
+        MAX_ZK_CAPABILITY_REGISTRY_BYTES,
+        REGISTRY_RECURSION_LIMIT,
+    )?;
 
     validate_registry(registry)?;
     let mut canonical_bytes = Vec::new();

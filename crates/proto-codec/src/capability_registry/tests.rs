@@ -94,3 +94,26 @@ fn decoder_rejects_malformed_and_oversized_inputs() {
         Some(ZkErrorReason::MessageTooLarge)
     );
 }
+
+#[test]
+fn decoder_rejects_noncanonical_registry_headers_before_metadata_validation() -> Result<(), ZkError>
+{
+    let encoded = registry_to_proto()?.encode_to_vec();
+    let entries = encoded
+        .strip_prefix(&[0x08, 0x01])
+        .ok_or(ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    for header in [[0x08, 0x81, 0x00].as_slice(), &[0x08, 0x01, 0x08, 0x01]] {
+        let input = [header, entries].concat();
+        let merged = buffa::DecodeOptions::new()
+            .decode_from_slice::<super::pb::ZkCapabilityRegistry>(&input)
+            .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+        assert_eq!(merged.encode_to_vec(), encoded);
+        assert_eq!(
+            decode_capability_registry(&input)
+                .err()
+                .map(|error| error.reason()),
+            Some(ZkErrorReason::MalformedProtobuf)
+        );
+    }
+    Ok(())
+}

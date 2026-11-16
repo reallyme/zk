@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{DecodeOptions, EnumValue, MessageField};
+use buffa::{EnumValue, MessageField};
 use reallyme_zk_api::{
     circuits::ZkCircuitRef,
     claim_bundle::{
@@ -22,6 +22,7 @@ use zeroize::Zeroizing;
 use crate::artifact::{
     artifact_manifest_to_proto, circuit_id_to_proto, circuit_ref_to_proto, proof_suite_to_proto,
 };
+use crate::canonical;
 use crate::common_credential_root::{
     common_credential_root_persona_mode_to_proto_public,
     common_credential_root_presentation_to_proto,
@@ -41,6 +42,8 @@ use super::{
     scrub_status_qualified_verification_response, session_binding_to_proto,
     status_qualified_proof_count, status_qualified_statement_to_proto, verified_statement_to_proto,
 };
+
+const PREPARED_PRESENTATION_RECURSION_LIMIT: u32 = 10;
 
 fn common_credential_root_verification_to_proto(
     persona_mode: reallyme_zk_api::common_root::ZkCommonCredentialRootPersonaMode,
@@ -300,18 +303,17 @@ pub fn encode_persona_credential_evidence_presentation_signing_challenge_respons
     )
 }
 
-/// Return the complete holder-signed protobuf presentation after native checks.
+/// Return the complete canonical holder-signed presentation after native checks.
 pub fn encode_persona_credential_evidence_presentation_response(
     request_bytes: &[u8],
     presentation_bytes: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, ZkError> {
-    let presentation = DecodeOptions::new()
-        .with_recursion_limit(10)
-        .with_unknown_field_limit(0)
-        .with_element_memory_limit(MAX_ZK_PROTO_OPERATION_BYTES)
-        .with_max_message_size(MAX_ZK_PROTO_OPERATION_BYTES)
-        .decode_from_slice::<pb::ZkPersonaCredentialEvidencePresentation>(presentation_bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    let presentation = canonical::decode_generated::<pb::ZkPersonaCredentialEvidencePresentation>(
+        presentation_bytes,
+        MAX_ZK_PROTO_OPERATION_BYTES,
+        PREPARED_PRESENTATION_RECURSION_LIMIT,
+    )
+    .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
     encode_success_response(
         request_bytes,
         pb::__buffa::oneof::zk_provider_operation_result::Result::PersonaCredentialEvidencePresentation(

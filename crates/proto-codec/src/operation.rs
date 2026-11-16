@@ -14,6 +14,7 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use zeroize::Zeroizing;
 
 use crate::binding::session_binding_from_proto_message;
+use crate::canonical;
 use crate::common_credential_root::{
     common_credential_root_join_policy_from_proto, common_credential_root_presentation_from_proto,
 };
@@ -178,8 +179,8 @@ pub fn decode_operation_request(bytes: &[u8]) -> Result<ZkProviderOperation, ZkE
         .decode_from_slice::<pb::ZkProviderOperationRequest>(bytes)
         .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
     let request = OperationRequestGuard::new(request);
-    let canonical = encode_canonical_operation(request.as_ref())?;
-    if canonical.as_slice() != bytes {
+    if !canonical::matches_generated_bounded(request.as_ref(), bytes, MAX_ZK_PROTO_OPERATION_BYTES)?
+    {
         return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
     }
 

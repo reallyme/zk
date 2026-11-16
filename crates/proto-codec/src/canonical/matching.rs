@@ -13,7 +13,7 @@ pub(crate) fn matches(message: &impl Message, original: &[u8]) -> bool {
     matches_bounded(message, original, usize::MAX).is_ok_and(core::convert::identity)
 }
 
-pub(super) fn matches_bounded(
+pub(crate) fn matches_bounded(
     message: &impl Message,
     original: &[u8],
     maximum: usize,

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm,
     claim_bundle::ZkClaimProofBundleKind,
@@ -15,6 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     binding::session_binding_from_proto_message,
+    canonical,
     domain::{
         bundle_kind_from_family, bundle_kind_from_proto, circuit_id_from_proto,
         circuit_ref_from_proto_message, credential_hash_algorithm_from_proto,
@@ -27,8 +28,7 @@ use crate::{
 use super::{
     ExpectedBundleProofShape, ExpectedProvingOutcome, ExpectedStageProofShape, ProvingVector,
     ProvingVectorMutation, ProvingVectorSet, MAX_PROVING_VECTORS, MAX_ZK_PROVING_VECTOR_SET_BYTES,
-    PRODUCTION_STAGE_COUNT, PROVING_VECTOR_FORMAT_VERSION, VECTOR_ELEMENT_MEMORY_LIMIT,
-    VECTOR_RECURSION_LIMIT, VECTOR_UNKNOWN_FIELD_LIMIT,
+    PRODUCTION_STAGE_COUNT, PROVING_VECTOR_FORMAT_VERSION, VECTOR_RECURSION_LIMIT,
 };
 
 /// Decodes untrusted canonical binary proving-vector bytes.
@@ -36,24 +36,11 @@ pub fn decode_proving_vector_set(bytes: &[u8]) -> Result<ProvingVectorSet, ZkErr
     if bytes.is_empty() {
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
-    if bytes.len() > MAX_ZK_PROVING_VECTOR_SET_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-
-    let vector_set = DecodeOptions::new()
-        .with_recursion_limit(VECTOR_RECURSION_LIMIT)
-        .with_unknown_field_limit(VECTOR_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(VECTOR_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_PROVING_VECTOR_SET_BYTES)
-        .decode_from_slice::<pb::ZkProvingVectorSet>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-
-    let canonical = Zeroizing::new(vector_set.encode_to_vec());
-    let is_canonical = canonical.as_slice() == bytes;
-    if !is_canonical {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
-
+    let vector_set = canonical::decode_generated::<pb::ZkProvingVectorSet>(
+        bytes,
+        MAX_ZK_PROVING_VECTOR_SET_BYTES,
+        VECTOR_RECURSION_LIMIT,
+    )?;
     vector_set_from_proto(vector_set)
 }
 

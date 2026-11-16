@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use reallyme_zk_api::{
     circuits::ZkCredentialHashAlgorithm,
     claim_bundle::{ZkClaimProofBundleKind, ZkClaimProofBundleStage},
@@ -13,6 +13,7 @@ use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use zeroize::Zeroizing;
 
 use crate::{
+    canonical,
     domain::{
         bundle_kind_from_family, bundle_kind_from_proto, credential_hash_algorithm_from_proto,
         proof_suite_from_proto,
@@ -27,9 +28,8 @@ use crate::{
 use super::{
     verification_request_sha256, ExpectedVerificationOutcome, VerificationVector,
     VerificationVectorMutation, VerificationVectorSet, ARTIFACTS_PER_VECTOR_SET,
-    MAX_ZK_VERIFICATION_VECTOR_SET_BYTES, VERIFICATION_VECTOR_ELEMENT_MEMORY_LIMIT,
-    VERIFICATION_VECTOR_FORMAT_VERSION, VERIFICATION_VECTOR_RECURSION_LIMIT,
-    VERIFICATION_VECTOR_UNKNOWN_FIELD_LIMIT,
+    MAX_ZK_VERIFICATION_VECTOR_SET_BYTES, VERIFICATION_VECTOR_FORMAT_VERSION,
+    VERIFICATION_VECTOR_RECURSION_LIMIT,
 };
 
 /// Decodes untrusted canonical binary verification-vector bytes.
@@ -37,21 +37,11 @@ pub fn decode_verification_vector_set(bytes: &[u8]) -> Result<VerificationVector
     if bytes.is_empty() {
         return Err(ZkError::new(ZkErrorReason::EmptyInput));
     }
-    if bytes.len() > MAX_ZK_VERIFICATION_VECTOR_SET_BYTES {
-        return Err(ZkError::new(ZkErrorReason::MessageTooLarge));
-    }
-    let vector_set = DecodeOptions::new()
-        .with_recursion_limit(VERIFICATION_VECTOR_RECURSION_LIMIT)
-        .with_unknown_field_limit(VERIFICATION_VECTOR_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(VERIFICATION_VECTOR_ELEMENT_MEMORY_LIMIT)
-        .with_max_message_size(MAX_ZK_VERIFICATION_VECTOR_SET_BYTES)
-        .decode_from_slice::<pb::ZkVerificationVectorSet>(bytes)
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    let canonical = Zeroizing::new(vector_set.encode_to_vec());
-    let is_canonical = canonical.as_slice() == bytes;
-    if !is_canonical {
-        return Err(ZkError::new(ZkErrorReason::MalformedProtobuf));
-    }
+    let vector_set = canonical::decode_generated::<pb::ZkVerificationVectorSet>(
+        bytes,
+        MAX_ZK_VERIFICATION_VECTOR_SET_BYTES,
+        VERIFICATION_VECTOR_RECURSION_LIMIT,
+    )?;
     vector_set_from_proto(vector_set)
 }
 

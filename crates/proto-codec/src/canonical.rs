@@ -9,6 +9,7 @@ mod matching;
 
 #[cfg(any(feature = "native", feature = "wasm"))]
 pub(crate) use matching::matches as matches_generated;
+pub(crate) use matching::matches_bounded as matches_generated_bounded;
 
 pub(crate) const EXACT_MESSAGE_RECURSION_LIMIT: u32 = 16;
 const EXACT_MESSAGE_UNKNOWN_FIELD_LIMIT: usize = 0;

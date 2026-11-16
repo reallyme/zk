@@ -96,14 +96,18 @@ jlongArray make_context_result(JNIEnv *env,
       handle,
   };
   jlongArray result = env->NewLongArray(3);
-  if (result == nullptr) {
-    if (context != nullptr) {
-      reallyme_zk_platform_context_destroy(context);
+  if (result != nullptr) {
+    env->SetLongArrayRegion(result, 0, 3, fields);
+    if (env->ExceptionCheck() == JNI_FALSE) {
+      return result;
     }
-    return nullptr;
   }
-  env->SetLongArrayRegion(result, 0, 3, fields);
-  return result;
+  // Java only owns the handle after the array write succeeds. Drop the
+  // unpublished context without clearing the VM's pending exception.
+  if (context != nullptr) {
+    reallyme_zk_platform_context_destroy(context);
+  }
+  return nullptr;
 }
 
 bool copy_byte_array(JNIEnv *env,

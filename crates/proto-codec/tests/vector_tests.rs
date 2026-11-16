@@ -425,14 +425,20 @@ fn every_stage_negative_mutation_returns_its_exact_typed_error() -> Result<(), Z
 }
 
 #[test]
-fn duplicate_wire_encoding_is_rejected_as_noncanonical() -> Result<(), ZkError> {
-    let mut encoded = valid_vector_set()?.encode_to_vec();
-    encoded.extend_from_slice(&[0x08, 0x01]);
-    let reason = decode_proving_vector_set(&encoded)
-        .err()
-        .map(|error| error.reason());
-
-    assert_eq!(reason, Some(ZkErrorReason::MalformedProtobuf));
+fn wire_header_aliases_are_rejected_as_noncanonical() -> Result<(), ZkError> {
+    let encoded = valid_vector_set()?.encode_to_vec();
+    let vectors = encoded
+        .strip_prefix(&[0x08, 0x01])
+        .ok_or(ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    for header in [[0x08, 0x81, 0x00].as_slice(), &[0x08, 0x01, 0x08, 0x01]] {
+        let input = [header, vectors].concat();
+        assert_eq!(
+            decode_proving_vector_set(&input)
+                .err()
+                .map(|error| error.reason()),
+            Some(ZkErrorReason::MalformedProtobuf)
+        );
+    }
     Ok(())
 }
 

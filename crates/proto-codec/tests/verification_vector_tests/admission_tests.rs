@@ -23,19 +23,25 @@ use reallyme_zk_proto_codec::{
 use super::{circuit_ref, error_response, success_response, vector_set};
 
 #[test]
-fn duplicate_wire_encoding_is_rejected_as_noncanonical() -> Result<(), ZkError> {
-    let mut encoded = vector_set(
+fn wire_header_aliases_are_rejected_as_noncanonical() -> Result<(), ZkError> {
+    let encoded = vector_set(
         pb::ZkVerificationVectorMutation::ZK_VERIFICATION_VECTOR_MUTATION_NONE,
         success_response(false),
         false,
     )?
     .encode_to_vec();
-    encoded.extend_from_slice(&[0x08, 0x01]);
-    let reason = decode_verification_vector_set(&encoded)
-        .err()
-        .map(|error| error.reason());
-
-    assert_eq!(reason, Some(ZkErrorReason::MalformedProtobuf));
+    let vectors = encoded
+        .strip_prefix(&[0x08, 0x01])
+        .ok_or(ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    for header in [[0x08, 0x81, 0x00].as_slice(), &[0x08, 0x01, 0x08, 0x01]] {
+        let input = [header, vectors].concat();
+        assert_eq!(
+            decode_verification_vector_set(&input)
+                .err()
+                .map(|error| error.reason()),
+            Some(ZkErrorReason::MalformedProtobuf)
+        );
+    }
     Ok(())
 }
 

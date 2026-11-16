@@ -39,8 +39,8 @@ use reallyme_zk_proto_codec::error::error_to_proto;
 use reallyme_zk_proto_codec::result::{
     decode_operation_response, encode_artifact_manifest_response,
     encode_claim_proof_bundle_response, encode_claim_proof_bundle_verification_response,
-    encode_operation_failure_response, encode_stage_proof_response,
-    encode_stage_verification_response, ZkProviderOperationOutcome,
+    encode_operation_failure_response, encode_persona_credential_evidence_presentation_response,
+    encode_stage_proof_response, encode_stage_verification_response, ZkProviderOperationOutcome,
     ZkProviderOperationResult as DomainResult,
 };
 
@@ -354,6 +354,62 @@ fn canonical_typed_error_bytes_decode_to_domain() -> Result<(), ZkError> {
         }
         ZkProviderOperationOutcome::Success(_) => Err(ZkError::new(ZkErrorReason::BackendFailure)),
     }
+}
+
+#[test]
+fn provider_failure_rejects_noncanonical_response_digest_fields() -> Result<(), ZkError> {
+    let response = encode_operation_failure_response(
+        b"synthetic request",
+        ZkError::new(ZkErrorReason::MalformedProtobuf),
+    )?;
+    let body = response
+        .strip_prefix(&[0x0a])
+        .ok_or(ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    const DIGEST_FIELD_BYTES: usize = 34;
+    let digest_field = response
+        .get(..DIGEST_FIELD_BYTES)
+        .ok_or(ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    for alias in [
+        [&[0x8a, 0x00], body].concat(),
+        [digest_field, response.as_slice()].concat(),
+    ] {
+        assert_eq!(
+            decode_operation_response(&alias)
+                .err()
+                .map(|error| error.reason()),
+            Some(ZkErrorReason::MalformedProtobuf)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn prepared_response_encoder_requires_exact_presentation_bytes() -> Result<(), ZkError> {
+    let presentation = [0x08, 0x01];
+    let encoded = encode_persona_credential_evidence_presentation_response(
+        b"synthetic request",
+        &presentation,
+    )?;
+    let response = buffa::DecodeOptions::new()
+        .decode_from_slice::<ZkProviderOperationResponse>(&encoded)
+        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    let Some(Outcome::Result(success)) = response.outcome.as_ref() else {
+        return Err(ZkError::new(ZkErrorReason::MissingOperation));
+    };
+    let Some(ProtoResult::PersonaCredentialEvidencePresentation(decoded)) = success.result.as_ref()
+    else {
+        return Err(ZkError::new(ZkErrorReason::MissingOperation));
+    };
+    assert_eq!(decoded.encode_to_vec(), presentation);
+    for alias in [[0x08, 0x81, 0x00].as_slice(), &[0x08, 0x01, 0x08, 0x01]] {
+        assert_eq!(
+            encode_persona_credential_evidence_presentation_response(b"synthetic request", alias)
+                .err()
+                .map(|error| error.reason()),
+            Some(ZkErrorReason::MalformedProtobuf)
+        );
+    }
+    Ok(())
 }
 
 #[test]
