@@ -14,6 +14,12 @@ const vectorsPerSet = "18";
 const compactProfiles = new Set(["credential_subject_claim_v1", "private_persona_claim_v1"]);
 const compactStages = new Set(["session", "credential_envelope", "credential_root", "claim"]);
 const lanes = new Set(["poseidon2", "sha256"]);
+const baselineCoordinates = new Set([...lanes].flatMap((lane) => [...compactProfiles].flatMap((profile) =>
+  [...compactStages].map((stage) => `${lane}:${profile}:${stage}:v1`))));
+const statusQualifiedCoordinates = new Set([
+  ...baselineCoordinates,
+  ...[...lanes].map((lane) => `${lane}:common_credential_root_v1:issuer_credential_status:v1`),
+]);
 
 function records(text) {
   return text.trimEnd().split("\n").map((row) => row.split("\t"));
@@ -35,7 +41,10 @@ export function parseObligations(text) {
 
 export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha256, obligations) {
   const constraints = new Map();
-  const pairedBaseline = new Map();
+  const pairedScopes = new Map([
+    ["baseline-paired", { coordinates: baselineCoordinates, evidence: new Map() }],
+    ["status-qualified-paired", { coordinates: statusQualifiedCoordinates, evidence: new Map() }],
+  ]);
   const diagnostics = new Set();
   const linkedCircuits = new Map();
   const verifiedVectors = new Set();
@@ -60,27 +69,23 @@ export function reconcileEvidence(acir, linked, indexSha256, nargoSha256, bbSha2
       diagnostics.add(obligation);
     } else {
       if (!digest.test(key)) return false;
-      const evidence = { closure, dependencies, program, key };
-      if (scope === "baseline-paired") {
-        const [, profile, stage] = circuit.split(":");
-        if (!compactProfiles.has(profile) || !compactStages.has(stage) || pairedBaseline.has(circuit)) {
-          return false;
-        }
-        pairedBaseline.set(circuit, evidence);
-      } else {
-        if (constraints.has(circuit)) return false;
-        constraints.set(circuit, evidence);
-      }
+      const paired = pairedScopes.get(scope);
+      if (paired && !paired.coordinates.has(circuit)) return false;
+      const destination = paired?.evidence ?? constraints;
+      if (destination.has(circuit)) return false;
+      destination.set(circuit, { closure, dependencies, program, key });
     }
   }
   if (remaining.size !== 0) return false;
-  // The paired run supplements the independent constraint checks. Both must
-  // identify the same artifact and source closure for each compact circuit.
-  if (pairedBaseline.size !== compactProfiles.size * compactStages.size * lanes.size) return false;
-  for (const [circuit, paired] of pairedBaseline) {
-    const primary = constraints.get(circuit);
-    if (!primary || primary.closure !== paired.closure || primary.dependencies !== paired.dependencies ||
-        primary.program !== paired.program || primary.key !== paired.key) return false;
+  // Every paired run and independent constraint check must identify the
+  // same artifact and source closure, including the fifth status circuit.
+  for (const { coordinates, evidence } of pairedScopes.values()) {
+    if (evidence.size !== coordinates.size) return false;
+    for (const [circuit, paired] of evidence) {
+      const primary = constraints.get(circuit);
+      if (!primary || primary.closure !== paired.closure || primary.dependencies !== paired.dependencies ||
+          primary.program !== paired.program || primary.key !== paired.key) return false;
+    }
   }
   for (const row of records(linked)) {
     if (row[0] === "vectors-v1") {

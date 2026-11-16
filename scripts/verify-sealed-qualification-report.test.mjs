@@ -33,7 +33,7 @@ for (const obligation of obligations) {
     : key;
   acir.push(["acir-v1", scope, circuit, nargo, other, other, program, index,
     diagnostic ? "outside-index" : circuitKey].join("\t"));
-  if (!diagnostic && scope !== "baseline-paired") {
+  if (!diagnostic && scope !== "baseline-paired" && scope !== "status-qualified-paired") {
     linked.push(["linked-v1", circuit, index, other, program, circuitKey, other, other, other, bb].join("\t"));
   }
 }
@@ -48,8 +48,31 @@ function check(acirRows, linkedRows) {
 }
 
 test("complete evidence joins by check scope, coordinate, index, program, and key", () => {
-  assert.equal(obligations.size, 66);
+  assert.equal(obligations.size, 84);
   assert.equal(check([...acir].reverse(), [...linked].reverse()), true);
+});
+
+test("the fifth status circuit requires separate paired evidence for the same reviewed artifact", () => {
+  for (const lane of ["sha256", "poseidon2"]) {
+    const circuit = `${lane}:common_credential_root_v1:issuer_credential_status:v1`;
+    const obligation = `status-qualified-paired\t${circuit}`;
+    const isPairedStatus = (row) => row.startsWith(`acir-v1\t${obligation}\t`);
+    const remaining = new Set(obligations);
+    assert.equal(remaining.delete(obligation), true);
+    const withoutStatus = acir.filter((row) => !isPairedStatus(row));
+    assert.equal(reconcileEvidence(
+      withoutStatus.join("\n"), linked.join("\n"), index, nargo, bb, remaining,
+    ), false, lane);
+    for (const field of [4, 5, 6, 8]) {
+      const changed = acir.map((row) => {
+        if (!isPairedStatus(row)) return row;
+        const fields = row.split("\t");
+        fields[field] = privateClaimKey;
+        return fields.join("\t");
+      });
+      assert.equal(check(changed, linked), false, `${lane} field ${field}`);
+    }
+  }
 });
 
 test("linked prepared mode pairs require equal inputs and distinct keys within each lane", () => {

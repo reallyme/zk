@@ -30,7 +30,7 @@ mod attestation;
 #[path = "common_root/claim.rs"]
 mod claim;
 #[path = "common_root/issuer_status.rs"]
-mod issuer_status;
+pub(super) mod issuer_status;
 #[path = "common_root/lineage.rs"]
 mod lineage;
 #[path = "common_root/paired.rs"]

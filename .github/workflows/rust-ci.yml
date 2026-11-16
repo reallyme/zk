@@ -1119,6 +1119,10 @@ jobs:
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" baseline-paired
 
+      - name: Check paired five-stage status-qualified statements across hash lanes
+        working-directory: zk
+        run: scripts/check-claim-acir.sh "$NARGO" status-qualified-paired
+
       - name: Verify compiled four-claim authorization, ordering, and membership
         working-directory: zk
         run: scripts/check-claim-acir.sh "$NARGO" bundle

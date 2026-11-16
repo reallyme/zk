@@ -44,36 +44,17 @@ fn issuer_status_proof_time_requires_every_timestamp_to_be_in_the_inclusive_wind
 #[kani::proof]
 #[kani::unwind(35)]
 fn authenticated_feed_must_match_every_claimed_field_and_policy_purpose() {
-    let (original, substitute): ([u8; 32], [u8; 32]) = kani::any();
-    let candidate_field: u8 = kani::any();
-    kani::assume(candidate_field < 3);
-    let mut claimed = feed();
-    let mut current = feed();
-    match candidate_field {
-        0 => {
-            claimed.root = original;
-            current.root = substitute;
-        }
-        1 => {
-            claimed.list_id = original;
-            current.list_id = substitute;
-        }
-        _ => {
-            claimed.url_hash = original;
-            current.url_hash = substitute;
-        }
-    }
-    let (claimed_length, reported_length): (u64, u64) = kani::any();
-    claimed.length = claimed_length;
-    current.length = reported_length;
-    claimed.purpose = purpose();
-    current.purpose = purpose();
+    let claimed = arbitrary_feed();
+    let current = arbitrary_feed();
     let required_purpose = purpose();
 
-    let expected = original == substitute
-        && claimed_length == reported_length
-        && claimed.purpose == current.purpose
-        && claimed.purpose == required_purpose;
+    let root_matches = claimed.root == current.root;
+    let list_matches = claimed.list_id == current.list_id;
+    let location_matches = claimed.url_hash == current.url_hash;
+    let length_matches = claimed.length == current.length;
+    let purpose_matches = claimed.purpose == current.purpose && claimed.purpose == required_purpose;
+    let expected =
+        root_matches && list_matches && location_matches && length_matches && purpose_matches;
     let statement = Statement::from_parts(ISSUER, 0, [0; 32], claimed, 1);
     let result = statement.validate_authenticated_feed(&current, 1, required_purpose);
     assert_eq!(
@@ -85,10 +66,57 @@ fn authenticated_feed_must_match_every_claimed_field_and_policy_purpose() {
         }
     );
     kani::cover!(result.is_ok() && required_purpose == Purpose::Suspension);
-    kani::cover!(original != substitute && result.is_err() && candidate_field == 0);
-    kani::cover!(original != substitute && result.is_err() && candidate_field == 1);
-    kani::cover!(original != substitute && result.is_err() && candidate_field == 2);
-    kani::cover!(original == substitute && claimed_length != reported_length && result.is_err());
+    kani::cover!(
+        !root_matches
+            && list_matches
+            && location_matches
+            && length_matches
+            && purpose_matches
+            && result.is_err()
+    );
+    kani::cover!(
+        root_matches
+            && !list_matches
+            && location_matches
+            && length_matches
+            && purpose_matches
+            && result.is_err()
+    );
+    kani::cover!(
+        root_matches
+            && list_matches
+            && !location_matches
+            && length_matches
+            && purpose_matches
+            && result.is_err()
+    );
+    kani::cover!(
+        root_matches
+            && list_matches
+            && location_matches
+            && !length_matches
+            && purpose_matches
+            && result.is_err()
+    );
+    kani::cover!(
+        root_matches
+            && list_matches
+            && location_matches
+            && length_matches
+            && !purpose_matches
+            && result.is_err()
+    );
+    kani::cover!(!root_matches && !list_matches && !location_matches && result.is_err());
+}
+
+fn arbitrary_feed() -> Feed {
+    Feed {
+        root: kani::any(),
+        length: kani::any(),
+        list_id: kani::any(),
+        url_hash: kani::any(),
+        purpose: purpose(),
+    }
 }
 
 fn feed() -> Feed {

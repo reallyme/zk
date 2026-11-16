@@ -23,6 +23,8 @@ use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 mod fixture;
 #[path = "baseline/observations.rs"]
 mod observations;
+#[path = "baseline/status_qualified.rs"]
+mod status_qualified;
 #[path = "baseline/verification.rs"]
 mod verification;
 

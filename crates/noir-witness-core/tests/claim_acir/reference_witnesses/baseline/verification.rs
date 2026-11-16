@@ -93,14 +93,7 @@ pub(super) fn verify_at(
     name: DigestBytes,
     value: &[u8],
 ) -> Result<ZkPresentationBoundClaimBundleVerification, ClaimAcirError> {
-    let mut verifier = CapturedWitnessVerifier {
-        presentation,
-        bundle: request.bundle(),
-        trusted_issuers: request.trusted_issuers(),
-        now: request.verification_time_unix(),
-        proof_result: Ok(()),
-        called: AtomicBool::new(false),
-    };
+    let mut verifier = CapturedWitnessVerifier::new(presentation, request);
     let verified =
         verify_presentation_bound_claim_bundle_with(&verifier, request).map_err(api_error)?;
     assert!(*verifier.called.get_mut());
@@ -140,13 +133,33 @@ pub(super) fn verify_at(
 // Keep the captured ACIR bytes independent of the bundle under verification.
 // This models the proof verdict and tests the API's handoff and result. The
 // linked release gate separately verifies generated Barretenberg proofs.
-struct CapturedWitnessVerifier<'a> {
+pub(super) struct CapturedWitnessVerifier<'a> {
     presentation: &'a Presentation,
     bundle: &'a ZkClaimProofBundle,
     trusted_issuers: &'a [ZkIssuerPublicKey],
     now: u64,
     proof_result: Result<(), ZkError>,
     called: AtomicBool,
+}
+
+impl<'a> CapturedWitnessVerifier<'a> {
+    pub(super) fn new(
+        presentation: &'a Presentation,
+        request: ZkPresentationBoundClaimBundleVerifyRequest<'a>,
+    ) -> Self {
+        Self {
+            presentation,
+            bundle: request.bundle(),
+            trusted_issuers: request.trusted_issuers(),
+            now: request.verification_time_unix(),
+            proof_result: Ok(()),
+            called: AtomicBool::new(false),
+        }
+    }
+
+    pub(super) fn was_called(&self) -> bool {
+        self.called.load(Ordering::Relaxed)
+    }
 }
 
 impl ZkPresentationBoundClaimBundleVerifier for CapturedWitnessVerifier<'_> {

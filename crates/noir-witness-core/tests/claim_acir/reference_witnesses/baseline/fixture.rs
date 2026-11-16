@@ -41,7 +41,7 @@ use super::{
     fixture_error, hash, ClaimAcirError, DigestBytes, HashLane, Kind, Program, Reason, Stage,
 };
 
-const ENVELOPE: DigestBytes = [0xcd; 32];
+pub(super) const ENVELOPE: DigestBytes = [0xcd; 32];
 
 type Solved = Result<SerializedWitnessStack, WitnessError>;
 
@@ -74,7 +74,7 @@ pub(super) struct Reference {
     root_sig: [u8; SIGNATURE_BYTES],
     subject_sig: [u8; SIGNATURE_BYTES],
     persona_link_sig: [u8; SIGNATURE_BYTES],
-    root: DigestBytes,
+    pub(super) root: DigestBytes,
     path: ClaimPath,
     claim_name: DigestBytes,
     padded: [u8; MAX_VALUE],

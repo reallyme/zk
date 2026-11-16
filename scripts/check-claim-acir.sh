@@ -37,7 +37,7 @@ case "$scope" in
     test_filter=private_persona_acir_
     expected_tests=2
     ;;
-  baseline-paired)
+  baseline-paired|status-qualified-paired)
     circuits=(
       credential_subject_claim_v1/session
       credential_subject_claim_v1/credential_envelope
@@ -48,7 +48,12 @@ case "$scope" in
       private_persona_claim_v1/credential_root
       private_persona_claim_v1/claim
     )
-    test_filter=baseline_paired_acir_
+    if [[ "$scope" == status-qualified-paired ]]; then
+      circuits+=(common_credential_root_v1/issuer_credential_status)
+      test_filter=status_qualified_paired_acir_
+    else
+      test_filter=baseline_paired_acir_
+    fi
     expected_tests=1
     ;;
   bundle|bundle-hash)
@@ -90,7 +95,7 @@ case "$scope" in
     test_filter=common_root_acir_
     expected_tests=3
     ;;
-  *) fail 'scope must be claim, split-authorization, private-claim, baseline-paired, bundle, bundle-hash, prepared, or common-root' ;;
+  *) fail 'scope must be claim, split-authorization, private-claim, baseline-paired, status-qualified-paired, bundle, bundle-hash, prepared, or common-root' ;;
 esac
 
 if [[ "$nargo" == --list-circuits ]]; then

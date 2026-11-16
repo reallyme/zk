@@ -65,7 +65,7 @@ The acceptance conditions below are in addition to exact proof verification.
 | Entry point and result | Required statement | Compiled scopes and acceptance evidence |
 | --- | --- | --- |
 | `verify_presentation_bound_claim_bundle_with` returns `ZkPresentationBoundClaimBundleVerification` | The issuer-authorized claim value opens to the credential's claims root. The session, credential envelope, credential root, and claim stages agree on the cryptographic bindings for the requested presentation. The result carries the verified claim and presentation bindings. | `claim`, `private-claim`, `split-authorization`, `common-root` for the private session, and `baseline-paired`. Rust checks exact four-stage dispatch, nonce, audience, transaction data, issuer, and presentation expiry. [Claim bundle verifier](#rust-claim-bundle-verifier) |
-| `verify_status_qualified_claim_proof_bundle_with` returns a `ZkVerifiedClaimStatement` through its verification result | The four-stage statement and the issuer credential status proof identify the same credential and issuer. Its signed validity and status pointer agree with the verification clock, required purpose, and authenticated current feed. | Baseline scopes plus `common-root` for issuer credential status. Rust checks the five-proof handoff, the shared credential binding, and the feed match. The authority owns signature and rollback-floor admission. OpenID4VP owns nonce consumption and commits the result for the active session. [Authenticated response-code recovery](#authenticated-response-code-recovery) |
+| `verify_status_qualified_claim_proof_bundle_with` returns a `ZkVerifiedClaimStatement` through its verification result | The four-stage statement and the issuer credential status proof identify the same credential and issuer. Its signed validity and status pointer agree with the verification clock, required purpose, and authenticated current feed. | Baseline scopes, `common-root` for issuer credential status, and `status-qualified-paired` for all five stages together. Rust checks the five-proof handoff, the shared credential binding, and the feed match. The authority owns signature and rollback-floor admission. OpenID4VP owns nonce consumption and commits the result for the active session. [Paired status-qualified claim presentations](#paired-status-qualified-claim-presentations) · [Authenticated response-code recovery](#authenticated-response-code-recovery) |
 | `verify_common_credential_root_with` returns `ZkCommonCredentialRootVerification` | The root, two credential roles, persona and session agree with the active request and the verifier's authenticated status values. Each role has a coherent lineage, claim, and issuer status proof. The result certifies the joined evidence for the selected mode and suite. | `common-root` checks the seven raw circuits per lane and the compact private session. Rust checks all nine slots, accounting for the repeated role circuits, and joins their authenticated public values. [Nine-slot verification](#nine-slot-common-credential-root-verification) · [Cross-slot joins](#common-credential-root-cross-slot-joins) |
 | `verify_persona_credential_evidence_presentation_with` verifies a prepared presentation | The issuer envelope, claim root, signed validity, selected claim, and current-state proofs bind the same credential and token interval. Holder authentication covers the verifier's request and the original proof envelopes. The request's replay key is consumed before the verifier returns success. | `prepared` covers six circuits per lane, including both selected-claim modes. Rust checks five-stage dispatch, credential and status joins, original envelope ownership, holder authentication, and replay handoff. [Token joins](#prepared-credential-token-joins) · [Presentation admission](#prepared-presentation-admission) |
 
@@ -573,7 +573,7 @@ index and verification-key digests when the record is bound to a release.
 Scope names correspond to the checks described above. The four-claim scopes
 cover diagnostic circuits and record `outside-index` for the key.
 
-Run all eight scopes against a complete sealed candidate using its
+Run all nine scopes against a complete sealed candidate using its
 independently reviewed index digest.
 
 ```sh
@@ -597,7 +597,7 @@ bash scripts/check-sealed-release-qualification.sh /absolute/path/to/toolchain \
   /absolute/path/to/sealed-release RELEASE_VERSION REVIEWED_INDEX_SHA256
 ```
 
-The qualification first runs the eight constraint scopes. It then executes
+The qualification first runs the nine constraint scopes. It then executes
 all 18 shipped verification cases for each of the four compact bundle sets.
 The linked production verifier must reproduce the full declared success
 report or the exact typed rejection for each case. Each `vectors-v1`
@@ -618,18 +618,25 @@ proof, fixture, and Barretenberg executable digests. The qualification emits
 the report only after each of the 42 records joins the compiled checks on
 the index, circuit, program, and key. Reconciliation requires every exact
 circuit and check scope emitted by `check-sealed-release-acir.sh
---list-obligations`, including all 16 paired baseline checks and eight
-diagnostic checks, as well as all four linked vector sets.
+--list-obligations`, including all 16 paired baseline records, 18 paired
+status-qualified records, and eight diagnostic records, as well as all
+four linked vector sets.
 The report contains digests of the synthetic proofs and public inputs.
 The witness remains in memory.
 
-The retained `0.3.2` candidate passed local qualification with index SHA-256
+An earlier local qualification of the retained `0.3.2` candidate used index SHA-256
 `fe284c6e0b1095bb50bf3113a99e8035136c906ad9ceb3f544b16cf853ab422b`.
 The report reconciled 66 compiled records across eight scopes, 42 linked
 circuit records, and four vector sets with 72 cases. With the pinned tools
 already installed, compiled checking took 14 minutes 39 seconds and the
 overlapping linked run took 4 minutes 15 seconds on macOS arm64. These
 measurements cover local execution with warm build artifacts.
+
+The expanded local reconciliation for the same index included 84 compiled
+records across nine scopes and retained the 42 linked circuit records.
+The paired status-qualified, baseline, common-root, and prepared scopes
+ran again against the reviewed artifacts. The linked verifier also
+replayed all 72 shipped cases from the same index.
 
 The uncredentialed attestation job runs qualification against the same-run
 sealed candidate. The protected job rechecks the index and report digests and
@@ -1488,12 +1495,13 @@ command checks establish the corresponding production boundaries.
 Two separate Kani proofs check the feed predicate. The time check
 quantifies over every pair of unsigned 64-bit timestamps and uses a
 widened interval to check the inclusive 300-second window, including
-future, zero, and maximum timestamps. The field check varies the root,
-list identifier, and location digest independently over arbitrary
-32-byte values, and varies the list length and both purposes. The
-issuer, expiry, and credential commitment join has its own proof. The
-authority remains responsible for authenticating the signed feed and
-enforcing its durable rollback floor.
+future, zero, and maximum timestamps. At an admissible proof age, the
+field check quantifies over two independent complete feeds and the
+required purpose. It varies all three 32-byte fields, both lengths,
+and the purposes simultaneously. Reachable cases include each isolated
+field mismatch and multiple mismatches in the same feed. The issuer,
+expiry, and credential commitment join has its own proof. The authority
+authenticates the signed feed and enforces its durable rollback floor.
 
 The native API regression runs both claim families in both lanes. It
 checks original request and proof identities at each injected boundary,
@@ -1508,6 +1516,36 @@ signed validity and status-tree transcripts. The default SHA-256 fixtures
 reproduce their previous bytes. The test supplies the current feed from
 its synthetic fixture. Deployments must obtain that feed from their
 authenticated status authority before it enters the platform request.
+
+### Paired status-qualified claim presentations
+
+The `status-qualified-paired` scope independently derives and solves the
+baseline statements and the issuer-status circuit for two credentials of
+one issuer. The credentials have different signed claim roots and different
+status indices on the same list. For each baseline profile in both hash
+lanes, it also solves a fresh challenge and an opening against a second
+snapshot of the same list. The snapshot changes an unrelated bit, so the
+selected credential has a valid opening under both roots. The reference
+constructs the list tree in leaf order and checks the wallet opening.
+
+The production Rust verifier receives the exact solved public fields with
+modeled proof verdicts. Matching evidence for either credential and either
+snapshot reaches the issuer authority and preserves the verified claim and
+request commitments. Crossing request challenges fails at request
+admission. Crossing credentials for the same request, issuer, expiry,
+and feed fails before the authority lookup. A valid proof for the other
+snapshot fails when the authority supplies the current root. With the same
+current root, status proofs at age 300 seconds are admitted, while proofs
+one second older or one second ahead of the verifier clock are rejected.
+Every age case independently solves in ACIR with a valid signed interval.
+
+Sealed qualification requires all 18 paired records to identify the same
+source closure, dependency digest, program, key, and reviewed index as
+their corresponding constraint checks. This joins the compiled statement
+evidence to the verifier's policy. The linked native regression checks
+cryptographic verification against the pinned keys. The Rust verifier
+supplies its clock and relies on the authority to authenticate the current
+feed.
 
 ### Status-qualified presentation observations
 
@@ -3390,6 +3428,9 @@ The sealed paired baseline witness check took about 49 seconds locally
 with the expiry boundary cases. An earlier baseline constraint check took
 about 31 seconds, and the prepared check took about 51 seconds. The
 common-root check took about 72 to 78 seconds.
+The paired status-qualified witness test took about 25 seconds locally
+against the reviewed `0.3.2` release. The Kani proof over two complete
+status feeds took about 25 seconds and satisfied all seven cover properties.
 The sealed common-root run with the paired presentation witnesses took
 74 seconds across its three tests. A later concurrent local run with the
 status-tree checks took 92 seconds. The targeted four-harness provider and
@@ -3412,7 +3453,7 @@ time for each harness and the job total from the same run. Include a cold
 setup and the configured number of solver workers. Compare the slowest
 repeated runs against the harness, suite, and job limits. Apply the same
 measurement to sealed qualification, where the 120-minute job includes
-dependency setup, all eight constraint scopes, key regeneration, and
+dependency setup, all nine constraint scopes, key regeneration, and
 linked proof checks. The qualification log records phase start and elapsed
 time to identify the furthest completed work if the overall job stops.
 A timeout leaves the affected properties and any unreported obligations

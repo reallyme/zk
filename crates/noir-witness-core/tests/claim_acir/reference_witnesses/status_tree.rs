@@ -44,6 +44,11 @@ impl StatusOpening {
             *list.get_mut(byte).ok_or_else(fixture_error)? &= !(1_u8 << bit);
         }
 
+        let opening = Self::from_bytes(&list, length, index)?;
+        Ok((opening, list))
+    }
+
+    pub(super) fn from_bytes(list: &[u8], length: u64, index: u64) -> Result<Self, ClaimAcirError> {
         let mut position = usize::try_from(index / CHUNK_BITS).map_err(|_| fixture_error())?;
         let mut opening_chunk = None;
         let mut leaves = Vec::new();
@@ -97,15 +102,12 @@ impl StatusOpening {
             return Err(fixture_error());
         };
         let root = commit(length, digest)?;
-        Ok((
-            Self {
-                root,
-                chunk,
-                siblings,
-                depth,
-            },
-            list,
-        ))
+        Ok(Self {
+            root,
+            chunk,
+            siblings,
+            depth,
+        })
     }
 
     pub(super) fn compare_wallet(

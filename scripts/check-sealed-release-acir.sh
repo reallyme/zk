@@ -6,7 +6,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-scopes=(claim split-authorization private-claim baseline-paired bundle bundle-hash prepared common-root)
+scopes=(claim split-authorization private-claim baseline-paired status-qualified-paired bundle bundle-hash prepared common-root)
 
 # Reconciliation uses the same selections that drive the sealed checks.
 if [[ "$#" -eq 1 && "$1" == --list-obligations ]]; then

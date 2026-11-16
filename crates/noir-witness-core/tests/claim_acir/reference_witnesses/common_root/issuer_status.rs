@@ -2,8 +2,12 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use p256::ecdsa::SigningKey;
 use reallyme_zk_api::{
-    circuits::ZkCircuitStage, common_root::ZkCommonCredentialRootIssuerStatusExpectation,
+    circuits::ZkCircuitStage,
+    common_root::{
+        ZkCommonCredentialRootIssuerStatusExpectation, ZkCommonCredentialRootRequestJoinContext,
+    },
     issuer_status::ZkIssuerStatusPurpose,
 };
 use reallyme_zk_noir_witness_core::{
@@ -19,9 +23,9 @@ use toml::{Table, Value};
 
 use super::super::status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH};
 use super::{
-    attestation, fixture_error, hash, program, replace, section, sign, uint, value, ClaimAcirError,
-    Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, Request, BASE_EXPIRY,
-    BASE_REQUEST, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES,
+    attestation, coordinates, fixture_error, hash, program, replace, section, sign, uint, value,
+    ClaimAcirError, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, Request,
+    BASE_EXPIRY, BASE_REQUEST, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES,
 };
 
 const PUBLIC_NAMES: [&str; 4] = [
@@ -31,17 +35,17 @@ const PUBLIC_NAMES: [&str; 4] = [
     "slot",
 ];
 const MAX_LENGTH: u64 = 1_000_000;
-const LIST_ID: DigestBytes = [0xd1; DIGEST_BYTES];
-const LIST_URL: DigestBytes = [0xd2; DIGEST_BYTES];
+pub(in crate::reference_witnesses) const LIST_ID: DigestBytes = [0xd1; DIGEST_BYTES];
+pub(in crate::reference_witnesses) const LIST_URL: DigestBytes = [0xd2; DIGEST_BYTES];
 const REVOCATION: u8 = 1;
 const SUSPENSION: u8 = 2;
 
 #[derive(Clone, Copy)]
-struct Session {
-    valid_from: u64,
-    valid_until: u64,
-    verifier_now: u64,
-    expiry: u64,
+pub(in crate::reference_witnesses) struct Session {
+    pub(in crate::reference_witnesses) valid_from: u64,
+    pub(in crate::reference_witnesses) valid_until: u64,
+    pub(in crate::reference_witnesses) verifier_now: u64,
+    pub(in crate::reference_witnesses) expiry: u64,
 }
 
 const BASE: Session = Session {
@@ -60,13 +64,44 @@ pub(super) struct StatusWitnesses {
     pub(super) at_expiry: PublicWitness,
 }
 
-fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
+pub(in crate::reference_witnesses) fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
     program(
         lane,
         ZkCircuitStage::IssuerCredentialStatus,
         "issuer_credential_status",
         "issuer_credential_status",
         &PUBLIC_NAMES,
+    )
+}
+
+pub(in crate::reference_witnesses) struct IssuedCredential<'a> {
+    pub(in crate::reference_witnesses) issuer: &'a SigningKey,
+    pub(in crate::reference_witnesses) envelope: &'a DigestBytes,
+    pub(in crate::reference_witnesses) claims_root: &'a DigestBytes,
+}
+
+pub(in crate::reference_witnesses) struct ListOpening<'a> {
+    pub(in crate::reference_witnesses) opening: &'a StatusOpening,
+    pub(in crate::reference_witnesses) length: u64,
+    pub(in crate::reference_witnesses) index: u64,
+    pub(in crate::reference_witnesses) purpose: u8,
+}
+
+pub(in crate::reference_witnesses) fn capture_presentation_status(
+    program: &Program,
+    lane: HashLane,
+    credential: IssuedCredential<'_>,
+    request: ZkCommonCredentialRootRequestJoinContext,
+    session: Session,
+    list: ListOpening<'_>,
+) -> Result<PublicWitness, ClaimAcirError> {
+    let index = list.index;
+    let statement = Statement::build(lane, &credential, request, session, list)?;
+    let expected = statement.table()?;
+    program.capture(
+        generate(program.json()?, &statement.into_inputs()),
+        &expected,
+        index,
     )
 }
 
@@ -333,14 +368,51 @@ impl Source<'_> {
         purpose: u8,
         opening: &StatusOpening,
     ) -> Result<Statement, ClaimAcirError> {
-        let [issuer_x, issuer_y] = self.credential.coordinates;
-        let request = self.request.context();
+        Statement::build(
+            self.lane,
+            &IssuedCredential {
+                issuer: self.credential.issuer,
+                envelope: &ENVELOPE,
+                claims_root: &self.credential.claims_root,
+            },
+            self.request.context(),
+            session,
+            ListOpening {
+                opening,
+                length,
+                index,
+                purpose,
+            },
+        )
+    }
+}
+
+struct Statement {
+    slot: Public,
+    witness: Private,
+}
+
+impl Statement {
+    fn build(
+        lane: HashLane,
+        credential: &IssuedCredential<'_>,
+        request: ZkCommonCredentialRootRequestJoinContext,
+        session: Session,
+        list: ListOpening<'_>,
+    ) -> Result<Self, ClaimAcirError> {
+        let ListOpening {
+            opening,
+            length,
+            index,
+            purpose,
+        } = list;
+        let [issuer_x, issuer_y] = coordinates(credential.issuer)?;
         let signature_digest = hash(
             HashLane::Sha256,
             &[
                 b"BINDVLD1",
-                &ENVELOPE,
-                &self.credential.claims_root,
+                credential.envelope,
+                credential.claims_root,
                 &session.valid_from.to_be_bytes(),
                 &session.valid_until.to_be_bytes(),
                 &LIST_URL,
@@ -357,10 +429,19 @@ impl Source<'_> {
                 issuer_x,
                 issuer_y,
                 presentation_expiry: session.expiry,
-                credential_binding: self.credential.binding(
-                    self.lane,
-                    session.expiry,
-                    self.request,
+                credential_binding: hash(
+                    lane,
+                    &[
+                        b"CREDB1",
+                        &issuer_x,
+                        &issuer_y,
+                        credential.envelope,
+                        credential.claims_root,
+                        &request.challenge,
+                        &request.audience_hash,
+                        &request.transaction_data_hash,
+                        &session.expiry.to_be_bytes(),
+                    ],
                 )?,
                 status_root: opening.root,
                 status_length: length,
@@ -370,9 +451,9 @@ impl Source<'_> {
                 verifier_now: session.verifier_now,
             },
             witness: Private {
-                envelope_hash: ENVELOPE,
-                claims_root: self.credential.claims_root,
-                issuer_validity_status_signature: sign(self.credential.issuer, &signature_digest)?,
+                envelope_hash: *credential.envelope,
+                claims_root: *credential.claims_root,
+                issuer_validity_status_signature: sign(credential.issuer, &signature_digest)?,
                 valid_from: session.valid_from,
                 valid_until: session.valid_until,
                 status_index: index,
@@ -382,14 +463,6 @@ impl Source<'_> {
             },
         })
     }
-}
-
-struct Statement {
-    slot: Public,
-    witness: Private,
-}
-
-impl Statement {
     fn into_inputs(self) -> Inputs {
         Inputs {
             public_inputs: self.slot,
