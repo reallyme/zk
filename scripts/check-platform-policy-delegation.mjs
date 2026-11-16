@@ -16,13 +16,16 @@ if (process.argv.length !== 3 || (lane !== "swift" && lane !== "kotlin")) {
 }
 
 const workflow = readFileSync(".github/workflows/rust-ci.yml", "utf8");
-const pullRequest = workflow.slice(workflow.indexOf("  pull_request:"), workflow.indexOf("  push:"));
-const triggerLines = pullRequest.split("\n").map((line) => line.trim())
-  .filter((line) => line.length > 0 && !line.startsWith("#"));
-const allPullRequests = triggerLines.length === 1 && triggerLines[0] === "pull_request:";
-const sourcePullRequests = triggerLines.length === 3 && triggerLines[0] === "pull_request:" &&
-  triggerLines[1] === "paths-ignore:" && /^- ["']\*\*\/\*[.]md["']$/u.test(triggerLines[2]);
-if (!allPullRequests && !sourcePullRequests) {
+const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+const config = JSON.parse(readFileSync(".github/release-readiness.json", "utf8"));
+const code = config.lanes?.code;
+if (!/^on:\n  workflow_call:/mu.test(workflow) ||
+    /^  (?:pull_request|push):/mu.test(workflow) ||
+    !/^  pull_request:/mu.test(ci) ||
+    /^    paths(?:-ignore)?:/mu.test(ci) ||
+    !ci.includes("uses: ./.github/workflows/rust-ci.yml") ||
+    code?.workflow !== "rust-ci.yml" || !Array.isArray(code.paths) ||
+    ["crates/", "packages/", "Package.swift"].some((path) => !code.paths.includes(path))) {
   fail();
 }
 
@@ -61,7 +64,7 @@ const required = lane === "swift" ? [
 ];
 const scope = lane === "swift" ? "swift" : "android";
 if (!job.includes(`if: needs.changes.outputs.${scope} == 'true'`) ||
-    !workflow.includes("node scripts/select-ci-scope.mjs") ||
+    !workflow.includes("node scripts/select-ci-scope.mjs --all") ||
     !workflow.includes("node scripts/require-ci-results.mjs") ||
     job.includes("continue-on-error:")) {
   fail();

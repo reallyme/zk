@@ -25,7 +25,7 @@ description = "Hash-pinned linked Barretenberg prover and verifier adapter for R
 
 [features]
 default = []
-native = []
+native = ["dep:flate2", "dep:libc"]
 wasm = []
 dev-cli = ["dep:thiserror"]
 
@@ -41,8 +41,8 @@ required-features = ["native", "dev-cli"]
 
 [dependencies]
 base64 = { workspace = true }
-flate2 = { workspace = true }
-libc = { workspace = true }
+flate2 = { workspace = true, optional = true }
+libc = { workspace = true, optional = true }
 reallyme-zk-artifacts = { path = "../artifacts", version = "0.3.2", default-features = false }
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
 serde = { workspace = true, features = ["derive"] }

@@ -5,78 +5,13 @@
 name: Formal Verification
 
 on:
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - ".cargo/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "crates/api/**"
-      - "crates/artifacts/**"
-      - "crates/backend-bb/**"
-      - "crates/platform-ffi/**"
-      - "crates/proto/**"
-      - "crates/proto-codec/**"
-      - "crates/root-status-authority/**"
-      - "scripts/check-acir-radix-lemma.py"
-      - "scripts/test-acir-field-lemmas.py"
-      - "scripts/check-prepared-transcript-composition.py"
-      - "scripts/test-prepared-transcript-composition.py"
-      - "scripts/check-prepared-presentation-observations.py"
-      - "scripts/test-prepared-presentation-observations.py"
-      - "scripts/check-common-root-observations.py"
-      - "scripts/test-common-root-observations.py"
-      - "scripts/check-protobuf-payload-copy.py"
-      - "scripts/test-protobuf-payload-copy.py"
-      - "scripts/check-protobuf-stream-comparison.py"
-      - "scripts/test-protobuf-stream-comparison.py"
-      - "scripts/check-protobuf-repeated-fields.py"
-      - "scripts/test-protobuf-repeated-fields.py"
-      - "scripts/formal_smt.py"
-      - "scripts/run-kani-codec-shard.py"
-      - "scripts/run-kani-suite.sh"
-      - ".github/workflows/formal-verification.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - ".cargo/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "crates/api/**"
-      - "crates/artifacts/**"
-      - "crates/backend-bb/**"
-      - "crates/platform-ffi/**"
-      - "crates/proto/**"
-      - "crates/proto-codec/**"
-      - "crates/root-status-authority/**"
-      - "scripts/check-acir-radix-lemma.py"
-      - "scripts/test-acir-field-lemmas.py"
-      - "scripts/check-prepared-transcript-composition.py"
-      - "scripts/test-prepared-transcript-composition.py"
-      - "scripts/check-prepared-presentation-observations.py"
-      - "scripts/test-prepared-presentation-observations.py"
-      - "scripts/check-common-root-observations.py"
-      - "scripts/test-common-root-observations.py"
-      - "scripts/check-protobuf-payload-copy.py"
-      - "scripts/test-protobuf-payload-copy.py"
-      - "scripts/check-protobuf-stream-comparison.py"
-      - "scripts/test-protobuf-stream-comparison.py"
-      - "scripts/check-protobuf-repeated-fields.py"
-      - "scripts/test-protobuf-repeated-fields.py"
-      - "scripts/formal_smt.py"
-      - "scripts/run-kani-codec-shard.py"
-      - "scripts/run-kani-suite.sh"
-      - ".github/workflows/formal-verification.yml"
+  workflow_call:
+    outputs:
+      verified_sha:
+        value: ${{ jobs.kani.outputs.verified_sha }}
 
 permissions:
   contents: read
-
-concurrency:
-  group: formal-verification-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   acir-arithmetic:
@@ -93,39 +28,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes z3
           z3 --version
-      - name: Check the field arithmetic premises and conclusions
-        run: python3 scripts/check-acir-radix-lemma.py
-      - name: Check that invalid and inconclusive evidence fails
-        run: python3 scripts/test-acir-field-lemmas.py
-      - name: Compose the prepared protobuf transcript contracts
-        run: python3 scripts/check-prepared-transcript-composition.py
-      - name: Check that broken transcript contracts yield counterexamples
-        run: python3 scripts/test-prepared-transcript-composition.py
-      - name: Check prepared presentation observation conditions
-        run: python3 scripts/check-prepared-presentation-observations.py
-      - name: Check counterexamples to changed observation assumptions
-        run: python3 scripts/test-prepared-presentation-observations.py
-      - name: Check common-root presentation observation conditions
-        run: python3 scripts/check-common-root-observations.py
-      - name: Check counterexamples to changed common-root observations
-        run: python3 scripts/test-common-root-observations.py
-      - name: Check protobuf payload copy bounds and preservation
-        run: python3 scripts/check-protobuf-payload-copy.py
-      - name: Check that broken payload copy contracts yield counterexamples
-        run: python3 scripts/test-protobuf-payload-copy.py
-      - name: Compose the streaming protobuf comparison
-        run: python3 scripts/check-protobuf-stream-comparison.py
-      - name: Check that broken stream comparisons yield counterexamples
-        run: python3 scripts/test-protobuf-stream-comparison.py
-      - name: Check generated protobuf proof-message routing and composition
-        run: python3 scripts/check-protobuf-repeated-fields.py
-      - name: Check counterexamples to broken proof-message routes
-        run: python3 scripts/test-protobuf-repeated-fields.py
+      - name: Verify proof obligations
+        id: proofs
+        shell: bash
+        working-directory: .
+        run: |
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          git diff --no-ext-diff --exit-code "$GITHUB_SHA" --
+          bash -e -o pipefail scripts/run-formal-smt.sh
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          git diff --no-ext-diff --exit-code "$GITHUB_SHA" --
+      - name: Retain SMT outcomes and timings
+        if: ${{ always() && steps.proofs.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: formal-smt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/formal-smt.log
+          if-no-files-found: error
+          retention-days: 30
 
   kani-crate:
     name: Kani (${{ matrix.package }}${{ matrix.shard && format(' / {0}', matrix.shard) || '' }})
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.job_minutes }}
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -136,35 +61,30 @@ jobs:
             jobs: 2
             harness_timeout: 30m
             suite_minutes: 55
-            job_minutes: 75
           - package: reallyme-zk-artifacts
             features: ""
             stubbing: false
             jobs: 2
             harness_timeout: 5m
             suite_minutes: 8
-            job_minutes: 28
           - package: reallyme-zk-backend-bb
             features: ""
             stubbing: true
             jobs: 2
             harness_timeout: 25m
             suite_minutes: 35
-            job_minutes: 55
           - package: reallyme-zk-noir-witness-core
             features: ""
             stubbing: false
             jobs: 2
             harness_timeout: 5m
             suite_minutes: 10
-            job_minutes: 30
           - package: reallyme-zk-platform-ffi
             features: ""
             stubbing: true
             jobs: 2
             harness_timeout: 25m
             suite_minutes: 30
-            job_minutes: 50
           - package: reallyme-zk-proto-codec
             shard: holder-auth
             features: native
@@ -172,7 +92,6 @@ jobs:
             jobs: 2
             harness_timeout: 12m
             suite_minutes: 25
-            job_minutes: 45
           - package: reallyme-zk-proto-codec
             shard: holder-decoder
             features: native
@@ -180,7 +99,6 @@ jobs:
             jobs: 2
             harness_timeout: 12m
             suite_minutes: 25
-            job_minutes: 45
           - package: reallyme-zk-proto-codec
             shard: prepared-presentation
             features: native
@@ -188,7 +106,6 @@ jobs:
             jobs: 2
             harness_timeout: 12m
             suite_minutes: 25
-            job_minutes: 45
           - package: reallyme-zk-proto-codec
             shard: other
             features: native
@@ -196,14 +113,12 @@ jobs:
             jobs: 2
             harness_timeout: 12m
             suite_minutes: 25
-            job_minutes: 45
           - package: reallyme-zk-root-status-authority
             features: ""
             stubbing: false
             jobs: 1
             harness_timeout: 12m
             suite_minutes: 15
-            job_minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -216,9 +131,10 @@ jobs:
           cargo install --locked kani-verifier@0.68.0
           cargo kani setup
           cargo fetch --locked --target x86_64-unknown-linux-gnu
-      - name: Run the assigned library proof harnesses
+      - name: Verify proof obligations
         id: proofs
         shell: bash
+        working-directory: .
         env:
           CARGO_NET_OFFLINE: "true"
           KANI_PACKAGE: ${{ matrix.package }}
@@ -228,7 +144,12 @@ jobs:
           KANI_JOBS: ${{ matrix.jobs }}
           KANI_HARNESS_TIMEOUT: ${{ matrix.harness_timeout }}
           KANI_SUITE_MINUTES: ${{ matrix.suite_minutes }}
-        run: bash scripts/run-kani-suite.sh
+        run: |
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          git diff --no-ext-diff --exit-code "$GITHUB_SHA" --
+          bash -e -o pipefail scripts/run-kani-suite.sh
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          git diff --no-ext-diff --exit-code "$GITHUB_SHA" --
       - name: Retain proof outcomes and timings
         if: ${{ always() && steps.proofs.outcome != 'skipped' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -242,12 +163,17 @@ jobs:
 
   kani:
     name: Kani API, verifier, and release admission proofs
-    needs: kani-crate
-    if: always()
+    needs: [acir-arithmetic, kani-crate]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      verified_sha: ${{ github.sha }}
     steps:
-      - name: Require every proof job to pass
+      - name: Require the independent SMT checks and every Kani proof job to pass
         env:
+          SMT_RESULT: ${{ needs.acir-arithmetic.result }}
           KANI_RESULT: ${{ needs.kani-crate.result }}
-        run: test "$KANI_RESULT" = "success"
+        run: |
+          set -euo pipefail
+          test "$SMT_RESULT" = "success"
+          test "$KANI_RESULT" = "success"

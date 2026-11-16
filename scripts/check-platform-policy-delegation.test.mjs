@@ -12,12 +12,16 @@ import test from "node:test";
 
 const script = fileURLToPath(new URL("./check-platform-policy-delegation.mjs", import.meta.url));
 const workflow = readFileSync(new URL("../.github/workflows/rust-ci.yml", import.meta.url), "utf8");
+const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+const config = readFileSync(new URL("../.github/release-readiness.json", import.meta.url), "utf8");
 
-function invoke(source, lane) {
+function invoke(source, lane, publicCi = ci, publicConfig = config) {
   const root = mkdtempSync(join(tmpdir(), "platform-delegation-test-"));
   try {
     mkdirSync(join(root, ".github/workflows"), { recursive: true });
     writeFileSync(join(root, ".github/workflows/rust-ci.yml"), source);
+    writeFileSync(join(root, ".github/workflows/ci.yml"), publicCi);
+    writeFileSync(join(root, ".github/release-readiness.json"), publicConfig);
     return spawnSync(process.execPath, [script, lane], { cwd: root, encoding: "utf8" });
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -27,8 +31,9 @@ function invoke(source, lane) {
 test("platform delegation rejects trigger filters that could omit relevant source", () => {
   for (const lane of ["swift", "kotlin"]) {
     assert.equal(invoke(workflow, lane).status, 0);
-    assert.notEqual(invoke(workflow.replace('  pull_request:\n', '  pull_request:\n    paths-ignore:\n      - "packages/**"\n'), lane).status, 0);
-    assert.notEqual(invoke(workflow.replace('  pull_request:\n', '  pull_request:\n    paths:\n      - "crates/**"\n'), lane).status, 0);
+    assert.notEqual(invoke(workflow, lane, ci.replace('  pull_request:\n', '  pull_request:\n    paths-ignore:\n      - "packages/**"\n')).status, 0);
+    assert.notEqual(invoke(workflow, lane, ci.replace('  pull_request:\n', '  pull_request:\n    paths:\n      - "crates/**"\n')).status, 0);
+    assert.notEqual(invoke(workflow, lane, ci, config.replace('"packages/",', '"crates/platform-ffi/",')).status, 0);
   }
 });
 

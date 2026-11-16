@@ -30,8 +30,8 @@ reviewed validator before dispatching untrusted operations.
 `reallyme-zk-api` and `reallyme-zk-proto` are independent leaf packages.
 `reallyme-zk-artifacts` is released only after the matching
 `reallyme-zk-api` version is visible from crates.io. All five approved packages
-now share version `0.3.2`, including the codec's optional SSI `0.6.2` stack-error
-adapter. Automated preflight and release require all five manifests to agree.
+share version `0.3.2`. Automated preflight and release require all five manifests
+to agree.
 
 ## Public API compatibility policy
 
@@ -91,9 +91,15 @@ Rust platform FFI and JNI package. The Android job also checks the source
 workspace without native Barretenberg.
 
 Repository development, package preflight, and publication use the pinned Rust
-1.99.0 toolchain. The public manifests declare `rust-version = "1.99"`. A
-separate CI job checks exactly the five approved public crates at that minimum
+1.100.0 toolchain. The public manifests declare `rust-version = "1.99"`. A
+separate CI job tests each of the five approved public crates at that minimum
 supported version.
+
+ZK uses Release Readiness 0.9.5 for public CI, the CLA check, and coordinated
+Rust and Swift releases. Both ecosystems use one release version and one full
+source SHA. The policy, Rust, protobuf, and bounded fuzz lanes feed the `Required
+CI` check. A successful run on the exact commit supplies the CI receipt for both
+package preflights.
 
 ## Inspection And Release Order
 
@@ -114,9 +120,9 @@ names and paths confirmed by Cargo metadata qualify; other warnings and errors
 remain visible, and the inventory gate rejects repository-only test harnesses in
 these archives. Workspace CI continues to run the same test targets.
 
-The Rust release workflows download named artifacts with the GitHub CLI, using
-the selected preflight run ID. Provenance, source identity, and archive digest
-verification remain mandatory before publication.
+The Rust publisher downloads the exact artifact IDs verified by Release
+Readiness. It checks the artifact digests, GitHub build provenance, source
+identity, and individual archive hashes before publication.
 
 Ordinary CI runs the same inspection without `--allow-dirty`. Inspection may
 read the crates.io index and fetch locked dependencies; it compiles extracted
@@ -131,13 +137,10 @@ crates.io dry-runs and attests the exact package bytes:
 node scripts/publish-crates-in-order.mjs preflight
 ```
 
-Package preflight runs independently of Rust CI, protobuf CI, and fuzzing.
-It does not wait for those workflows or require their run IDs. Source tests,
-security mutations, mobile validation, and circuit checks remain in Rust CI;
-manual Rust CI selects every validation lane and runs one production proof pass.
-Fuzz smoke runs cover Rust and fuzz inputs and the existing native SDK
-qualification inputs. Scheduled and manually dispatched fuzz campaigns retain
-their longer runs.
+The preflight checks for a successful exact-commit `Required CI` run before
+packaging. Source tests, security mutations, mobile validation, and circuit
+checks remain in the Rust lane. A manual dispatch of `CI` runs every validation
+lane. Scheduled and manually dispatched fuzz campaigns retain their longer runs.
 
 During a first release, an expected lookup failure is accepted only when the
 missing package is an earlier crate in the derived release order. No upload
@@ -165,43 +168,40 @@ current tip of `main`, after the exact-version
 package preflight succeeds. Newly published dependencies are retried only for
 bounded crates.io index propagation; all other failures stop the release.
 
-In GitHub Actions, run **Crates Package Preflight** first. The version field is
-prefilled with the current public Rust release version and checked against all
-five crate manifests.
-The workflow binds that version to the current `main` commit, scans complete Git
-history, audits every tracked lockfile, runs the pinned release-readiness
-repository policy gate, and produces the
-normalized crate archives without registry credentials. It uploads the exact
-archives plus a manifest containing each filename, size, and SHA-256 digest.
-GitHub artifact attestations cryptographically bind both the manifest and the
-archives to the preflight workflow and source commit.
-
-Then run **Crates.io Release** from that same current `main` commit. Before any
-credentialed work, the release workflow verifies the GitHub provenance, exact
-successful preflight run and attempt, current `main` identity, manifest, and all five
-reviewed archives. After approval in the protected `crates-io` environment, it
-creates or verifies the immutable `reallyme-zk-v<version>` tag and a draft
-GitHub release. The protected publication job reverifies the reviewed bytes before requesting the
-`CARGO_REGISTRY_TOKEN`; each just-created Cargo archive must be byte-identical
-to the reviewed preflight archive before it can be uploaded. Normalized crate
-compilation and dry-run publication remain the responsibility of the
-credential-free preflight and are not repeated with the token in scope.
+1. Prepare matching crate manifest versions and SDK binary pins. After `Required
+   CI` succeeds on the current `main` commit, dispatch **Crates Package Preflight**
+   and **Swift Package Preflight** from `main` with the same `version` and full
+   `source_sha`. Copy the publish inputs from the successful preflight summaries.
+   The Rust preflight scans full Git history, audits tracked lockfiles, checks the
+   public API baseline, and packages the crates without registry credentials.
+   GitHub artifact attestations bind the archive manifest and exact crate bytes
+   to the preflight workflow and source commit.
+2. Dispatch **Crates.io Release** with those inputs. The protected `crates-io`
+   job verifies the successful preflight and its attempt, `main` identity,
+   provenance, manifest, and all five reviewed archives before using
+   `CARGO_REGISTRY_TOKEN`. Each Cargo archive must match the reviewed bytes
+   before upload.
+3. Once **Crates.io Release** succeeds, dispatch **Swift Package Release** with
+   the same inputs. The protected `github-release` job verifies the Swift
+   archive, Rust preflight attestations, and completed crates.io publication
+   ledger. It creates the canonical `reallyme-zk-v<version>` tag and the SwiftPM
+   `v<version>` alias, and publishes the combined GitHub release.
 
 Preflight supports [failed-job retries](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 after infrastructure failures without a new source commit. Successful package jobs retained by a retry may supply their
 existing evidence for the same run, commit, version, and archive hashes. Rebuilt
-evidence replaces that run's earlier artifact uploads. Release pins the current
-successful preflight attempt and rechecks it before publication and finalization;
-a later preflight retry requires restarting release with the new evidence.
+evidence replaces that run's earlier artifact uploads. The publication workflows
+pin the successful preflight and recheck the evidence before publishing. A later
+preflight retry requires restarting release with the new evidence.
 Failed or pending preflights produce an immediate diagnostic and recovery
 instruction instead of holding a release runner in a polling loop.
 
 Publication maintains an atomic machine-readable ledger across retries and
 recovery from partial publication. After every successful upload—or byte-identical
 already-published result—the workflow downloads the crates.io archive and
-verifies its SHA-256. Only after all crates are verified does the final job
-attach the reviewed archives, preflight manifest, and publication ledger to the
-draft release and make it public.
+verifies its SHA-256. The combined GitHub release includes the Swift archive and
+its build receipt, the reviewed crate archives, the crate preflight manifest,
+and the completed publication ledger.
 
 Keep `main` at the certified source commit until publication and finalization
 finish. The release jobs recheck current-main identity; moving it during a
@@ -209,9 +209,9 @@ partial publication prevents the existing recovery path from resuming.
 
 ## Deployment Prerequisites
 
-Workflow source alone cannot confirm that GitHub environments are protected.
-Before a release is authorized, an authenticated settings audit must confirm
-that both `crates-io` and `sealed-release-attestation`:
+Verify that branch protection requires `Required CI` and `CLAAssistant`. Before
+a release is authorized, an authenticated settings audit must confirm that the
+`crates-io`, `github-release`, and `sealed-release-attestation` environments:
 
 - allow deployments only from the protected `main` branch;
 - require an independent reviewer and prevent self-approval;

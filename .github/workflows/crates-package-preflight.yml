@@ -7,16 +7,19 @@ name: Crates Package Preflight
 env:
   CARGO_AUDIT_VERSION: 0.22.2
 
-run-name: Crates package preflight ${{ inputs.version }} @ ${{ github.sha }}
+run-name: Preflight crates ${{ inputs.version }} ${{ inputs.source_sha }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version for all five crates, without leading v
+        description: Coordinated Rust and Swift release version
         required: true
         type: string
-        default: 0.3.2
+      source_sha:
+        description: Full source SHA of the selected main commit
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -28,25 +31,42 @@ concurrency:
 
 jobs:
   verify-source-sha:
-    name: verify release source
+    name: Verify exact preflight candidate
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 10
     outputs:
-      release_sha: ${{ steps.verify-source.outputs.release_sha }}
-      release_version: ${{ steps.verify-source.outputs.release_version }}
+      release_sha: ${{ inputs.source_sha }}
+      release_version: ${{ inputs.version }}
     steps:
-      - name: Checkout requested release commit
+      - name: Checkout candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-          path: zk
           persist-credentials: false
-
+      - name: Checkout release-readiness runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          path: .release-readiness
+          persist-credentials: false
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
+      - name: Install release Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: 1.100.0
+
+      - name: Verify current main and coordinated package versions
+        env:
+          RELEASE_SHA: ${{ inputs.source_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/verify_release_source.mjs
+          node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
 
       - name: Install pinned Buf for public schema compatibility
         uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
@@ -55,17 +75,24 @@ jobs:
           github_token: ${{ github.token }}
 
       - name: Check pinned public protobuf baseline
-        working-directory: zk
         run: scripts/check-proto-breaking.sh
 
-      - name: Bind source, current main, and public crate versions
-        id: verify-source
-        working-directory: zk
+      - name: Verify release candidate
+        id: candidate
         env:
-          RELEASE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
-          RELEASE_SOURCE_WRITE_GITHUB_OUTPUT: "1"
-        run: node scripts/verify_release_source.mjs
+          RELEASE_TAG: reallyme-zk-v${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node .release-readiness/scripts/run-consumer-check.mjs --check-release crates preflight "$RELEASE_VERSION" "$RELEASE_TAG" "$SOURCE_SHA"
+
+      - name: Record verified CI
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-readiness-ci-${{ github.run_attempt }}-${{ steps.candidate.outputs.ci_run_id }}
+          path: ${{ runner.temp }}/release-readiness-ci.json
+          if-no-files-found: error
+          retention-days: 30
 
   packages:
     name: review crates.io packages
@@ -83,22 +110,14 @@ jobs:
           path: zk
           persist-credentials: false
 
-      - name: Checkout release-readiness runner
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: reallyme/release-readiness
-          ref: 18a6d91d99837e80f92e41fe04effb0b043d754e
-          path: zk/.release-readiness
-          persist-credentials: false
-
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Assert release Rust toolchain
         run: >-
-          test "$(rustc --version --verbose | sed -n 's/^release: //p')" = "1.99.0"
+          test "$(rustc --version --verbose | sed -n 's/^release: //p')" = "1.100.0"
 
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -122,7 +141,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
         working-directory: zk
-        run: node .release-readiness/scripts/run-consumer-check.mjs --policy-only
+        run: node scripts/check_release_readiness.mjs --policy-only
 
       - name: Install native archive verification prerequisites
         run: |
@@ -231,16 +250,30 @@ jobs:
         with:
           subject-path: reviewed-crates/*.crate
 
-      - name: Summarize reviewed release
+      - name: Show release form inputs
+        shell: bash
         env:
-          RELEASE_SHA: ${{ needs.verify-source-sha.outputs.release_sha }}
-          RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          VERSION_PATTERN: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          SHA_PATTERN: '^[0-9a-f]{40}$'
         run: |
-          {
-            echo '## Crates package preflight passed'
-            echo
-            echo "- Version: \`${RELEASE_VERSION}\`"
-            echo "- Commit: \`${RELEASE_SHA}\`"
-            echo "- Publish set: five approved Rust crates, in dependency order"
-            echo "- Attestation run ID: \`${GITHUB_RUN_ID}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                "$SOURCE_SHA" != "$GITHUB_SHA" || ! "$SOURCE_SHA" =~ $SHA_PATTERN ||
+                ! "$RELEASE_VERSION" =~ $VERSION_PATTERN ||
+                ! "$GITHUB_REPOSITORY" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ ]]; then
+            echo "::warning::Cannot show release inputs without a matching preflight dispatch on main." >&2
+            exit 0
+          fi
+          if [[ -z "$GITHUB_STEP_SUMMARY" ]]; then
+            echo "::warning::GitHub Actions did not provide a job summary file." >&2
+            exit 0
+          fi
+          if ! printf '%s\n' '## Release form inputs' '' \
+              'After this preflight succeeds, run this command to dispatch publish with both inputs set.' '' \
+              '```sh' "gh workflow run crates-release.yml --repo github.com/$GITHUB_REPOSITORY --ref main -f version=$RELEASE_VERSION -f source_sha=$SOURCE_SHA" '```' '' \
+              'Copy these values into the release form for this ecosystem once the preflight run succeeds.' '' \
+              '**Version**' '```text' "$RELEASE_VERSION" '```' '' \
+              '**Source SHA**' '```text' "$SOURCE_SHA" '```' >>"$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::Could not write release inputs to the GitHub Actions summary." >&2
+          fi

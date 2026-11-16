@@ -5,12 +5,14 @@
 use std::cell::Cell;
 
 use buffa::{
+    bytes::Buf as _,
     encoding::{Tag, WireType},
-    DecodeContext, DecodeError, Message, MessageField,
+    DecodeContext, DecodeError, DecodeOptions, Message, MessageField,
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
-    ZkCommonCredentialRootPrivateLineageMaterial, ZkInputBytes32, ZkInputMerkleClaimProof,
-    ZkInputMerklePath, ZkPublicInputs, ZkPublicInputsView,
+    ZkCircuitCapabilitiesView, ZkCommonCredentialRootPrivateLineageMaterial, ZkInputBytes32,
+    ZkInputMerkleClaimProof, ZkInputMerklePath, ZkProviderOperationResponseView, ZkPublicInputs,
+    ZkPublicInputsView,
 };
 
 // These test-only includes inspect the complete generated secret-handling code.
@@ -305,7 +307,8 @@ fn sensitive_generated_fields_are_redacted_and_zeroized_on_drop() {
     for (marker, expected_count) in ZEROIZE_MARKERS {
         assert_eq!(
             GENERATED_MESSAGE_SOURCE.matches(marker).count(),
-            expected_count
+            expected_count,
+            "cleanup coverage for {marker}"
         );
     }
     assert_eq!(
@@ -320,6 +323,7 @@ fn sensitive_generated_fields_are_redacted_and_zeroized_on_drop() {
         assert!(!GENERATED_MODULE_SOURCE.contains(&omitted));
     }
     assert!(!GENERATED_VIEW_SOURCE.contains("OwnedView"));
+    assert!(!GENERATED_VIEW_SOURCE.contains("HasMessageView"));
     assert!(!GENERATED_MODULE_SOURCE.contains("OwnedView"));
 }
 
@@ -394,6 +398,11 @@ fn sensitive_repeated_wire_occurrences_zeroize_prior_allocations_before_merge() 
         );
         assert_eq!(GENERATED_MESSAGE_SOURCE.matches(&marker).count(), expected);
     }
+    assert!(GENERATED_MESSAGE_SOURCE.contains(concat!(
+        "::zeroize::Zeroize::zeroize(&mut self.relationship_did);\n",
+        "                self.relationship_did.clear();\n",
+        "                ::buffa::types::merge_string(&mut self.relationship_did, buf)?;",
+    )));
 }
 
 #[test]
@@ -428,10 +437,55 @@ fn sensitive_protojson_bytes_preserve_protojson_base64_compatibility() {
 #[test]
 fn sensitive_borrowed_views_are_binary_only() {
     assert!(serde_json::to_string(&ZkPublicInputsView::default()).is_err());
+    // A containing view rejects export before serializing its fields, even
+    // when the sensitive child is absent.
+    assert!(serde_json::to_string(&ZkProviderOperationResponseView::default()).is_err());
+    assert_eq!(
+        serde_json::to_string(&ZkCircuitCapabilitiesView::default()).unwrap(),
+        "{}"
+    );
     assert_eq!(
         GENERATED_VIEW_SOURCE
-            .matches("JSON serialization is disabled for this binary-only view")
+            .matches("::buffa::json_helpers::ViewJsonErrorReason::Denied")
             .count(),
         108
     );
+}
+
+#[test]
+fn fragmented_secret_bytes_obey_replacement_and_failed_merge_cleanup() {
+    let first = [0x0a, 3, 1];
+    let second = [2, 3, 0x0a, 2, 4];
+    let third = [5];
+    let mut wire = first
+        .as_slice()
+        .chain(second.as_slice())
+        .chain(third.as_slice());
+    let options = DecodeOptions::new()
+        .reject_unknown_fields()
+        .clear_on_merge_error();
+    let mut message: ZkPublicInputs = options.decode(&mut wire).unwrap();
+    assert_eq!(message.encoded, [4, 5]);
+    let clone = message.clone();
+
+    let incomplete = [0x0a, 2, 6, 7, 0x0a, 3, 8];
+    assert!(matches!(
+        options.merge_from_slice(&mut message, &incomplete),
+        Err(DecodeError::UnexpectedEof)
+    ));
+    assert!(message.encoded.is_empty());
+    assert_eq!(clone.encoded, [4, 5]);
+}
+
+#[test]
+fn raw_binding_roundtrips_unknown_fields_and_strict_decode_rejects_them() {
+    let wire = [0x0a, 1, 1, 0x4a, 2, 2, 3];
+    let message: ZkPublicInputs = DecodeOptions::new().decode_from_slice(&wire).unwrap();
+    assert_eq!(message.encode_to_vec(), wire);
+    assert!(matches!(
+        DecodeOptions::new()
+            .reject_unknown_fields()
+            .decode_from_slice::<ZkPublicInputs>(&wire),
+        Err(DecodeError::UnknownFieldLimitExceeded)
+    ));
 }

@@ -46,7 +46,6 @@ deny = []
 # These exact exceptions cover only duplicate versions in the committed fuzz
 # graph. Production-only compiler dependencies are reviewed in the root policy.
 skip = [
-    { name = "base64", version = "=0.22.1" },
     { name = "crypto-common", version = "=0.1.7" },
     { name = "digest", version = "=0.10.7" },
     { name = "getrandom", version = "=0.2.17" },

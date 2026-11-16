@@ -153,9 +153,9 @@ export function publishGitHubRelease({
   if (typeof repository !== "string" || repository.length > 128 || !REPOSITORY.test(repository) ||
       repository.split("/").some((segment) => segment === "." || segment === "..") ||
       typeof sha !== "string" || !SHA.test(sha) || env.GITHUB_SHA !== sha) fail("invalid-release-identity");
-  if ((mode !== "prepare" && mode !== "publish") || !Array.isArray(assetPaths) ||
+  if ((mode !== "prepare" && mode !== "publish" && mode !== "check") || !Array.isArray(assetPaths) ||
       typeof swiftVersionAlias !== "boolean" || (mode === "prepare" && swiftVersionAlias) ||
-      assetPaths.length > MAX_ASSETS || (mode === "prepare" && assetPaths.length !== 0) ||
+      assetPaths.length > MAX_ASSETS || (mode !== "publish" && assetPaths.length !== 0) ||
       (mode === "publish" && assetPaths.length === 0)) fail("invalid-publication-input");
   const assets = assetPaths.map(inspectAsset);
   if (new Set(assets.map((asset) => asset.name)).size !== assets.length) fail("duplicate-asset-name");
@@ -198,6 +198,9 @@ export function publishGitHubRelease({
   let release = releaseId === undefined ? null : parseRelease(request("GET", `${root}/releases/${releaseId}`), tag);
   if (releaseId !== undefined && release?.id !== releaseId) fail("release-identity-changed");
   if (release !== null && tagRef === null) fail("release-tag-missing");
+  // Crates.io publication needs to detect conflicting GitHub identities
+  // without granting the registry publisher permission to write either tag.
+  if (mode === "check") return tag;
   const missingAssets = (current) => assets.filter((asset) => {
     const existing = current?.assets.find((candidate) => candidate.name === asset.name);
     if (existing === undefined) return true;
@@ -247,11 +250,12 @@ export function publishGitHubRelease({
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [argument, ...inputs] = process.argv.slice(2);
-    const mode = argument === "--prepare" ? "prepare" : argument === "--publish" ? "publish" : undefined;
+    const modes = new Map([["--check", "check"], ["--prepare", "prepare"], ["--publish", "publish"]]);
+    const mode = modes.get(argument);
     const swiftVersionAlias = inputs[0] === "--swift";
     const assetPaths = swiftVersionAlias ? inputs.slice(1) : inputs;
     const tag = publishGitHubRelease({ mode, assetPaths, swiftVersionAlias });
-    console.log(`Verified GitHub release: ${tag}`);
+    console.log(mode === "check" ? `Verified GitHub release identity: ${tag}` : `Verified GitHub release: ${tag}`);
   } catch (error) {
     const code = error instanceof GitHubReleaseError ? error.code : "unexpected-failure";
     const status = error instanceof GitHubReleaseError && error.httpStatus !== undefined ? `:http-${error.httpStatus}` : "";

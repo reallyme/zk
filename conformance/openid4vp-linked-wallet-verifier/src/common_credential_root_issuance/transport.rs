@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use buffa::{DecodeOptions, Message};
 use openid4vci_issuer::{
     encode_immediate_response_with_verified_proofs, CommonRootCredentialEncoder,
     CommonRootIssuanceRequestBinding, CommonRootIssuedCredential, IssuanceStatusEvidence,
@@ -42,6 +41,7 @@ use reallyme_zk_proto_codec::wallet_stored_credential::{
     decode_wallet_stored_credential_for_lane, encode_wallet_stored_credential,
 };
 use serde_json::json;
+use ssi_legacy_buffa::{DecodeOptions, Message};
 use zeroize::Zeroizing;
 
 use crate::error::HarnessError;

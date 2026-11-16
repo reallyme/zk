@@ -34,7 +34,7 @@ function fixture() {
     run_attempt: 1,
     created_at: timestamp,
     updated_at: timestamp,
-    display_title: "Swift package preflight 0.3.0",
+    display_title: `Preflight swift ${env.RELEASE_VERSION} ${sha}`,
   };
   const artifact = {
     id: 71,
@@ -83,7 +83,7 @@ test("requires the newest exact-commit Swift run to succeed", () => {
 
 test("rejects a preflight title for a different release version", () => {
   const { run, query } = fixture();
-  run.display_title = "Swift package preflight 0.3.1";
+  run.display_title = `Preflight swift 0.3.1 ${sha}`;
   assert.throws(() => verifySwiftReleasePreflight({ env, query }), /swift-preflight-version-mismatch/u);
 });
 

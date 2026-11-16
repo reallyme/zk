@@ -225,22 +225,25 @@ function parseStructFields(body) {
     return type.length > 0 && angleDepth(type) === 0;
   }
 
+  function collectSerdeAttribute() {
+    serdeAttr = [serdeAttr, serdeLines.join("\n")].filter(Boolean).join("\n");
+    collectingSerde = false;
+  }
+
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed.startsWith("#[serde(")) {
       collectingSerde = true;
       serdeLines = [trimmed];
       if (trimmed.endsWith(")]")) {
-        collectingSerde = false;
-        serdeAttr = serdeLines.join("\n");
+        collectSerdeAttribute();
       }
       continue;
     }
     if (collectingSerde) {
       serdeLines.push(trimmed);
       if (trimmed.endsWith(")]")) {
-        collectingSerde = false;
-        serdeAttr = serdeLines.join("\n");
+        collectSerdeAttribute();
       }
       continue;
     }
@@ -408,6 +411,7 @@ function deserializeImpl(messageName, fields, descriptors) {
     : "";
   const wireFields = fields
     .map((field) => wireFieldDefinition(field, descriptorByName.get(field.protoName)))
+    .map((field) => field.trimStart().replace(/\n(?=#\[serde)/gu, "\n            "))
     .join("\n");
   const assignments = fields
     .map((field) => assignmentForField(field, descriptorByName.get(field.protoName)))
@@ -532,7 +536,7 @@ function hardenMessageClear(source, messageName, descriptors, searchFrom) {
   return `${source.slice(0, start)}${implementation}${source.slice(end + 1)}`;
 }
 
-function hardenSensitiveMerges(source, messageName, descriptors, searchFrom) {
+function hardenSensitiveScalarMerges(source, messageName, descriptors, searchFrom) {
   const messageMarker = `impl ::buffa::Message for ${messageName} {`;
   const messageStart = source.indexOf(messageMarker, searchFrom);
   if (messageStart < 0) {
@@ -543,14 +547,13 @@ function hardenSensitiveMerges(source, messageName, descriptors, searchFrom) {
   let implementation = source.slice(messageStart, messageEnd + 1);
 
   for (const descriptor of descriptors) {
-    const { kind, name, cardinality } = descriptor;
-    if ((kind !== "bytes" && kind !== "string") || cardinality !== "singular") {
+    if (!["bytes", "string"].includes(descriptor.kind) || descriptor.cardinality !== "singular") {
       continue;
     }
-    const generated = `                ::buffa::types::merge_${kind}(&mut self.${name}, buf)?;`;
+    const generated = `                ::buffa::types::merge_${descriptor.kind}(&mut self.${descriptor.name}, buf)?;`;
     const hardened =
-      `                ::zeroize::Zeroize::zeroize(&mut self.${name});\n` +
-      (kind === "bytes" ? `                self.${name}.clear();\n` : "") +
+      `                ::zeroize::Zeroize::zeroize(&mut self.${descriptor.name});\n` +
+      `                self.${descriptor.name}.clear();\n` +
       generated;
     if (implementation.includes(hardened)) {
       continue;
@@ -558,7 +561,7 @@ function hardenSensitiveMerges(source, messageName, descriptors, searchFrom) {
     const occurrences = implementation.split(generated).length - 1;
     if (occurrences !== 1) {
       fail(
-        `expected one sensitive ${kind} merge for ${messageName}.${name}, found ${occurrences}`,
+        `expected one sensitive ${descriptor.kind} merge for ${messageName}.${descriptor.name}, found ${occurrences}`,
       );
     }
     implementation = implementation.replace(generated, hardened);
@@ -728,7 +731,7 @@ function hardenSensitiveByteSerializers(source, messageName, fields, descriptors
     }
     const fieldMarker = `pub ${field.name}:`;
     const fieldIndex = body.indexOf(fieldMarker);
-    const attributeStart = body.lastIndexOf("#[serde(", fieldIndex);
+    const attributeStart = serializationAttributeStart(body, fieldIndex);
     const attributeEnd = body.indexOf(")]", attributeStart);
     if (
       fieldIndex < 0 ||
@@ -848,6 +851,14 @@ function binaryOnlyMessageNames(value) {
   return names;
 }
 
+function serializationAttributeStart(body, fieldIndex) {
+  const last = body.lastIndexOf("#[serde(", fieldIndex);
+  // The fork emits default as a separate attribute after the wire codec.
+  return body.startsWith("#[serde(default)]", last)
+    ? body.lastIndexOf("#[serde(", last - 1)
+    : last;
+}
+
 function hardenBinaryOnlyJsonMessages(contracts, messageNames) {
   if (messageNames.size === 0) {
     return;
@@ -876,7 +887,7 @@ function hardenBinaryOnlyJsonMessages(contracts, messageNames) {
     let body = source.slice(structOpen + 1, structEnd);
     const fieldMarker = `pub ${descriptors[0].name}:`;
     const fieldIndex = body.indexOf(fieldMarker);
-    const attributeStart = body.lastIndexOf("#[serde(", fieldIndex);
+    const attributeStart = serializationAttributeStart(body, fieldIndex);
     const attributeEnd = body.indexOf(")]", attributeStart);
     if (
       fieldIndex < 0 ||
@@ -995,7 +1006,7 @@ function hardenOwnedMessages(contracts) {
       )}${source.slice(implIndex)}`;
     }
     source = redactMessageDebug(source, messageName, descriptors, structStart);
-    source = hardenSensitiveMerges(
+    source = hardenSensitiveScalarMerges(
       source,
       messageName,
       descriptors,
@@ -1132,91 +1143,6 @@ function hardenOneofDeserializers(contracts) {
   writeFileSync(generatedPath, source);
 }
 
-function sensitiveViewSerializeImpl(messageName) {
-  const viewName = `${messageName}View`;
-  return `impl<'__a> ::serde::Serialize for ${viewName}<'__a> {
-    fn serialize<__S: ::serde::Serializer>(
-        &self,
-        _serializer: __S,
-    ) -> ::core::result::Result<__S::Ok, __S::Error> {
-        Err(<__S::Error as ::serde::ser::Error>::custom(
-            "binary-only protobuf transport",
-        ))
-    }
-}
-`;
-}
-
-function hardenSensitiveBorrowedView(source, messageName) {
-  const inlineMarker =
-    `impl<'__a> ::serde::Serialize for ${messageName}View<'__a> {`;
-  const wrappedMarker =
-    `impl<'__a> ::serde::Serialize\nfor ${messageName}View<'__a> {`;
-  const inlineImplStart = source.indexOf(inlineMarker);
-  const implStart = inlineImplStart >= 0
-    ? inlineImplStart
-    : source.indexOf(wrappedMarker);
-  if (implStart < 0) {
-    fail(`missing borrowed view Serialize impl for ${messageName}`);
-  }
-  const generatedDocStart = source.lastIndexOf(
-    "/// Serializes this view as protobuf JSON.",
-    implStart,
-  );
-  const hardenedDocStart = source.lastIndexOf(
-    "/// JSON serialization is disabled for this binary-only view.",
-    implStart,
-  );
-  const start = Math.max(generatedDocStart, hardenedDocStart);
-  if (start < 0) {
-    fail(`missing borrowed view serialization documentation for ${messageName}`);
-  }
-  const open = source.indexOf("{", implStart);
-  const end = findMatchingBrace(source, open);
-  const documentation = `/// JSON serialization is disabled for this binary-only view.
-///
-/// Borrowed witness bytes retain the lifetime and cleanup policy of their
-/// caller-owned protobuf input and must not be copied into JSON staging.
-`;
-  return `${source.slice(0, start)}${documentation}${sensitiveViewSerializeImpl(messageName)}${source.slice(end + 1).replace(/^\n/u, "")}`;
-}
-
-function removeSensitiveOwnedView(source, messageName) {
-  const ownedName = `${messageName}OwnedView`;
-  const structMarker = `pub struct ${ownedName}(`;
-  const structIndex = source.indexOf(structMarker);
-  if (structIndex < 0) {
-    if (source.includes(ownedName)) {
-      fail(`binary-only owned view ${ownedName} was only partially removed`);
-    }
-    return source;
-  }
-  const start = source.lastIndexOf("/** Self-contained", structIndex);
-  const serializeStart = source.indexOf("impl ::serde::Serialize", structIndex);
-  if (start < 0 || serializeStart < 0) {
-    fail(`could not isolate binary-only owned view ${ownedName}`);
-  }
-  const serializeOpen = source.indexOf("{", serializeStart);
-  const serializeHeader = source.slice(serializeStart, serializeOpen).replace(/\s+/gu, " ");
-  if (!serializeHeader.includes(`for ${ownedName}`)) {
-    fail(`could not identify binary-only owned view serialization for ${ownedName}`);
-  }
-  const end = findMatchingBrace(source, serializeOpen);
-  return `${source.slice(0, start)}${source.slice(end + 1).replace(/^\n/u, "")}`;
-}
-
-function removeSensitiveOwnedViewExports(messageNames) {
-  let source = readFileSync(modulePath, "utf8");
-  for (const messageName of messageNames) {
-    const exportBlock = `#[doc(inline)]\npub use self::__buffa::view::${messageName}OwnedView;\n`;
-    source = source.replace(exportBlock, "");
-    if (new RegExp(`\\b${messageName}OwnedView\\b`, "u").test(source)) {
-      fail(`binary-only owned view export remains for ${messageName}`);
-    }
-  }
-  writeFileSync(modulePath, source);
-}
-
 function hardenViews(contracts) {
   let source = readFileSync(viewPath, "utf8");
   const sensitiveMessages = transitivelySensitiveMessages(contracts);
@@ -1252,13 +1178,8 @@ function hardenViews(contracts) {
       source = `${source.slice(0, insertion)}${debugImpl}${source.slice(insertion)}`;
     }
 
-    source = hardenSensitiveBorrowedView(source, messageName);
-  }
-  for (const messageName of contracts.messageReferences.keys()) {
-    source = removeSensitiveOwnedView(source, messageName);
   }
   writeFileSync(viewPath, source);
-  removeSensitiveOwnedViewExports(contracts.messageReferences.keys());
 }
 
 function hardenOneofs(contracts) {
@@ -1373,8 +1294,8 @@ ${debugArms}
 function enforceStrictProtoJson() {
   let source = readFileSync(generatedPath, "utf8");
   source = source.replaceAll(
-    "#[serde(default)]",
-    "#[serde(default, deny_unknown_fields)]",
+    /(#\[derive\(::serde::Serialize, ::serde::Deserialize\)\]\n)(?=pub struct )/gu,
+    "$1#[serde(deny_unknown_fields)]\n",
   );
   source = source.replaceAll(
     `                        _ => {

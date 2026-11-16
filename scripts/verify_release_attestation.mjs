@@ -11,6 +11,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { CratePublicationError, validateCratePublicationLedger } from "./verify_crate_publication.mjs";
+
 const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const POSITIVE_INTEGER_PATTERN = /^[1-9][0-9]*$/u;
 const NON_NEGATIVE_INTEGER_PATTERN = /^(?:0|[1-9][0-9]*)$/u;
@@ -18,7 +20,7 @@ const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const VERSION_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 const PREFLIGHT_WORKFLOW = "crates-package-preflight.yml";
 const PREFLIGHT_PATH = `.github/workflows/${PREFLIGHT_WORKFLOW}`;
-const PREFLIGHT_TITLE = "Crates package preflight";
+const PREFLIGHT_TITLE = "Preflight crates";
 const ATTESTATION_SCHEMA = "reallyme.zk.crates_preflight.v4";
 const DEFAULT_ATTESTATION_PATH = "release-attestation/crates-preflight.json";
 const MAX_COMMAND_OUTPUT_BYTES = 1_048_576;
@@ -307,7 +309,7 @@ export const selectLatestPreflightRun = (value, expected) => {
   if (latest === undefined) {
     fail("missing-preflight-run");
   }
-  const expectedTitle = `${PREFLIGHT_TITLE} ${expected.releaseVersion} @ ${expected.releaseSha}`;
+  const expectedTitle = `${PREFLIGHT_TITLE} ${expected.releaseVersion} ${expected.releaseSha}`;
   if (latest.displayTitle !== expectedTitle) {
     fail("preflight-version-mismatch");
   }
@@ -453,7 +455,12 @@ export const verifyReleaseAttestation = ({ env = process.env } = {}) => {
   ) {
     fail("invalid-release-attestation-document-only");
   }
-  verifyAttestationDocument(readAttestation(attestationPath), {
+  const ledgerPath = env.RELEASE_PUBLICATION_LEDGER_PATH;
+  if (ledgerPath !== undefined && (typeof ledgerPath !== "string" || ledgerPath.length === 0 || documentOnly)) {
+    fail("invalid-publication-ledger-path");
+  }
+  const document = readAttestation(attestationPath);
+  verifyAttestationDocument(document, {
     packageArchives: documentOnly ? undefined : localPackageArchives(releaseVersion, env),
     repository,
     runId,
@@ -464,6 +471,11 @@ export const verifyReleaseAttestation = ({ env = process.env } = {}) => {
     releaseSha,
     releaseVersion,
   });
+  if (ledgerPath !== undefined) {
+    validateCratePublicationLedger(readAttestation(ledgerPath), {
+      repository, releaseSha, releaseVersion, archives: document.crates,
+    });
+  }
   return { releaseSha, releaseVersion, runId, runAttempt: resolved.runAttempt };
 };
 
@@ -484,7 +496,7 @@ if (isMain) {
     }
     console.log("reviewed crates package preflight attestation verified");
   } catch (error) {
-    const code = error instanceof ReleaseAttestationError ? error.code : "unexpected-failure";
+    const code = error instanceof ReleaseAttestationError || error instanceof CratePublicationError ? error.code : "unexpected-failure";
     console.error(`release attestation verification failed: ${code}`);
     const hints = new Map([
       ["missing-preflight-run", "Run Crates Package Preflight for this main commit before starting release."],

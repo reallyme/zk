@@ -9,7 +9,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+publish.workspace = true
 description = "Typed platform ABI adapter for ReallyMe ZK providers."
 
 [lib]

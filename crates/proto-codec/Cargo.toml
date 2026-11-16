@@ -22,17 +22,13 @@ description = "Strict protobuf/domain conversion for ReallyMe ZK contracts."
 [features]
 default = []
 native = ["reallyme-zk-api/native", "crypto-p256/native"]
-stack-error = [
-    "dep:reallyme-ssi-proto",
-    "reallyme-ssi-proto/generated",
-]
+stack-error = []
 wasm = ["reallyme-zk-api/wasm", "crypto-p256/wasm"]
 
 [dependencies]
 buffa = { workspace = true }
 crypto-csprng = { workspace = true }
 crypto-p256 = { workspace = true }
-reallyme-ssi-proto = { workspace = true, optional = true }
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
 reallyme-zk-artifacts = { path = "../artifacts", version = "0.3.2", default-features = false }
 reallyme-zk-proto = { path = "../proto", version = "0.3.2", default-features = false, features = ["generated"] }

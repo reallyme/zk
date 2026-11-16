@@ -84,6 +84,8 @@ proptest-regressions/
 **/src/generated/**
 !crates/proto/src/generated/
 !crates/proto/src/generated/**
+!crates/api/src/generated/
+!crates/api/src/generated/error_reason_codes.rs
 !packages/swift/Sources/Generated/
 !packages/swift/Sources/Generated/**
 **/src/pb

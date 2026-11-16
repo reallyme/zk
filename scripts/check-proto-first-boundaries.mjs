@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ZK_SCALAR_FIELD_CLASSIFICATIONS } from "./proto-hardening/zk-scalar-policy.mjs";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const failures = [];
@@ -167,6 +168,17 @@ requireText("crates/platform-ffi/Cargo.toml", "reallyme-zk-backend-bb =");
 requireText("crates/platform-ffi/Cargo.toml", "reallyme-zk-proto-codec =");
 requireText("crates/platform-ffi/src/lib.rs", "typed platform ABI adapter");
 rejectText("buf.gen.yaml", "protoc-gen-connect");
+requireText("buf.gen.yaml", "borrowed_views_only_in=.");
+{
+  const expected = [...new Set(ZK_SCALAR_FIELD_CLASSIFICATIONS
+    .filter((field) => field.sensitivity === "sensitive")
+    .map((field) => field.message))].sort();
+  const actual = [...read("buf.gen.yaml").matchAll(/^      - deny_view_json=[.]reallyme[.]zk[.]v1[.](\w+)$/gmu)]
+    .map((match) => match[1]).sort();
+  if (actual.length !== expected.length || expected.some((name, index) => name !== actual[index])) {
+    failures.push("buf.gen.yaml: native view JSON selectors must cover every sensitive message root");
+  }
+}
 {
   const allowedSwiftGeneratedTarget =
     "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated";
@@ -210,6 +222,21 @@ requireExactDirectoryFiles("crates/proto/proto/reallyme/zk/v1", [
   "zk_service.proto",
 ]);
 requireText("scripts/harden-zk-generated.mjs", 'from "./proto-hardening/core.mjs"');
+requireText("scripts/harden-zk-generated.mjs", "syncZkErrorReasonCodes({ manifestPath, outputPath: errorCodesPath, checkIdempotent });");
+requireText("crates/api/src/error_reason.rs", 'include!("generated/error_reason_codes.rs");');
+requireText("scripts/check-generated-protos.sh", '"crates/api/src/generated"');
+requireText(".github/workflows/rust-ci.yml", "run: scripts/check-demo-flow-inputs.sh");
+requireText("crates/artifacts/Cargo.toml", "crypto-sha2-256 = { workspace = true }");
+rejectText("crates/artifacts/Cargo.toml", "sha2 =");
+rejectDirectJsonCalls(
+  rustFiles("crates/demo-fixture-generator/src/generate-demo-flow-inputs"),
+  // This fixture export follows the standalone Noir tooling input format.
+  new Set(["crates/demo-fixture-generator/src/generate-demo-flow-inputs/fields.rs"]),
+);
+requireText(
+  "crates/demo-fixture-generator/src/generate-demo-flow-inputs/fixture_io.rs",
+  "let message = stage_witness_input(profile, stage, &fields)?;",
+);
 requireText(
   "scripts/harden-zk-generated.mjs",
   'binaryOnlyJsonMessages: ["ZkWitness"]',
@@ -248,7 +275,7 @@ requireText(
 );
 requireText(
   "crates/proto/src/generated/buffa/reallyme.zk.v1.manifest.__view.rs",
-  "JSON serialization is disabled for this binary-only view",
+  "::buffa::json_helpers::ViewJsonErrorReason::Denied",
 );
 for (const ownedView of [
   "DigestOwnedView",

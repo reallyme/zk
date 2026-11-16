@@ -107,7 +107,7 @@ reallyme-openid4vp-types = { path = "../../../openid4vp/crates/types", default-f
 reallyme-openid4vp-wallet = { path = "../../../openid4vp/crates/wallet", default-features = false, features = ["native", "jose"] }
 reallyme-crypto = { version = "=0.3.17", default-features = false, features = ["dispatch", "ed25519", "jwk", "p256", "native"] }
 crypto-p256 = { package = "reallyme-crypto-p256", version = "=0.3.17", default-features = false, features = ["native"] }
-crypto-csprng = { package = "reallyme-crypto-csprng", version = "=0.3.17", default-features = false, features = ["native"] }
+crypto-csprng = { package = "reallyme-crypto-csprng", version = "=0.4.2", default-features = false, features = ["native"] }
 reallyme-jose = { version = "=0.4.6", default-features = false, features = ["jose-crypto"] }
 reallyme-sd-jwt = { version = "=0.6.2", default-features = false, features = ["native"] }
 reallyme-openid4vp-verifier = { path = "../../../openid4vp/crates/verifier", default-features = false, features = ["native"] }
@@ -118,9 +118,11 @@ reallyme-zk-platform-ffi = { path = "../../crates/platform-ffi", features = ["na
 reallyme-zk-proto = { path = "../../crates/proto", features = ["generated"] }
 reallyme-zk-proto-codec = { path = "../../crates/proto-codec", features = ["native"] }
 reallyme-zk-noir-witness-core = { path = "../../crates/noir-witness-core", default-features = false }
-buffa = { version = "0.9.2", features = ["json"] }
+# The sibling OpenID4VCI and published SSI messages still use upstream Buffa.
+ssi-legacy-buffa = { package = "buffa", version = "=0.9.2", features = ["json"] }
+buffa = { package = "reallyme-buffa", version = "=0.1.2", features = ["json", "zeroize"] }
 libc = "0.2"
-reallyme-codec = { version = "=0.3.2" }
+reallyme-codec = { version = "=0.4.3" }
 secrecy = "0.10"
 serde_json = "1.0"
 sha2 = "0.10"

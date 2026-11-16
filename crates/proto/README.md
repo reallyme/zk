@@ -41,11 +41,10 @@ ProtoJSON. Concrete HTTP/Connect adapters live in SDKs, apps, and services.
 Compression belongs at the transport or package layer. Use the shared identity
 Brotli implementation rather than adding a separate ZK compressor.
 
-Generated message decoding alone does not validate an executable provider
-operation. The bounded, canonical operation decoder lives in the unpublished
-`reallyme-zk-proto-codec` crate. Consumers of this published schema package
-must not pass untrusted generated messages directly to a provider; they need
-an equivalently reviewed validator.
+Use `reallyme-zk-proto-codec` to decode untrusted bytes before calling an
+executable provider. Its canonical operation decoder enforces size,
+recursion, allocation, and unknown-field limits and checks the generated
+message against the domain invariants.
 
 The protobuf wire schema is the interoperability contract. Buffa-generated
 Rust fields and unknown-field storage are exposed transport bindings, not a

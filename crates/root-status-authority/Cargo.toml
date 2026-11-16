@@ -9,7 +9,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+publish.workspace = true
 description = "Durable single-feed ReallyMe root status publication."
 
 [target.'cfg(unix)'.dependencies]

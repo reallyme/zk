@@ -11,6 +11,7 @@ const COPYRIGHT =
   "SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved";
 const NOIR_COPYRIGHT =
   "SPDX-FileCopyrightText: Copyright (c) 2026 ReallyMe Technologies Limited. All rights reserved";
+const RELEASE_READINESS_COPYRIGHT = "SPDX-FileCopyrightText: 2026 ReallyMe Technologies Limited";
 const LICENSE = "SPDX-License-Identifier: MIT OR Apache-2.0";
 const FIX_ARGUMENT = "--fix";
 const supportedArguments = new Set([FIX_ARGUMENT]);
@@ -68,6 +69,7 @@ const excludedPrefixes = [
   "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated/",
   "scripts/release-readiness/",
 ];
+const releaseReadinessWorkflows = new Set([".github/workflows/ci.yml", ".github/workflows/cla.yaml"]);
 
 function headerFor(path) {
   if (lineCommentExtensions.has(extname(path))) {
@@ -112,16 +114,18 @@ for (const path of trackedFiles) {
   if (header === undefined) {
     continue;
   }
-  const expectedCopyright = path.endsWith(".nr") ? NOIR_COPYRIGHT : COPYRIGHT;
+  // The shared runner compares these generated and copied workflows byte for byte.
+  const expectedCopyright = releaseReadinessWorkflows.has(path)
+    ? RELEASE_READINESS_COPYRIGHT
+    : path.endsWith(".nr") ? NOIR_COPYRIGHT : COPYRIGHT;
   if (text.includes(expectedCopyright) && text.includes(LICENSE)) {
     continue;
   }
   missing.push(path);
   if (fix) {
-    const normalizedText =
-      path.endsWith(".nr") && text.includes(COPYRIGHT)
-        ? text.replace(COPYRIGHT, NOIR_COPYRIGHT)
-        : insertHeader(text, header);
+    const normalizedText = expectedCopyright !== COPYRIGHT && text.includes(COPYRIGHT)
+      ? text.replace(COPYRIGHT, expectedCopyright)
+      : insertHeader(text, header.replace(COPYRIGHT, expectedCopyright));
     writeFileSync(path, normalizedText, "utf8");
   }
 }

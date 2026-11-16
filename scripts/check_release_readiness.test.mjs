@@ -101,6 +101,7 @@ test("readiness enforces reviewed policy lock before local policy receipts", () 
   const source = readFileSync("scripts/check_release_readiness.mjs", "utf8");
 
   assert.match(source, /assertReallyMeReleasePackagePolicy/u);
+  assert.match(source, /assertReallyMeVendoredCorePolicy/u);
   assert.match(source, /scripts\/check-release-readiness-policy-lock\.mjs/u);
   assert.match(
     source,

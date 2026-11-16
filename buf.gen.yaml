@@ -5,11 +5,50 @@
 version: v2
 clean: true
 plugins:
-  - local: protoc-gen-buffa
+  - local: protoc-gen-reallyme-buffa
     out: crates/proto/src/generated/buffa
     strategy: all
-    opt: [views=true, json=true]
-  - local: protoc-gen-buffa-packaging
+    opt:
+      - views=true
+      - json=true
+      - borrowed_views_only_in=.
+      - deny_view_json=.reallyme.zk.v1.Digest
+      - deny_view_json=.reallyme.zk.v1.NamedPublicInput
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootClaimExpectation
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootIssuerStatusExpectation
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootJoinPolicy
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootPreparedClaims
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootPrivateClaimOpening
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootPrivateLineageMaterial
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootRawProofPackage
+      - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootRawPublicInputs
+      - deny_view_json=.reallyme.zk.v1.ZkCredentialStatusProofPackage
+      - deny_view_json=.reallyme.zk.v1.ZkInputBytes16
+      - deny_view_json=.reallyme.zk.v1.ZkInputBytes32
+      - deny_view_json=.reallyme.zk.v1.ZkInputBytes64
+      - deny_view_json=.reallyme.zk.v1.ZkInputMerkleClaimProof
+      - deny_view_json=.reallyme.zk.v1.ZkInputMerklePath
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidencePresentation
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidencePresentationAssembleOperation
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidencePresentationAuthV1
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidencePresentationSigningChallenge
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidenceRawPublicInputs
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidenceStageProof
+      - deny_view_json=.reallyme.zk.v1.ZkPersonaCredentialEvidenceVerifierRequestV1
+      - deny_view_json=.reallyme.zk.v1.ZkPresentationBoundClaimStatement
+      - deny_view_json=.reallyme.zk.v1.ZkProofPackage
+      - deny_view_json=.reallyme.zk.v1.ZkProviderOperationResponse
+      - deny_view_json=.reallyme.zk.v1.ZkPublicInputs
+      - deny_view_json=.reallyme.zk.v1.ZkRootActiveSetPathAssignment
+      - deny_view_json=.reallyme.zk.v1.ZkRootActiveSetPublication
+      - deny_view_json=.reallyme.zk.v1.ZkRootAssuranceAttestation
+      - deny_view_json=.reallyme.zk.v1.ZkRootStatusPublicationIntent
+      - deny_view_json=.reallyme.zk.v1.ZkRootStatusSnapshot
+      - deny_view_json=.reallyme.zk.v1.ZkSessionBinding
+      - deny_view_json=.reallyme.zk.v1.ZkStatusQualifiedClaimStatement
+      - deny_view_json=.reallyme.zk.v1.ZkWalletStoredCredential
+      - deny_view_json=.reallyme.zk.v1.ZkWitness
+  - local: protoc-gen-reallyme-buffa-packaging
     out: crates/proto/src/generated/buffa
     strategy: all
   - remote: buf.build/apple/swift:v1.39.0

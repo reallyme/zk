@@ -7,12 +7,12 @@ repository: reallyme/zk
 # be promoted; no broad test-suite claim is treated as implementation evidence.
 requirements:
   command:identity.zero_knowledge.create_predicate_proof:
-    accepted_requirement_sha256: 797b605a0e202044021a20b9392fe805715ff5623f32445c1567d5dd6a02939a
-    status: not_applicable
+    accepted_requirement_sha256: 00c894a950866e0683258984b78794d6fb6043ea761835650e2a5392369927bc
+    status: blocked
     reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.create_proof:
-    accepted_requirement_sha256: 7c6c34d14493ebed613f38c99cb9423443c184e5aff715277fbd3d3adaec0c9b
+    accepted_requirement_sha256: 106cf33e528a64556141129f6869c9a959de5602b0b378ba23e7c3f84da36a80
     status: implemented
     reason_code:
     evidence:
@@ -37,42 +37,42 @@ requirements:
         source_sha256: 640cabc3dbbd76566526e144585839ee97e56b7bf4baca86703d9ee262d1daf7
         symbol: native_backend_proves_and_verifies_retained_request_bound_circuits
   command:identity.zero_knowledge.derive_proof:
-    accepted_requirement_sha256: 998884bde1422d388ce95288c73b04db941ace5a802f4d95053f270ceaf27b3b
-    status: not_applicable
+    accepted_requirement_sha256: 4df97f52284d015d015871d47a93395c3f4a56dc59489a5e701a9a84203f31d3
+    status: blocked
     reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.get_supported_suites:
-    accepted_requirement_sha256: affae6a25150d6064b0b8d626afb0a295ded84409371273cc135838f3d905868
-    status: not_applicable
-    reason_code: capability_not_selected
+    accepted_requirement_sha256: fe76f5016d9d65512ca6d4c5cb5f8fdffeab96ed47bd159024e1d538e2cd126f
+    status: blocked
+    reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.get_verification_parameters:
-    accepted_requirement_sha256: 6db2b1ad9cd8ae77b0e29f3b34cc747b9feba62ad3e6a50abe6136b8273e5e77
-    status: not_applicable
-    reason_code: capability_not_selected
+    accepted_requirement_sha256: b4eb7b677e96f244b2b4a5abcb7bd1c171e1c1976dc2360eea83824386578f7b
+    status: blocked
+    reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.register_suite:
-    accepted_requirement_sha256: 13df7077752e190229275a1e2af88586e54215c435b49f60a03e5053f6097ad5
-    status: not_applicable
-    reason_code: capability_not_selected
+    accepted_requirement_sha256: f5445795c02273d5b3fe8a93bfbf5d31dfa7af6f8a549ca80fd6f720b4506a20
+    status: blocked
+    reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.rotate_verification_parameters:
-    accepted_requirement_sha256: 344a95527784b68ae1139ecf14f5ed3ead3a63fa1f7b838cb41881afea642c75
-    status: not_applicable
-    reason_code: capability_not_selected
+    accepted_requirement_sha256: a59f032ebe25ca921344dab0b2aaaddee148791b9012f7348a3b11ffb024870d
+    status: blocked
+    reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.validate_circuit:
-    accepted_requirement_sha256: 94c420a4fa8fe9de71d62db679d74cfc99eda423e1d4ae48727ced5594cad9b5
-    status: not_applicable
-    reason_code: capability_not_selected
+    accepted_requirement_sha256: 762225d6cbb2d73b0cdb65945cad267158de84f6882b1ac7b22623e8f40f2f14
+    status: blocked
+    reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.verify_predicate_proof:
-    accepted_requirement_sha256: 9036d4571001c05a3907091e6ba0a6f8bb2ba50501ffd65af5f887f88325fca7
-    status: not_applicable
+    accepted_requirement_sha256: 551b89aadf1ed7beb1dcf565f5d60e3f130d9edefff58d3f400cf67b6b6c226f
+    status: blocked
     reason_code: unsupported_profile
     evidence: []
   command:identity.zero_knowledge.verify_proof:
-    accepted_requirement_sha256: 261e1f5a28f96a456b7ac10d4cc6457f3b16f2f4ff6bff64e2eed90aba4db491
+    accepted_requirement_sha256: d29ba94613d9c92cdebcba023803d69c0fe5b4e35da7d8c7aeccae17b5e60686
     status: implemented
     reason_code:
     evidence:
@@ -84,13 +84,13 @@ requirements:
       - artifact_id:
         class: behavior_test
         path: crates/backend-bb/tests/native_linked_private_persona_composition.rs
-        source_sha256: bd1f6d3637dbdc8ed0632198717634ed828e00fdb65b77d83eaddaf3467696ab
+        source_sha256: 990a6465fa0f173c2b762a3e3fa0015ecfc0e257eaa0afe544fe893578c8dc99
         symbol: linked_private_persona_distinct_hidden_subject_credentials_share_session_link
       - artifact_id:
         class: invalid_input_test
-        path: crates/backend-bb/tests/native_linked_private_persona_composition.rs
-        source_sha256: bd1f6d3637dbdc8ed0632198717634ed828e00fdb65b77d83eaddaf3467696ab
-        symbol: require_same_session_link(wrong_persona.statement())
+        path: crates/backend-bb/tests/openid4vp_stage_provider_tests.rs
+        source_sha256: edc8aa67add2b46bfa6b717fe481f9e43d6eaa6a4c30f65f6a5bf0f26ca2aaf2
+        symbol: openid4vp_rejects_cross_circuit_witness_before_backend_use
       - artifact_id:
         class: round_trip_test
         path: crates/backend-bb/tests/native_linked_all30_prove_verify.rs

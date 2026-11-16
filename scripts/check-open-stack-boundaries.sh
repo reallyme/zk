@@ -204,23 +204,12 @@ if checked_rg -n 'reallyme-identity(?!-proto)|reallyme-(openid4vp|openid4vc|wall
   done <"${MATCH_DIR}/sibling-crate-deps.matches"
 fi
 
-non_ssi_adapter_manifests=()
-for manifest in "${cargo_manifests[@]}"; do
-  if [[ "${manifest}" != "${ROOT_DIR}/Cargo.toml" \
-    && "${manifest}" != "${ROOT_DIR}/crates/proto-codec/Cargo.toml" ]]; then
-    non_ssi_adapter_manifests+=("${manifest}")
-  fi
-done
-
-if ((${#non_ssi_adapter_manifests[@]} > 0)); then
-  if checked_rg -n 'reallyme-ssi-proto|reallyme_ssi_proto' \
-    "${non_ssi_adapter_manifests[@]}" \
-    >"${MATCH_DIR}/unauthorized-identity-proto.matches"; then
-    while IFS= read -r match; do
-      printf '%s\n' "error: only proto-codec may use the optional published SSI stack-error contract: ${match}" >&2
-      status=1
-    done <"${MATCH_DIR}/unauthorized-identity-proto.matches"
-  fi
+if checked_rg -n 'reallyme-ssi-proto|reallyme_ssi_proto' \
+  "${cargo_manifests[@]}" >"${MATCH_DIR}/identity-proto-deps.matches"; then
+  while IFS= read -r match; do
+    printf '%s\n' "error: ZK workspace crates must leave SSI stack-error encoding to their host: ${match}" >&2
+    status=1
+  done <"${MATCH_DIR}/identity-proto-deps.matches"
 fi
 
 mapfile -t zk_proto_files < <(

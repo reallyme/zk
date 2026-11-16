@@ -2,13 +2,60 @@
 
 ## Scope
 
+Formal methods are a CI code-quality check for the existing implementation.
+They check the properties and bounded domains described below, together with
+the stated assumptions about dependencies and modeled boundaries. They do
+not establish correctness of every execution or require a different
+production proving architecture.
+
 The production proof path uses Noir 1.0.0 and linked Barretenberg. A circuit
 obligation relates the constraints of an exact compiled circuit to a statement
 specification. A Rust obligation relates the inputs and results of a production
 API or verifier function to the relevant policy. A complete presentation needs
 both guarantees and an authenticated verification key.
 
-## Remaining verification obligations
+## Merge criteria
+
+The formal-methods checks run in GitHub Actions. A merge candidate must
+satisfy the following checks on the revision being merged, including any
+changes incorporated from the target branch:
+
+- The Formal Verification workflow passes every library Kani harness under
+  the pinned toolchain and locked dependencies. Its codec partitions must
+  cover the compiled inventory exactly once.
+- The same workflow passes the independent SMT lemmas, composition and
+  observation checks, and their counterexample regressions. The aggregate
+  check requires both this job and every Kani matrix job to succeed. A
+  failed, cancelled, timed-out, or unexpectedly skipped job is not evidence
+  that its properties hold.
+- Rust CI passes the compiled-circuit checks, independent witness cases,
+  linked proof regressions, source and dependency policies, and applicable
+  SDK tests. These checks exercise the implementations behind the modeled
+  boundaries and guard compatibility with the existing runtime.
+- The hosted Kani logs are retained with their harness outcomes and elapsed
+  times. Compare the observed harness and suite durations with the configured
+  limits; an incomplete run leaves its missing results unverified.
+
+The formal workflow is a reusable lane of the standard CI workflow. The
+change plan covers all workspace crates, circuits, vectors, and conformance
+inputs. Shared build inputs and verification scripts also select the lane.
+Its successful aggregate reports the exact candidate SHA. `Required CI`
+checks both the planned lane result and that SHA, and rejects failed,
+cancelled, or unexpectedly skipped verification. The workflow leaves
+concurrency and event selection to standard CI rather than scheduling a
+second set of proof jobs.
+
+Repository protection must require `Required CI`; workflow source alone
+does not configure that protection. Release qualification and release
+attestation remain separate publication checks and do not require
+publishing a new release to merge code-quality checks.
+
+## Additional verification obligations
+
+The following properties remain outside the current evidence. Their
+priorities describe possible extensions to that evidence. They are not
+additional runtime features required by the CI code-quality scope, and
+passing the merge checks must not be presented as proving these properties.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
@@ -3888,23 +3935,31 @@ direct-child termination and bounded waiting for the version reader.
 
 The linked proving backend enters one synchronous Barretenberg call while
 holding process-global CRS state. The pinned ABI has no cancellation
-operation. A hard production deadline requires a separately supervised
-process linked against the same ABI. That boundary needs bounded private
-request transfer, deadline enforcement before accepting a result, process
-cleanup before reusing a worker slot, and cross-verification under the
-original artifact pins. The release process supervision does not enclose
-the linked call used by native SDKs.
+operation. The formal CI checks do not promise a hard deadline for a
+production proving request. CI harness, suite, and job limits bound the
+verification jobs; they do not add cancellation to native SDK calls.
+
+A deployment that requires hard proving deadlines needs its own supervised
+process boundary linked against the same ABI. That boundary would need
+bounded private request transfer, deadline enforcement before accepting a
+result, cleanup before reusing a worker slot, and cross-verification under
+the original artifact pins. This is a deployment requirement outside the
+current code-quality scope. The release process supervision does not enclose
+the linked call used by native SDKs, including on iOS and Android.
 
 ## Kani execution limits
 
-CI runs every library harness in the matrix. The three codec jobs partition
+CI runs every library harness in the matrix. The four codec jobs partition
 the compiled inventory into the holder decoder, the remaining
-holder-authentication modules, and the other codec modules. Each entry goes
-to exactly one partition. The jobs use exact Kani harness names and the same
+holder-authentication modules, prepared presentation, and the other codec
+modules. Each entry goes to exactly one partition. The jobs use exact Kani harness names and the same
 crate features. The aggregate check requires every job to pass. A harness
 timeout fails its job and leaves the other jobs running.
-The individual limit gives the log a specific harness and result before
-the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
+The aggregate reports its candidate SHA only after the independent SMT job
+and every Kani matrix job succeed. The standard CI gate runs after all lanes
+and requires that receipt. A failed or cancelled formal job cannot qualify
+the revision. The individual limit gives the log a specific harness and result
+before the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
 
 The workflow policy test checks the matrix against proof annotations in
 the source crates and fails if a crate with harnesses is missing. Each
@@ -3916,21 +3971,23 @@ timing record. A local workflow-policy regression runs the same shell
 command with a controlled verifier. It checks that success, proof failure,
 and timeout preserve output, and that failures propagate across the log
 pipeline. Toolchain setup and dependency fetch have a 15-minute
-step limit. The outer job limit reserves another five minutes for
-checkout, termination, log retention, and runner overhead. A job that
+step limit. Kani jobs have a fixed 75-minute outer limit, with at least
+five minutes beyond setup and the suite limit for checkout, termination,
+log retention, and runner overhead. A job that
 the runner cancels externally can still lose the artifact.
 
 | Crate | Harness limit | Suite limit | Job limit | Completed local suite |
 | --- | ---: | ---: | ---: | ---: |
 | API | 30 minutes | 55 minutes | 75 minutes | 37 passed, 18 min 50 s |
-| Artifacts | 5 minutes | 8 minutes | 28 minutes | 3 passed, 41 s |
-| Barretenberg adapter | 25 minutes | 35 minutes | 55 minutes | 34 passed, 20 min 15 s |
-| Noir witness core | 5 minutes | 10 minutes | 30 minutes | 23 passed, 4 min 1 s |
-| Platform FFI | 25 minutes | 30 minutes | 50 minutes | 12 passed, 1 min 18 s |
-| Protobuf codec, holder authentication | 12 minutes | 25 minutes | 45 minutes | 17 passed, 15 min 12 s |
-| Protobuf codec, holder decoder | 12 minutes | 25 minutes | 45 minutes | 22 passed, 16 min 6 s |
-| Protobuf codec, other modules | 12 minutes | 25 minutes | 45 minutes | 61 passed, 22 min 22 s |
-| Root-status authority | 12 minutes | 15 minutes | 35 minutes | 1 passed, 17 s |
+| Artifacts | 5 minutes | 8 minutes | 75 minutes | 3 passed, 41 s |
+| Barretenberg adapter | 25 minutes | 35 minutes | 75 minutes | 34 passed, 20 min 15 s |
+| Noir witness core | 5 minutes | 10 minutes | 75 minutes | 23 passed, 4 min 1 s |
+| Platform FFI | 25 minutes | 30 minutes | 75 minutes | 12 passed, 1 min 18 s |
+| Protobuf codec, holder authentication | 12 minutes | 25 minutes | 75 minutes | 17 passed, 15 min 12 s |
+| Protobuf codec, holder decoder | 12 minutes | 25 minutes | 75 minutes | 22 passed, 16 min 6 s |
+| Protobuf codec, prepared presentation | 12 minutes | 25 minutes | 75 minutes | 15 passed, 6 min 17 s |
+| Protobuf codec, other modules | 12 minutes | 25 minutes | 75 minutes | 61 passed, 22 min 22 s |
+| Root-status authority | 12 minutes | 15 minutes | 75 minutes | 1 passed, 17 s |
 
 The measured suites include the proof build. The 99-harness unpartitioned
 codec run reached the 25-minute cap with 60 verified harnesses and zero

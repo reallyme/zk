@@ -5,6 +5,7 @@
 use std::{fs, path::Path};
 
 use serde_json::{json, Map, Value};
+use zeroize::Zeroizing;
 
 use super::{FixtureCredentialHashAlgorithm, FixtureError};
 
@@ -63,7 +64,10 @@ impl ProverFields {
         u64::try_from(integer).map_err(|_| FixtureError::Decode)
     }
 
-    pub(super) fn merkle_path(&self, key: &'static str) -> Result<Vec<Vec<u8>>, FixtureError> {
+    pub(super) fn merkle_path(
+        &self,
+        key: &'static str,
+    ) -> Result<Vec<Zeroizing<Vec<u8>>>, FixtureError> {
         let value = self.values.get(key).ok_or(FixtureError::MissingField)?;
         let rows = value.as_array().ok_or(FixtureError::Decode)?;
         if rows.len() != 6 {
@@ -71,7 +75,7 @@ impl ProverFields {
         }
         let mut path = Vec::with_capacity(rows.len());
         for row in rows {
-            path.push(fixed_bytes(row, 32)?);
+            path.push(Zeroizing::new(fixed_bytes(row, 32)?));
         }
         Ok(path)
     }
@@ -96,10 +100,14 @@ fn fixed_bytes(value: &toml::Value, expected_len: usize) -> Result<Vec<u8>, Fixt
     if values.len() != expected_len {
         return Err(FixtureError::Decode);
     }
-    let mut bytes = Vec::with_capacity(expected_len);
+    let mut bytes = Zeroizing::new(Vec::with_capacity(expected_len));
     for value in values {
         let integer = value.as_integer().ok_or(FixtureError::Decode)?;
         bytes.push(u8::try_from(integer).map_err(|_| FixtureError::Decode)?);
     }
-    Ok(bytes)
+    Ok(std::mem::take(&mut *bytes))
 }
+
+#[cfg(test)]
+#[path = "fields/tests.rs"]
+mod tests;

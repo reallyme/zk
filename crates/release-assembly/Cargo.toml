@@ -9,7 +9,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+publish.workspace = true
 description = "Resumable production release assembly for ReallyMe ZK artifacts and vectors."
 
 [features]
@@ -23,7 +23,6 @@ native = [
 ]
 
 [dependencies]
-libc = { workspace = true }
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
 reallyme-zk-artifact-package = { path = "../artifact-package", version = "0.1.0", default-features = false }
 reallyme-zk-artifacts = { path = "../artifacts", version = "0.3.2", default-features = false }
@@ -36,6 +35,9 @@ serde = { workspace = true, features = ["derive"], optional = true }
 thiserror = { workspace = true }
 toml = { workspace = true }
 zeroize = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 [lints]
 workspace = true

@@ -14,7 +14,7 @@ try {
     scope[lane] = value === "true";
   }
   const results = Object.create(null);
-  for (const job of ["rust-checks", "workspace-tests", "package-archives", "semver", "security-mutations",
+  for (const job of ["rust-checks", "workspace-tests", "release-tests", "package-archives", "semver", "security-mutations",
     "public-crate-msrv", "swift-package", "kotlin-package", "android-target", "ios-target",
     "production-circuits", "public-artifacts"]) {
     results[job] = process.env[`RESULT_${job.replaceAll("-", "_").toUpperCase()}`];
