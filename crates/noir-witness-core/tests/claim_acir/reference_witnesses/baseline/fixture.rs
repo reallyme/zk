@@ -9,6 +9,7 @@ use reallyme_zk_api::{
         ZkCommonCredentialRootCredentialBindingInputs, ZkCommonCredentialRootRequestJoinContext,
     },
     keys::ZkIssuerPublicKey,
+    proofs::ZkSessionBinding,
 };
 use reallyme_zk_noir_witness_core::{
     circuits::{
@@ -38,7 +39,6 @@ use super::super::{
 };
 use super::{
     fixture_error, hash, ClaimAcirError, DigestBytes, HashLane, Kind, Program, Reason, Stage,
-    BINDING, TRANSACTION,
 };
 
 const ENVELOPE: DigestBytes = [0xcd; 32];
@@ -60,6 +60,9 @@ pub(super) struct Keys {
 #[derive(ZeroizeOnDrop)]
 pub(super) struct Reference {
     pub(super) expiry: u64,
+    // Public synthetic challenge, audience and transaction hashes.
+    #[zeroize(skip)]
+    pub(super) request: ZkSessionBinding,
     issuer: Coordinates,
     subject: Coordinates,
     persona: Coordinates,
@@ -86,6 +89,7 @@ impl Reference {
         keys: &Keys,
         claim: &Claim<'_>,
         expiry: u64,
+        request: ZkSessionBinding,
     ) -> Result<Self, ClaimAcirError> {
         let issuer = coordinates(&keys.issuer)?;
         let subject = coordinates(&keys.subject)?;
@@ -96,8 +100,9 @@ impl Reference {
             _ => return Err(fixture_error()),
         };
         let expires = expiry.to_be_bytes();
-        let nonce = &BINDING.nonce_hash;
-        let audience = &BINDING.audience_hash;
+        let nonce = &request.nonce_hash;
+        let audience = &request.audience_hash;
+        let transaction = request.transaction_data_public_input();
         let claim_name = hash(HashLane::Sha256, &[claim.name])?;
         let leaf = claim_leaf(lane, &claim_name, claim.prefix, &SALT)?;
         let tree = ReferenceTree::build(lane, [(claim.index, leaf)])?;
@@ -113,7 +118,7 @@ impl Reference {
                 &root,
                 nonce,
                 audience,
-                &TRANSACTION,
+                &transaction,
                 &expires,
             ],
         )?;
@@ -130,7 +135,7 @@ impl Reference {
                 request: ZkCommonCredentialRootRequestJoinContext {
                     challenge: *nonce,
                     audience_hash: *audience,
-                    transaction_data_hash: TRANSACTION,
+                    transaction_data_hash: transaction,
                 },
                 expiry_unix: expiry,
             },
@@ -146,6 +151,7 @@ impl Reference {
             .copy_from_slice(claim.prefix);
         Ok(Self {
             expiry,
+            request,
             issuer,
             subject,
             persona,
@@ -163,7 +169,7 @@ impl Reference {
                     &y,
                     nonce,
                     audience,
-                    &TRANSACTION,
+                    &transaction,
                     &expires,
                 ],
             )?,
@@ -176,7 +182,7 @@ impl Reference {
                     &ENVELOPE,
                     nonce,
                     audience,
-                    &TRANSACTION,
+                    &transaction,
                     &expires,
                 ],
             )?,
@@ -185,7 +191,7 @@ impl Reference {
                 session_key,
                 &hash(
                     lane,
-                    &[sign_domain, nonce, audience, &TRANSACTION, &expires],
+                    &[sign_domain, nonce, audience, &transaction, &expires],
                 )?,
             )?,
             envelope_sig: sign(&keys.issuer, &ENVELOPE)?,
@@ -203,9 +209,12 @@ impl Reference {
 
     pub(super) fn expected(&self, kind: Kind, stage: Stage) -> Result<Table, ClaimAcirError> {
         let mut fields = Table::from_iter([
-            ("challenge".into(), value(BINDING.nonce_hash)?),
-            ("audience_hash".into(), value(BINDING.audience_hash)?),
-            ("transaction_data_hash".into(), value(TRANSACTION)?),
+            ("challenge".into(), value(self.request.nonce_hash)?),
+            ("audience_hash".into(), value(self.request.audience_hash)?),
+            (
+                "transaction_data_hash".into(),
+                value(self.request.transaction_data_public_input())?,
+            ),
             ("expiry_unix".into(), uint(self.expiry)),
         ]);
         if stage == Stage::Session {
@@ -283,9 +292,11 @@ impl Reference {
     fn issuer_context(&self) -> IssuerBoundContext {
         IssuerBoundContext {
             issuer_public_key: public_key(self.issuer),
-            challenge_nonce_hash: ChallengeNonceHash::new(BINDING.nonce_hash),
-            audience_hash: AudienceHash::new(BINDING.audience_hash),
-            transaction_data_hash: TransactionDataHash::new(TRANSACTION),
+            challenge_nonce_hash: ChallengeNonceHash::new(self.request.nonce_hash),
+            audience_hash: AudienceHash::new(self.request.audience_hash),
+            transaction_data_hash: TransactionDataHash::new(
+                self.request.transaction_data_public_input(),
+            ),
             expiry_unix: UnixTimestamp::new(self.expiry),
         }
     }
@@ -345,9 +356,11 @@ impl Reference {
     fn solve_session(&self, program: &Program, kind: Kind) -> Result<Solved, ClaimAcirError> {
         let json = program.json()?;
         let session_context = SessionContext {
-            challenge_nonce_hash: ChallengeNonceHash::new(BINDING.nonce_hash),
-            audience_hash: AudienceHash::new(BINDING.audience_hash),
-            transaction_data_hash: TransactionDataHash::new(TRANSACTION),
+            challenge_nonce_hash: ChallengeNonceHash::new(self.request.nonce_hash),
+            audience_hash: AudienceHash::new(self.request.audience_hash),
+            transaction_data_hash: TransactionDataHash::new(
+                self.request.transaction_data_public_input(),
+            ),
             expiry_unix: UnixTimestamp::new(self.expiry),
             session_binding_hash: SessionBindingHash::new(self.session_binding),
         };

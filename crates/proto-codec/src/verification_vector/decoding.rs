@@ -186,7 +186,10 @@ fn vector_from_proto(
 
 enum VerificationOperationKind {
     Stage(reallyme_zk_api::circuits::ZkCircuitRef),
-    Bundle(Box<reallyme_zk_api::claim_bundle::ZkClaimedStatement>),
+    Bundle {
+        statement: Box<reallyme_zk_api::claim_bundle::ZkClaimedStatement>,
+        session_link_commitment: Zeroizing<[u8; 32]>,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -249,9 +252,12 @@ fn validate_base_operation(
                     artifact_manifests,
                 )?;
             }
-            Ok(VerificationOperationKind::Bundle(Box::new(
-                claim_proof_bundle.decode_claimed_statement()?,
-            )))
+            Ok(VerificationOperationKind::Bundle {
+                statement: Box::new(claim_proof_bundle.decode_claimed_statement()?),
+                session_link_commitment: Zeroizing::new(
+                    claim_proof_bundle.session_link_commitment()?,
+                ),
+            })
         }
         ZkProviderOperation::ProveClaimProofBundle { .. }
         | ZkProviderOperation::ProveRetainedClaimProofBundle { .. }
@@ -389,13 +395,17 @@ fn validate_expected_outcome(
                 _ => Err(ZkError::new(ZkErrorReason::StageMismatch)),
             },
             (
-                VerificationOperationKind::Bundle(expected_statement),
+                VerificationOperationKind::Bundle {
+                    statement,
+                    session_link_commitment,
+                },
                 ZkProviderOperationOutcome::Success(result),
             ) => match result.as_ref() {
                 ZkProviderOperationResult::ClaimProofBundleVerification(verification)
                     if verification.bundle_kind == bundle_kind
                         && verification.proof_suite == proof_suite
-                        && verification.statement == *expected_statement =>
+                        && verification.statement == *statement
+                        && verification.session_link_commitment == *session_link_commitment =>
                 {
                     Ok(())
                 }
@@ -404,7 +414,9 @@ fn validate_expected_outcome(
             _ => Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle)),
         };
     }
-    if is_bundle_only_mutation(mutation) && !matches!(kind, VerificationOperationKind::Bundle(_)) {
+    if is_bundle_only_mutation(mutation)
+        && !matches!(kind, VerificationOperationKind::Bundle { .. })
+    {
         return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
     }
     match outcome {

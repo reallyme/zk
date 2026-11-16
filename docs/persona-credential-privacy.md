@@ -130,9 +130,9 @@ all of them.
 Subject-to-persona authorization remains valid across presentations. The
 circuit does not restrict it to an issuer, credential, session, revocation
 state, or expiration time. An issuer or party with a known envelope hash can
-correlate private presentations; a party with the hidden persona key can
-also test session bindings. These proofs do not guarantee unlinkability
-against those parties.
+test the envelope binding against each presentation's public request fields.
+A party that knows the hidden persona's public-key coordinates can test the
+session binding the same way. [Baseline presentation observations](formal-verification.md#baseline-presentation-observations)
 
 Prepared private tokens use a different one-time holder key and nonce for each
 disclosure. The current-state proof still exposes its status-list identity and

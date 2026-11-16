@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
-| P1 | Privacy boundaries | Extend the [prepared](#prepared-presentation-observations) and [common-root](#common-root-presentation-observations) observation checks to the baseline presentations and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
+| P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) observation checks to repeated status-qualified baseline presentations and managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
@@ -273,6 +273,43 @@ reference and identity, it keeps the foreign proof and canonical public
 fields byte for byte. The native regression recorded six linked proof
 rejections and ten exact proof-length rejections across the 16 cases. The
 qualification publishes the linked records only after these checks pass.
+
+### Baseline presentation observations
+
+The sealed paired test independently solves all four proof stages for the
+same issuer, credential, subject, and selected claim at a fresh
+challenge. In both profiles and hash lanes, the challenge changes the
+session, envelope, and credential commitments. All other public fields
+agree. Each stage from the fresh challenge is rejected when substituted
+in the original bundle. In the private-persona profile the test also
+holds the request and credential fixed and gives a different authorized
+persona its own valid session. Only the session commitment changes.
+
+The test passes the exact solved public inputs through the Rust verifier
+with a modeled proof verdict, then encodes the result with the shared
+provider protobuf codec. The canonical SDK exchange preserves the
+issuer, disclosed claim name and active value, expiry, credential
+binding, session-link commitment, profile, proof count, and suite. Both
+profiles omit the persona key. Report diagnostics agree across the
+paired presentations and redact the statement and session commitment.
+Each response is bound to its canonical request digest.
+
+The exchange validator and the verification-vector decoder also require
+the reported session-link commitment to match the bundle's original
+public inputs. A response can have the right request digest, issuer,
+claim and credential binding while failing that comparison. The
+regression changes just the session-link field and checks the typed
+rejections in both validators.
+
+The disclosed value and issuer remain available for correlation across
+fresh challenges. An observer with the envelope hash can recompute
+`ENVB1` for the request visible in the raw proof package. The issuer's
+claims root also permits recomputing `CREDB1`. The coordinates of the
+hidden subject or persona key permit testing `SESSB1` or `PSESB2` for the
+corresponding profile. These observations depend on access to the
+candidate records and request context. The four-stage result covers
+presentation binding. Status-qualified evidence additionally has an
+issuer-status stage and authority lookup.
 
 ## Initial circuit statement
 

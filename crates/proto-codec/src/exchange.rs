@@ -143,6 +143,8 @@ fn result_matches_request(
             verification.bundle_kind == claim_proof_bundle.bundle_kind()
                 && verification.proof_suite == claim_proof_bundle.proof_suite()
                 && verification.statement == claim_proof_bundle.decode_claimed_statement()?
+                && verification.session_link_commitment
+                    == claim_proof_bundle.session_link_commitment()?
         }
         (
             ZkProviderOperation::VerifyStatusQualifiedClaimProofBundle {

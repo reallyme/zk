@@ -21,6 +21,8 @@ use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 
 #[path = "baseline/fixture.rs"]
 mod fixture;
+#[path = "baseline/observations.rs"]
+mod observations;
 #[path = "baseline/verification.rs"]
 mod verification;
 
@@ -88,7 +90,7 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
         let sha = Programs::load(HashLane::Sha256, kind)?;
         let poseidon = Programs::load(HashLane::Poseidon2, kind)?;
         let capture = |programs: &Programs, claim: &Claim<'_>, expiry| {
-            let reference = Reference::new(programs.lane, kind, &keys, claim, expiry)?;
+            let reference = Reference::new(programs.lane, kind, &keys, claim, expiry, BINDING)?;
             programs.capture(&reference)
         };
         let [short, full] = &ISSUED_CLAIMS;
@@ -104,7 +106,7 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
             (&sha_short, &poseidon_short, short),
             (&sha_full, &poseidon_full, full),
         ] {
-            left.compare(right)?;
+            left.compare(right, Variation::HashLane)?;
             let name = hash(HashLane::Sha256, &[claim.name])?;
             verification::check_statement(left, issuer, name, claim.prefix)?;
             verification::check_statement(right, issuer, name, claim.prefix)?;
@@ -116,10 +118,32 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
         for expiry in [0, FIRST_LIVE_EXPIRY, u64::MAX] {
             let left = capture(&sha, short, expiry)?;
             let right = capture(&poseidon, short, expiry)?;
-            left.compare(&right)?;
+            left.compare(&right, Variation::HashLane)?;
             for (boundary, original) in [(&left, &sha_short), (&right, &poseidon_short)] {
                 verification::check_statement(boundary, issuer, name, short.prefix)?;
-                original.reject_expiry_substitutions(boundary);
+                original.reject_context_substitutions(boundary, "other expiry");
+            }
+        }
+        let mut new_request = BINDING;
+        new_request.nonce_hash[0] ^= 1;
+        for (programs, original) in [(&sha, &sha_short), (&poseidon, &poseidon_short)] {
+            let next = Reference::new(programs.lane, kind, &keys, short, EXPIRY, new_request)?;
+            let fresh = programs.capture(&next)?;
+            original.compare(&fresh, Variation::Challenge)?;
+            observations::check_pair(original, &fresh, issuer, name, short.prefix)?;
+            original.reject_context_substitutions(&fresh, "fresh challenge");
+        }
+        if kind == Kind::PrivatePersonaClaimV1 {
+            let alternate = Keys {
+                issuer: keys.issuer.clone(),
+                subject: keys.subject.clone(),
+                persona: key(47)?,
+            };
+            for (programs, original) in [(&sha, &sha_short), (&poseidon, &poseidon_short)] {
+                let next = Reference::new(programs.lane, kind, &alternate, short, EXPIRY, BINDING)?;
+                let other_persona = programs.capture(&next)?;
+                original.compare(&other_persona, Variation::Persona)?;
+                observations::check_pair(original, &other_persona, issuer, name, short.prefix)?;
             }
         }
     }
@@ -171,6 +195,7 @@ impl Programs {
             lane: self.lane,
             stages,
             expiry: reference.expiry,
+            request: reference.request,
             session_binding: reference.session_binding,
             credential_binding: reference.credential_binding,
         })
@@ -186,7 +211,7 @@ impl Programs {
             .zip(&self.programs)
             .find_map(|(stage, program)| (*stage == Stage::Session).then_some(program))
             .ok_or_else(fixture_error)?;
-        let reference = Reference::new(self.lane, self.kind, keys, claim, EXPIRY)?;
+        let reference = Reference::new(self.lane, self.kind, keys, claim, EXPIRY, BINDING)?;
         let expected = reference.expected(self.kind, Stage::Session)?;
         let [x, y] = coordinates(&keys.subject)?;
         let expiry = EXPIRY.to_be_bytes();
@@ -240,23 +265,26 @@ struct Presentation {
     lane: HashLane,
     stages: Vec<PublicWitness>,
     expiry: u64,
+    request: ZkSessionBinding,
     session_binding: DigestBytes,
     credential_binding: DigestBytes,
 }
 
 impl Presentation {
-    fn compare(&self, other: &Self) -> Result<(), ClaimAcirError> {
+    fn compare(&self, other: &Self, variation: Variation) -> Result<(), ClaimAcirError> {
         for ((&stage, left), right) in Stage::ALL.iter().zip(&self.stages).zip(&other.stages) {
-            let commitments: &[&str] = match stage {
-                Stage::Session => &["session_binding"],
-                Stage::CredentialEnvelope => &["envelope_binding"],
-                Stage::CredentialRoot => &["envelope_binding", "credential_binding"],
-                Stage::Claim => &["session_binding", "credential_binding"],
+            let commitments: &[&str] = match (variation, stage) {
+                (_, Stage::Session) | (Variation::Persona, Stage::Claim) => &["session_binding"],
+                (Variation::Persona, Stage::CredentialEnvelope | Stage::CredentialRoot) => &[],
+                (_, Stage::CredentialEnvelope) => &["envelope_binding"],
+                (_, Stage::CredentialRoot) => &["envelope_binding", "credential_binding"],
+                (_, Stage::Claim) => &["session_binding", "credential_binding"],
                 _ => return Err(fixture_error()),
             };
             let mut left = left.inputs.clone();
             let mut right = right.inputs.clone();
-            for &name in commitments {
+            let challenge = (variation == Variation::Challenge).then_some("challenge");
+            for name in commitments.iter().copied().chain(challenge) {
                 let a = left.remove(name).ok_or_else(fixture_error)?;
                 let b = right.remove(name).ok_or_else(fixture_error)?;
                 assert!(
@@ -266,7 +294,7 @@ impl Presentation {
             }
             assert!(
                 left == right,
-                "lane-independent public inputs for {stage:?}"
+                "public inputs outside the expected changes for {stage:?}"
             );
         }
         Ok(())
@@ -337,20 +365,26 @@ impl Presentation {
         );
     }
 
-    fn reject_expiry_substitutions(&self, other: &Self) {
+    fn reject_context_substitutions(&self, other: &Self, reason: &str) {
         // Each alternate stage has its own solved witness for the same
-        // credential and request hashes. The expiry and the transcripts
-        // that commit to it are the only differences.
+        // issued credential with a different challenge or expiry.
         for &stage in Stage::ALL {
             assert_eq!(
-                self.bundle(BINDING, Some((stage, other)))
+                self.bundle(self.request, Some((stage, other)))
                     .err()
                     .map(|error| error.reason()),
                 Some(ZkErrorReason::BindingMismatch),
-                "other expiry in {stage:?}"
+                "{reason} in {stage:?}"
             );
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Variation {
+    HashLane,
+    Challenge,
+    Persona,
 }
 
 fn api_error(error: ZkError) -> ClaimAcirError {

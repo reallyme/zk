@@ -7,8 +7,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use reallyme_zk_api::{
     claim_bundle::{
         verify_presentation_bound_claim_bundle_with, ZkClaimProofBundle,
-        ZkPresentationBoundClaimBundleVerifier, ZkPresentationBoundClaimBundleVerifyRequest,
-        MAX_PRESENTATION_LIFETIME_SECONDS,
+        ZkPresentationBoundClaimBundleVerification, ZkPresentationBoundClaimBundleVerifier,
+        ZkPresentationBoundClaimBundleVerifyRequest, MAX_PRESENTATION_LIFETIME_SECONDS,
     },
     errors::{ZkError, ZkErrorReason},
     keys::ZkIssuerPublicKey,
@@ -17,7 +17,7 @@ use reallyme_zk_api::{
 use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 use zeroize::Zeroizing;
 
-use super::{algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage, BINDING};
+use super::{algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage};
 
 pub(super) fn check_statement(
     presentation: &Presentation,
@@ -25,13 +25,15 @@ pub(super) fn check_statement(
     name: DigestBytes,
     value: &[u8],
 ) -> Result<(), ClaimAcirError> {
-    let bundle = presentation.bundle(BINDING, None).map_err(api_error)?;
+    let bundle = presentation
+        .bundle(presentation.request, None)
+        .map_err(api_error)?;
     let trusted_issuers = [issuer];
     let admit = |now| {
         ZkPresentationBoundClaimBundleVerifyRequest::try_new(
             &bundle,
             ZkProofSuite::PRODUCTION,
-            BINDING,
+            presentation.request,
             &trusted_issuers,
             now,
         )
@@ -84,13 +86,13 @@ pub(super) fn check_statement(
     Ok(())
 }
 
-fn verify_at(
+pub(super) fn verify_at(
     presentation: &Presentation,
     request: ZkPresentationBoundClaimBundleVerifyRequest<'_>,
     issuer: ZkIssuerPublicKey,
     name: DigestBytes,
     value: &[u8],
-) -> Result<(), ClaimAcirError> {
+) -> Result<ZkPresentationBoundClaimBundleVerification, ClaimAcirError> {
     let mut verifier = CapturedWitnessVerifier {
         presentation,
         bundle: request.bundle(),
@@ -132,7 +134,7 @@ fn verify_at(
         Some(ZkErrorReason::InvalidProof)
     );
     assert!(*verifier.called.get_mut());
-    Ok(())
+    Ok(verified)
 }
 
 // Keep the captured ACIR bytes independent of the bundle under verification.
@@ -158,7 +160,7 @@ impl ZkPresentationBoundClaimBundleVerifier for CapturedWitnessVerifier<'_> {
             request.trusted_issuers(),
             self.trusted_issuers
         ));
-        assert_eq!(request.expected_binding(), BINDING);
+        assert_eq!(request.expected_binding(), self.presentation.request);
         assert_eq!(request.expected_proof_suite(), ZkProofSuite::PRODUCTION);
         assert_eq!(request.verification_time_unix(), self.now);
 
