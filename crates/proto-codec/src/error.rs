@@ -482,3 +482,7 @@ fn transport_error_reason_from_proto(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "error/tests/proofs.rs"]
+mod proofs;

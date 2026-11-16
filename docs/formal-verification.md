@@ -2382,6 +2382,23 @@ They require the policy error through the full protobuf response path.
 Feed shape admission establishes the verifier-supplied metadata. Snapshot
 authentication and freshness belong to the authority and verifier checks.
 
+### Structured provider failures
+
+Kani checks the conversion of a decoded `ZkError` over two arbitrary
+signed 32-bit values, every detail arm, and an absent detail. The converter
+accepts exactly the pair emitted for the declared stable reason and
+returns that domain error. An unknown, missing, or inconsistent reason or
+detail returns `MalformedProtobuf`. The earlier canonical protobuf gate
+owns wire parsing and rejection of unknown fields.
+
+A native paired test checks the complete failure response against an
+independent wire expectation. For distinct bounded requests with the same
+failure reason, the only differing field is the SHA-256 of the original
+request bytes. The structured error carries the same reason and detail in
+both responses. An observer can correlate requests with the same digest.
+The check covers the failure encoder, while the decision that
+selects the error reason needs its own disclosure analysis.
+
 ### Baseline and status-qualified proof lengths
 
 Native dispatch checks the four compact stages against their exact

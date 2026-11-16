@@ -357,22 +357,34 @@ fn canonical_typed_error_bytes_decode_to_domain() -> Result<(), ZkError> {
 }
 
 #[test]
-fn failure_response_encoder_binds_exact_request_hash() -> Result<(), ZkError> {
-    let request = b"malformed but bounded request";
-    let encoded = encode_operation_failure_response(
-        request.as_slice(),
-        ZkError::new(ZkErrorReason::MalformedProtobuf),
-    )?;
+fn failure_response_exposes_only_request_digest_and_structured_error() -> Result<(), ZkError> {
+    let requests = [
+        b"synthetic malformed request A",
+        b"synthetic malformed request B",
+    ];
+    let digests = requests.map(|request| Digest32::sha256(request.as_slice()));
+    assert_ne!(digests[0], digests[1]);
+    let reason = ZkError::new(ZkErrorReason::MalformedProtobuf);
+    // The independent wire expectation contains field 1 (the 32-byte request
+    // digest) and field 3 (the four-byte structured failure). The nested
+    // reason is 21 and its transport detail is field 9, value 1.
+    const REQUEST_DIGEST_HEADER: [u8; 2] = [0x0a, 0x20];
+    const MALFORMED_PROTOBUF_FAILURE: [u8; 6] = [0x1a, 0x04, 0x08, 21, 0x48, 1];
+    for (request, digest) in requests.iter().zip(digests) {
+        let encoded = encode_operation_failure_response(request.as_slice(), reason)?;
+        let mut expected = REQUEST_DIGEST_HEADER.to_vec();
+        expected.extend_from_slice(digest.as_bytes());
+        expected.extend_from_slice(&MALFORMED_PROTOBUF_FAILURE);
+        assert_eq!(encoded.as_slice(), expected.as_slice());
 
-    let decoded = decode_operation_response(encoded.as_slice())?;
-    assert_eq!(decoded.request_sha256(), Digest32::sha256(request));
-    match decoded.into_outcome() {
-        ZkProviderOperationOutcome::Failure(error) => {
-            assert_eq!(error.reason(), ZkErrorReason::MalformedProtobuf);
-            Ok(())
-        }
-        ZkProviderOperationOutcome::Success(_) => Err(ZkError::new(ZkErrorReason::BackendFailure)),
+        let decoded = decode_operation_response(encoded.as_slice())?;
+        assert_eq!(decoded.request_sha256(), digest);
+        assert!(matches!(
+            decoded.into_outcome(),
+            ZkProviderOperationOutcome::Failure(error) if error == reason
+        ));
     }
+    Ok(())
 }
 
 #[test]
