@@ -3802,6 +3802,11 @@ contender and checks release after both a success and a typed error.
 A native second thread exercises contention against the same gate. A busy
 context rejects access before the operation decoder runs.
 
+An unwind-capable native test injects a failure after the same gate acquires
+its lease. The outer catch observes the injected unwind, the lease is free,
+and a retry on the same context succeeds. The test covers unwinding within
+the native dispatch thread. A fail-stop build exits before any retry.
+
 ### Linked common-root verification under load
 
 The ignored native profiling test submits bursts of 32 successful
