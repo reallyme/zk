@@ -11,9 +11,15 @@
 
 use buffa::{DecodeOptions, Message};
 use reallyme_zk_api::common_root::{
-    ZkCommonCredentialRootActiveSet, ZkRootStatusVerificationReason,
+    verify_common_credential_root_active_status_membership, ZkCommonCredentialRootActiveSet,
+    ZkCommonCredentialRootActiveStatusReason, ZkRootStatusVerificationReason,
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
+
+use crate::common_credential_root_active_set_path_assignment::{
+    decode_root_active_set_path_assignment, encode_root_active_set_path_assignment,
+    ZkRootActiveSetPathAssignmentRef,
+};
 
 use super::{
     admit_root_active_set_publication, encode_root_active_set_publication, signed_snapshot, signer,
@@ -86,6 +92,50 @@ fn valid_publication_authenticates_then_materialises() -> Result<(), TestError> 
         .active_set()
         .open_against(authenticated.verified_snapshot(), NOW, &IDS[2])
         .is_ok());
+    Ok(())
+}
+
+#[test]
+fn reloaded_assignment_preserves_the_direction_of_each_signed_path_step() -> Result<(), TestError> {
+    let fixture = fixture()?;
+    let admitted =
+        admit_root_active_set_publication(&fixture.wire.encode_to_vec()).map_err(|_| TestError)?;
+    let authenticated = admitted
+        .authenticate(status_trust(fixture.signer, SNAPSHOT_SEQUENCE), NOW)
+        .map_err(|_| TestError)?;
+    let snapshot = authenticated.verified_snapshot();
+    let id = IDS.last().ok_or(TestError)?;
+    let opening = authenticated
+        .active_set()
+        .open_against(snapshot, NOW, id)
+        .map_err(|_| TestError)?;
+    for (index, expected) in [
+        (opening.index(), None),
+        (
+            opening.index() ^ 1,
+            Some(ZkCommonCredentialRootActiveStatusReason::RootMismatch),
+        ),
+    ] {
+        let encoded = encode_root_active_set_path_assignment(ZkRootActiveSetPathAssignmentRef {
+            feed_id: [4; 32],
+            active_status_root: snapshot.root(),
+            sequence: snapshot.sequence(),
+            attestation_id: id,
+            status_index: index,
+            status_path: opening.siblings(),
+        })
+        .map_err(|_| TestError)?;
+        let assignment = decode_root_active_set_path_assignment(&encoded).map_err(|_| TestError)?;
+        assert_eq!(assignment.status_path(), opening.siblings());
+        let result = verify_common_credential_root_active_status_membership(
+            snapshot,
+            NOW,
+            assignment.attestation_id(),
+            assignment.status_index(),
+            assignment.status_path(),
+        );
+        assert_eq!(result.err().map(|error| error.reason()), expected);
+    }
     Ok(())
 }
 

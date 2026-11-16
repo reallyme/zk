@@ -8,11 +8,13 @@
 //! feed to the locally derived active-set path without adding a feed public
 //! input to the v1 circuits.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{Message, MessageField};
 use reallyme_zk_api::common_root::COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use thiserror::Error;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
+use crate::canonical;
 
 const FORMAT_VERSION: u32 = 1;
 const HASH_BYTES: usize = 32;
@@ -79,6 +81,15 @@ pub struct ZkDecodedRootActiveSetPathAssignment {
 
 impl ZeroizeOnDrop for ZkDecodedRootActiveSetPathAssignment {}
 
+impl Drop for ZkDecodedRootActiveSetPathAssignment {
+    fn drop(&mut self) {
+        self.feed_id.zeroize();
+        self.active_status_root.zeroize();
+        self.sequence.zeroize();
+        self.status_index.zeroize();
+    }
+}
+
 impl ZkDecodedRootActiveSetPathAssignment {
     /// Deployment-pinned single-feed identifier selected for this wallet.
     #[must_use]
@@ -117,23 +128,6 @@ impl ZkDecodedRootActiveSetPathAssignment {
     }
 }
 
-struct SensitiveAssignmentMessage(pb::ZkRootActiveSetPathAssignment);
-
-impl Drop for SensitiveAssignmentMessage {
-    fn drop(&mut self) {
-        self.0.feed_id.zeroize();
-        self.0.active_status_root.zeroize();
-        self.0.attestation_id.zeroize();
-        if let Some(path) = self.0.status_path.as_option_mut() {
-            for sibling in &mut path.siblings {
-                sibling.value.zeroize();
-            }
-        }
-    }
-}
-
-impl ZeroizeOnDrop for SensitiveAssignmentMessage {}
-
 /// Encode one wallet-private feed/path assignment.
 pub fn encode_root_active_set_path_assignment(
     assignment: ZkRootActiveSetPathAssignmentRef<'_>,
@@ -143,17 +137,18 @@ pub fn encode_root_active_set_path_assignment(
         &assignment.active_status_root,
         assignment.sequence,
         assignment.attestation_id,
-        assignment.status_path,
+        assignment.status_index,
+        assignment.status_path.len(),
     )?;
-    let mut wire = SensitiveAssignmentMessage(pb::ZkRootActiveSetPathAssignment::default());
-    wire.0.format_version = FORMAT_VERSION;
-    wire.0.feed_id = assignment.feed_id.to_vec();
-    wire.0.active_status_root = assignment.active_status_root.to_vec();
-    wire.0.sequence = assignment.sequence;
-    wire.0.attestation_id = assignment.attestation_id.to_vec();
-    wire.0.status_index = assignment.status_index;
-    wire.0.status_path = MessageField::some(status_path(assignment.status_path)?);
-    let encoded = Zeroizing::new(wire.0.encode_to_vec());
+    let mut wire = pb::ZkRootActiveSetPathAssignment::default();
+    wire.format_version = FORMAT_VERSION;
+    wire.feed_id = assignment.feed_id.to_vec();
+    wire.active_status_root = assignment.active_status_root.to_vec();
+    wire.sequence = assignment.sequence;
+    wire.attestation_id = assignment.attestation_id.to_vec();
+    wire.status_index = assignment.status_index;
+    wire.status_path = MessageField::some(status_path(assignment.status_path)?);
+    let encoded = Zeroizing::new(wire.encode_to_vec());
     if encoded.len() > MAX_ROOT_ACTIVE_SET_PATH_ASSIGNMENT_BYTES {
         return Err(invalid());
     }
@@ -164,41 +159,49 @@ pub fn encode_root_active_set_path_assignment(
 pub fn decode_root_active_set_path_assignment(
     bytes: &[u8],
 ) -> Result<ZkDecodedRootActiveSetPathAssignment, ZkRootActiveSetPathAssignmentError> {
-    if bytes.is_empty() || bytes.len() > MAX_ROOT_ACTIVE_SET_PATH_ASSIGNMENT_BYTES {
+    if bytes.is_empty() {
         return Err(invalid());
     }
-    let mut wire = SensitiveAssignmentMessage(
-        DecodeOptions::new()
-            .with_recursion_limit(RECURSION_LIMIT)
-            .with_element_memory_limit(STATUS_PATH_ELEMENT_MEMORY_LIMIT)
-            .with_max_message_size(MAX_ROOT_ACTIVE_SET_PATH_ASSIGNMENT_BYTES)
-            .with_unknown_field_limit(0)
-            .decode_from_slice::<pb::ZkRootActiveSetPathAssignment>(bytes)
-            .map_err(|_| invalid())?,
-    );
-    let canonical = Zeroizing::new(wire.0.encode_to_vec());
-    if wire.0.format_version != FORMAT_VERSION || canonical.as_slice() != bytes {
+    // Both the generated assignment and its generated sibling messages
+    // erase their private byte buffers when the parsed owner is dropped.
+    let wire = canonical::decode_generated_bounded_with_element_memory_limit::<
+        pb::ZkRootActiveSetPathAssignment,
+    >(
+        bytes,
+        MAX_ROOT_ACTIVE_SET_PATH_ASSIGNMENT_BYTES,
+        RECURSION_LIMIT,
+        STATUS_PATH_ELEMENT_MEMORY_LIMIT,
+    )
+    .map_err(|_| invalid())?;
+    assignment_from_canonical_wire(&wire)
+}
+
+fn assignment_from_canonical_wire(
+    wire: &pb::ZkRootActiveSetPathAssignment,
+) -> Result<ZkDecodedRootActiveSetPathAssignment, ZkRootActiveSetPathAssignmentError> {
+    if wire.format_version != FORMAT_VERSION {
         return Err(invalid());
     }
-    let path = wire.0.status_path.take().ok_or_else(invalid)?;
-    let status_path = decode_status_path(&path)?;
-    let feed_id = fixed::<HASH_BYTES>(&wire.0.feed_id)?;
-    let active_status_root = fixed::<HASH_BYTES>(&wire.0.active_status_root)?;
-    let attestation_id = fixed::<HASH_BYTES>(&wire.0.attestation_id)?;
+    let path = wire.status_path.as_option().ok_or_else(invalid)?;
+    let feed_id = Zeroizing::new(fixed::<HASH_BYTES>(&wire.feed_id)?);
+    let active_status_root = Zeroizing::new(fixed::<HASH_BYTES>(&wire.active_status_root)?);
+    let attestation_id = Zeroizing::new(fixed::<HASH_BYTES>(&wire.attestation_id)?);
     validate_assignment_shape(
         &feed_id,
         &active_status_root,
-        wire.0.sequence,
+        wire.sequence,
         &attestation_id,
-        &status_path,
+        wire.status_index,
+        path.siblings.len(),
     )?;
+    let status_path = decode_status_path(path)?;
     Ok(ZkDecodedRootActiveSetPathAssignment {
-        feed_id,
-        active_status_root,
-        sequence: wire.0.sequence,
-        attestation_id: Zeroizing::new(attestation_id),
-        status_index: wire.0.status_index,
-        status_path: Zeroizing::new(status_path),
+        feed_id: *feed_id,
+        active_status_root: *active_status_root,
+        sequence: wire.sequence,
+        attestation_id,
+        status_index: wire.status_index,
+        status_path,
     })
 }
 
@@ -223,19 +226,37 @@ fn status_path(
 
 fn decode_status_path(
     path: &pb::ZkInputCommonCredentialRootStatusPath,
-) -> Result<Vec<[u8; HASH_BYTES]>, ZkRootActiveSetPathAssignmentError> {
-    let path_length = usize::try_from(path.path_length).map_err(|_| invalid())?;
-    if path_length != path.siblings.len() || path_length > COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH {
-        return Err(invalid());
-    }
-    let mut siblings = Vec::new();
+) -> Result<Zeroizing<Vec<[u8; HASH_BYTES]>>, ZkRootActiveSetPathAssignmentError> {
+    check_declared_path_length(path.path_length, path.siblings.len())?;
+    // A later malformed sibling must also erase the prefix already copied.
+    let mut siblings = Zeroizing::new(Vec::new());
     siblings
-        .try_reserve_exact(path_length)
+        .try_reserve_exact(path.siblings.len())
         .map_err(|_| invalid())?;
     for sibling in &path.siblings {
-        siblings.push(fixed::<HASH_BYTES>(&sibling.value)?);
+        append_status_sibling(&mut siblings, &sibling.value)?;
     }
     Ok(siblings)
+}
+
+fn append_status_sibling(
+    siblings: &mut Zeroizing<Vec<[u8; HASH_BYTES]>>,
+    value: &[u8],
+) -> Result<(), ZkRootActiveSetPathAssignmentError> {
+    // The path reserved space for exactly one node per generated sibling.
+    siblings.push(fixed::<HASH_BYTES>(value)?);
+    Ok(())
+}
+
+fn check_declared_path_length(
+    declared: u32,
+    count: usize,
+) -> Result<(), ZkRootActiveSetPathAssignmentError> {
+    let path_length = usize::try_from(declared).map_err(|_| invalid())?;
+    if path_length != count || count > COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 fn validate_assignment_shape(
@@ -243,14 +264,19 @@ fn validate_assignment_shape(
     active_status_root: &[u8; HASH_BYTES],
     sequence: u64,
     attestation_id: &[u8; HASH_BYTES],
-    status_path: &[[u8; HASH_BYTES]],
+    status_index: u32,
+    depth: usize,
 ) -> Result<(), ZkRootActiveSetPathAssignmentError> {
     if feed_id.iter().all(|byte| *byte == 0)
         || active_status_root.iter().all(|byte| *byte == 0)
         || sequence == 0
         || attestation_id.iter().all(|byte| *byte == 0)
-        || status_path.len() > COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH
+        || depth > COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH
     {
+        return Err(invalid());
+    }
+    let shift = u32::try_from(depth).map_err(|_| invalid())?;
+    if status_index.checked_shr(shift) != Some(0) {
         return Err(invalid());
     }
     Ok(())
@@ -265,6 +291,10 @@ const fn invalid() -> ZkRootActiveSetPathAssignmentError {
         reason: ZkRootActiveSetPathAssignmentReason::InvalidEncoding,
     }
 }
+
+#[cfg(kani)]
+#[path = "common_credential_root_active_set_path_assignment/proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "common_credential_root_active_set_path_assignment/tests.rs"]

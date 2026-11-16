@@ -4,7 +4,7 @@
 
 //! Admission bounds and canonical-encoding checks, independent of any key.
 
-use buffa::{Message, MessageField};
+use buffa::{encoding::encode_varint, DecodeOptions, Message, MessageField};
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use thiserror::Error;
 
@@ -98,6 +98,33 @@ fn admission_rejects_more_identifiers_than_the_tree_holds() -> Result<(), TestEr
     // One identifier over capacity still fits inside the byte bound, so the
     // count needs its own check.
     let count = MAX_IDS.checked_add(1).ok_or(TestError)?;
+    let packed = ascending_ids(count)?;
+    let encoded = packed_publication(packed).encode_to_vec();
+    assert!(encoded.len() <= MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES);
+    assert_eq!(
+        admission_reason(&encoded),
+        Some(ZkRootActiveSetPublicationReason::Capacity)
+    );
+    Ok(())
+}
+
+#[test]
+fn admission_accepts_empty_and_full_canonical_identifier_sets() -> Result<(), TestError> {
+    for count in [0, MAX_IDS] {
+        let packed = ascending_ids(count)?;
+        let wire = packed_publication(packed);
+        let encoded = wire.encode_to_vec();
+        let admitted = admit_root_active_set_publication(&encoded).map_err(|_| TestError)?;
+        assert_eq!(admitted.identifier_count(), count);
+        assert_eq!(
+            admitted.packed_ids.as_slice(),
+            wire.sorted_attestation_ids.as_slice()
+        );
+    }
+    Ok(())
+}
+
+fn ascending_ids(count: usize) -> Result<Vec<u8>, TestError> {
     let mut packed = Vec::new();
     packed
         .try_reserve_exact(count.checked_mul(ID_BYTES).ok_or(TestError)?)
@@ -108,13 +135,7 @@ fn admission_rejects_more_identifiers_than_the_tree_holds() -> Result<(), TestEr
         id[ID_BYTES - 8..].copy_from_slice(&index.to_be_bytes());
         packed.extend_from_slice(&id);
     }
-    let encoded = packed_publication(packed).encode_to_vec();
-    assert!(encoded.len() <= MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES);
-    assert_eq!(
-        admission_reason(&encoded),
-        Some(ZkRootActiveSetPublicationReason::Capacity)
-    );
-    Ok(())
+    Ok(packed)
 }
 
 #[test]
@@ -187,4 +208,46 @@ fn admission_rejects_missing_or_oversized_snapshot() {
         admission_reason(&oversized.encode_to_vec()),
         Some(ZkRootActiveSetPublicationReason::InvalidEncoding)
     );
+}
+
+#[test]
+fn canonical_publication_requires_the_original_nested_snapshot_encoding() -> Result<(), TestError> {
+    let mut publication = publication(&[[1; ID_BYTES]]);
+    let canonical = publication.encode_to_vec();
+    let snapshot = publication.snapshot.take().ok_or(TestError)?;
+    let prefix = publication.encode_to_vec();
+    let mut nested_alias = snapshot.encode_to_vec();
+    nested_alias.extend_from_slice(&DUPLICATE_FORMAT_VERSION_FIELD);
+    let wire = |child: &[u8]| -> Result<Vec<u8>, TestError> {
+        let mut bytes = prefix.clone();
+        bytes.push(0x1a);
+        encode_varint(
+            u64::try_from(child.len()).map_err(|_| TestError)?,
+            &mut bytes,
+        );
+        bytes.extend_from_slice(child);
+        Ok(bytes)
+    };
+    let merged = wire(&nested_alias)?;
+    let ordinary = DecodeOptions::new()
+        .decode_from_slice::<pb::ZkRootActiveSetPublication>(&merged)
+        .map_err(|_| TestError)?;
+    assert_eq!(ordinary.encode_to_vec(), canonical);
+    assert_eq!(
+        admission_reason(&merged),
+        Some(ZkRootActiveSetPublicationReason::InvalidEncoding)
+    );
+    let mut unknown = snapshot.encode_to_vec();
+    unknown.extend_from_slice(&UNKNOWN_VARINT_FIELD);
+    assert_eq!(
+        admission_reason(&wire(&unknown)?),
+        Some(ZkRootActiveSetPublicationReason::InvalidEncoding)
+    );
+    let admitted = admit_root_active_set_publication(&canonical).map_err(|_| TestError)?;
+    let original = crate::common_credential_root_status_snapshot::decode_root_status_snapshot(
+        &snapshot.encode_to_vec(),
+    )
+    .map_err(|_| TestError)?;
+    assert!(admitted.unauthenticated_snapshot() == original);
+    Ok(())
 }

@@ -22,6 +22,17 @@ const RECURSION_LIMIT: u32 = 8;
 
 /// Encode a validated snapshot using the canonical Buffa message shape.
 pub fn encode_root_status_snapshot(snapshot: &ZkRootStatusSnapshot) -> Result<Vec<u8>, ZkError> {
+    let mut encoded = root_status_snapshot_to_wire(snapshot).encode_to_vec();
+    if encoded.len() > MAX_ROOT_STATUS_SNAPSHOT_BYTES {
+        encoded.zeroize();
+        return Err(invalid());
+    }
+    Ok(encoded)
+}
+
+pub(crate) fn root_status_snapshot_to_wire(
+    snapshot: &ZkRootStatusSnapshot,
+) -> pb::ZkRootStatusSnapshot {
     let mut wire = pb::ZkRootStatusSnapshot::default();
     wire.format_version = SNAPSHOT_FORMAT_VERSION;
     wire.status_root = snapshot.status_root().to_vec();
@@ -34,12 +45,7 @@ pub fn encode_root_status_snapshot(snapshot: &ZkRootStatusSnapshot) -> Result<Ve
         ..Default::default()
     });
     wire.signature = snapshot.signature().to_vec();
-    let mut encoded = wire.encode_to_vec();
-    if encoded.len() > MAX_ROOT_STATUS_SNAPSHOT_BYTES {
-        encoded.zeroize();
-        return Err(invalid());
-    }
-    Ok(encoded)
+    wire
 }
 
 /// Decode canonical bytes before separately checking the authority signature.
@@ -55,7 +61,15 @@ pub fn decode_root_status_snapshot(bytes: &[u8]) -> Result<ZkRootStatusSnapshot,
         RECURSION_LIMIT,
     )
     .map_err(|_| invalid())?;
-    SnapshotParts::read(&wire)?.into_snapshot()
+    root_status_snapshot_from_canonical_wire(&wire)
+}
+
+/// Convert an already bounded canonical snapshot, including an exact child
+/// of an admitted canonical publication.
+pub(crate) fn root_status_snapshot_from_canonical_wire(
+    wire: &pb::ZkRootStatusSnapshot,
+) -> Result<ZkRootStatusSnapshot, ZkError> {
+    SnapshotParts::read(wire)?.into_snapshot()
 }
 
 struct SnapshotParts {

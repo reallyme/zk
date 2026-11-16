@@ -9,9 +9,9 @@
 use reallyme_zk_api::{
     common_root::{
         common_credential_root_attestation_signing_digest, common_credential_root_root_commitment,
-        ZkCommonCredentialRootActiveSet, ZkCommonCredentialRootAttestationTrustPolicy,
-        ZkCommonCredentialRootHolderAssurance, ZkRootAssuranceAttestation, ZkRootStatusSnapshot,
-        ZkRootStatusTrustPolicy,
+        verify_common_credential_root_active_status_membership, ZkCommonCredentialRootActiveSet,
+        ZkCommonCredentialRootAttestationTrustPolicy, ZkCommonCredentialRootHolderAssurance,
+        ZkRootAssuranceAttestation, ZkRootStatusSnapshot, ZkRootStatusTrustPolicy,
     },
     keys::ZkIssuerPublicKey,
 };
@@ -150,13 +150,21 @@ fn issued_attestation_and_bulk_status_admit_one_live_holder_path() -> Result<(),
     assert_eq!(decoded_assignment.active_status_root(), verified.root());
     assert_eq!(decoded_assignment.sequence(), verified.sequence());
     assert_eq!(decoded_assignment.attestation_id(), id.as_ref());
+    verify_common_credential_root_active_status_membership(
+        verified,
+        NOW,
+        decoded_assignment.attestation_id(),
+        decoded_assignment.status_index(),
+        decoded_assignment.status_path(),
+    )
+    .map_err(|_| TestError)?;
     let holder = ZkCommonCredentialRootHolderAssurance::admit(
         stored_attestation.material(&ROOT, NOW),
         trust,
         verified,
         NOW,
-        opening.index(),
-        opening.siblings(),
+        decoded_assignment.status_index(),
+        decoded_assignment.status_path(),
     )
     .map_err(|_| TestError)?;
     assert!(holder.require_lineage_roots(&ROOT, &ROOT).is_ok());

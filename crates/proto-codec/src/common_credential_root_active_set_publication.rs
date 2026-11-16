@@ -21,7 +21,7 @@
 //! not the identifier list. The list is therefore authenticated only by the
 //! final root comparison, which is why that comparison follows the signature.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{Message, MessageField};
 #[cfg(any(feature = "native", feature = "wasm"))]
 use reallyme_zk_api::common_root::{
     verify_root_status_snapshot, ZkCommonCredentialRootAttestationTrustPolicy,
@@ -31,13 +31,20 @@ use reallyme_zk_api::common_root::{
     ZkCommonCredentialRootActiveSet, ZkRootStatusSnapshot, ZkRootStatusVerificationReason,
     COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH,
 };
+use reallyme_zk_api::errors::ZkErrorReason;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
-use zeroize::{Zeroize, Zeroizing};
+#[cfg(any(feature = "native", feature = "wasm"))]
+use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
-use crate::common_credential_root_status_snapshot::{
-    decode_root_status_snapshot, encode_root_status_snapshot, MAX_ROOT_STATUS_SNAPSHOT_BYTES,
+use crate::{
+    canonical,
+    common_credential_root_status_snapshot::{
+        root_status_snapshot_from_canonical_wire, root_status_snapshot_to_wire,
+        MAX_ROOT_STATUS_SNAPSHOT_BYTES,
+    },
 };
 
 const FORMAT_VERSION: u32 = 1;
@@ -183,29 +190,49 @@ impl ZkAdmittedRootActiveSetPublication {
         trust: ZkRootStatusTrustPolicy,
         now_unix: u64,
     ) -> Result<ZkAuthenticatedRootActiveSetPublication, ZkRootActiveSetPublicationError> {
-        let verified_snapshot = verify_root_status_snapshot(self.snapshot, trust, now_unix)
-            .map_err(|rejected| {
-                error(ZkRootActiveSetPublicationReason::Unauthenticated(
-                    rejected.reason(),
-                ))
-            })?;
-        // Admission proved the packed length is a whole number of identifiers,
-        // so the chunk view covers every byte without copying the list.
-        let (ids, remainder) = self.packed_ids.as_chunks::<ID_BYTES>();
-        if !remainder.is_empty() {
-            return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
-        }
-        let active_set = ZkCommonCredentialRootActiveSet::try_from_sorted_ids(ids)
-            .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
-        if !bool::from(active_set.root().ct_eq(&verified_snapshot.root())) {
-            return Err(error(ZkRootActiveSetPublicationReason::RootMismatch));
-        }
+        let (verified_snapshot, active_set) = authenticate_active_ids(
+            &self.packed_ids,
+            || {
+                let verified = verify_root_status_snapshot(self.snapshot, trust, now_unix)
+                    .map_err(|rejected| {
+                        error(ZkRootActiveSetPublicationReason::Unauthenticated(
+                            rejected.reason(),
+                        ))
+                    })?;
+                Ok((verified, verified.root()))
+            },
+            |ids| {
+                let active_set = ZkCommonCredentialRootActiveSet::try_from_sorted_ids(ids)
+                    .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
+                let root = active_set.root();
+                Ok((active_set, root))
+            },
+        )?;
         Ok(ZkAuthenticatedRootActiveSetPublication {
             active_set,
             snapshot: self.snapshot,
             verified_snapshot,
         })
     }
+}
+
+#[cfg(any(feature = "native", feature = "wasm"))]
+fn authenticate_active_ids<Snapshot, ActiveSet>(
+    packed_ids: &[u8],
+    verify: impl FnOnce() -> Result<(Snapshot, [u8; ID_BYTES]), ZkRootActiveSetPublicationError>,
+    materialize: impl FnOnce(
+        &[[u8; ID_BYTES]],
+    )
+        -> Result<(ActiveSet, [u8; ID_BYTES]), ZkRootActiveSetPublicationError>,
+) -> Result<(Snapshot, ActiveSet), ZkRootActiveSetPublicationError> {
+    // Authenticate the signed root before spending Merkle work on the list.
+    let (snapshot, signed_root) = verify()?;
+    let ids = unpack_identifiers(packed_ids)?;
+    let (active_set, set_root) = materialize(ids)?;
+    if !bool::from(set_root.ct_eq(&signed_root)) {
+        return Err(error(ZkRootActiveSetPublicationReason::RootMismatch));
+    }
+    Ok((snapshot, active_set))
 }
 
 #[cfg(any(feature = "native", feature = "wasm"))]
@@ -241,17 +268,8 @@ pub fn encode_root_active_set_publication(
     if !bool::from(active_set.root().ct_eq(&snapshot.status_root())) {
         return Err(error(ZkRootActiveSetPublicationReason::RootMismatch));
     }
-    let snapshot_bytes = Zeroizing::new(
-        encode_root_status_snapshot(snapshot)
-            .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?,
-    );
-    let snapshot_wire = DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_element_memory_limit(MAX_ROOT_STATUS_SNAPSHOT_BYTES)
-        .with_max_message_size(MAX_ROOT_STATUS_SNAPSHOT_BYTES)
-        .with_unknown_field_limit(0)
-        .decode_from_slice::<pb::ZkRootStatusSnapshot>(&snapshot_bytes)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
+    let snapshot_wire = root_status_snapshot_to_wire(snapshot);
+    check_snapshot_wire_size(&snapshot_wire)?;
     let packed_len = active_set
         .len()
         .checked_mul(ID_BYTES)
@@ -267,12 +285,7 @@ pub fn encode_root_active_set_publication(
     wire.format_version = FORMAT_VERSION;
     wire.sorted_attestation_ids = core::mem::take(&mut *packed);
     wire.snapshot = MessageField::some(snapshot_wire);
-    let encoded = Zeroizing::new(wire.encode_to_vec());
-    wire.sorted_attestation_ids.zeroize();
-    if encoded.len() > MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES {
-        return Err(error(ZkRootActiveSetPublicationReason::Capacity));
-    }
-    Ok(encoded)
+    canonical_publication_bytes(&wire)
 }
 
 /// Build a full active-set publication from signed root commitments.
@@ -367,41 +380,42 @@ pub fn admit_root_active_set_publication(
     if bytes.is_empty() || bytes.len() > MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES {
         return Err(error(ZkRootActiveSetPublicationReason::Capacity));
     }
-    let mut wire = DecodeOptions::new()
-        .with_recursion_limit(RECURSION_LIMIT)
-        .with_element_memory_limit(MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES)
-        .with_max_message_size(MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES)
-        .with_unknown_field_limit(0)
-        .decode_from_slice::<pb::ZkRootActiveSetPublication>(bytes)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
-    let canonical = canonical_publication_bytes(&wire);
-    // Move the list into its zeroizing owner before the first early return.
-    let packed_ids = Zeroizing::new(core::mem::take(&mut wire.sorted_attestation_ids));
-    let canonical = canonical?;
-    if wire.format_version != FORMAT_VERSION || canonical.as_slice() != bytes {
+    let mut wire = canonical::decode_generated_bounded::<pb::ZkRootActiveSetPublication>(
+        bytes,
+        MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES,
+        RECURSION_LIMIT,
+    )
+    .map_err(|cause| match cause.reason() {
+        ZkErrorReason::MessageTooLarge | ZkErrorReason::LengthOverflow => {
+            error(ZkRootActiveSetPublicationReason::Capacity)
+        }
+        _ => error(ZkRootActiveSetPublicationReason::InvalidEncoding),
+    })?;
+    if wire.format_version != FORMAT_VERSION {
         return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
     }
-    let (ids, remainder) = packed_ids.as_chunks::<ID_BYTES>();
-    if !remainder.is_empty() {
-        return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
-    }
-    if ids.len() > MAX_IDS {
-        return Err(error(ZkRootActiveSetPublicationReason::Capacity));
-    }
-    // The canonical list is strictly ascending and never contains the
-    // reserved zero identifier. Comparing neighbours is linear and hashes
-    // nothing, so a malformed list is rejected before authentication.
-    if ids.iter().any(|id| id.iter().all(|byte| *byte == 0))
-        || ids.windows(2).any(|pair| pair[0] >= pair[1])
-    {
-        return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
-    }
+    let ids = unpack_identifiers(&wire.sorted_attestation_ids)?;
+    ids.iter().try_fold(None, admit_next_identifier)?;
     let snapshot_wire = wire
         .snapshot
-        .take()
+        .as_option()
         .ok_or_else(|| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
-    // Bound the nested message before copying it for the snapshot decoder.
-    let snapshot_len = snapshot_wire
+    // Canonical comparison includes the embedded snapshot's field stream.
+    // Validate the same decoded owner under its own byte cap.
+    check_snapshot_wire_size(snapshot_wire)?;
+    let snapshot = root_status_snapshot_from_canonical_wire(snapshot_wire)
+        .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
+    let packed_ids = Zeroizing::new(core::mem::take(&mut wire.sorted_attestation_ids));
+    Ok(ZkAdmittedRootActiveSetPublication {
+        packed_ids,
+        snapshot,
+    })
+}
+
+fn check_snapshot_wire_size(
+    wire: &pb::ZkRootStatusSnapshot,
+) -> Result<(), ZkRootActiveSetPublicationError> {
+    let snapshot_len = wire
         .try_encoded_len()
         .ok()
         .and_then(|length| usize::try_from(length).ok())
@@ -409,16 +423,37 @@ pub fn admit_root_active_set_publication(
     if snapshot_len > MAX_ROOT_STATUS_SNAPSHOT_BYTES {
         return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
     }
-    let snapshot_bytes = Zeroizing::new(snapshot_wire.encode_to_vec());
-    let snapshot = decode_root_status_snapshot(&snapshot_bytes)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::InvalidEncoding))?;
-    Ok(ZkAdmittedRootActiveSetPublication {
-        packed_ids,
-        snapshot,
-    })
+    Ok(())
 }
 
-/// Re-encode a decoded publication with a bounded, fallible allocation.
+fn unpack_identifiers(bytes: &[u8]) -> Result<&[[u8; ID_BYTES]], ZkRootActiveSetPublicationError> {
+    check_packed_identifier_length(bytes.len())?;
+    Ok(bytes.as_chunks::<ID_BYTES>().0)
+}
+
+fn check_packed_identifier_length(length: usize) -> Result<(), ZkRootActiveSetPublicationError> {
+    if !length.is_multiple_of(ID_BYTES) {
+        return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
+    }
+    if length / ID_BYTES > MAX_IDS {
+        return Err(error(ZkRootActiveSetPublicationReason::Capacity));
+    }
+    Ok(())
+}
+
+fn admit_next_identifier<'a>(
+    previous: Option<&'a [u8; ID_BYTES]>,
+    current: &'a [u8; ID_BYTES],
+) -> Result<Option<&'a [u8; ID_BYTES]>, ZkRootActiveSetPublicationError> {
+    // The accumulator is the last admitted ID. A strict increase and a
+    // nonzero ID extend the canonical prefix without any hashing.
+    if current.iter().all(|byte| *byte == 0) || previous.is_some_and(|last| last >= current) {
+        return Err(error(ZkRootActiveSetPublicationReason::InvalidEncoding));
+    }
+    Ok(Some(current))
+}
+
+/// Encode a publication with a bounded, fallible allocation.
 fn canonical_publication_bytes(
     wire: &pb::ZkRootActiveSetPublication,
 ) -> Result<Zeroizing<Vec<u8>>, ZkRootActiveSetPublicationError> {
@@ -464,6 +499,10 @@ fn canonical_ids(
 const fn error(reason: ZkRootActiveSetPublicationReason) -> ZkRootActiveSetPublicationError {
     ZkRootActiveSetPublicationError { reason }
 }
+
+#[cfg(kani)]
+#[path = "common_credential_root_active_set_publication/proofs.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "common_credential_root_active_set_publication/admission_tests.rs"]

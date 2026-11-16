@@ -14,7 +14,7 @@ both guarantees and an authenticated verification key.
 | --- | --- | --- |
 | P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
-| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs, including active-set publication and assignment, root assurance, and Wallet records. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
+| P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs, including root assurance and Wallet credential records. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
@@ -1002,6 +1002,64 @@ limit. Separate proofs of the fixed-width conversion and typed constructor
 passed in about 58 and 57 seconds respectively. The generated payload
 routing and signer coordinate copy checks passed in about 36 and 65
 seconds. These are targeted local runs of the pinned Kani toolchain.
+
+### Bulk active-set publication
+
+The publication codec compares the canonical encoding as a stream. The
+bounded Buffa parser owns the packed IDs, and successful admission moves
+that allocation into a zeroizing owner. The comparison includes the
+embedded snapshot's exact bytes. The same decoded snapshot goes through
+its own byte cap and the signed snapshot field conversion. Admission
+does no Merkle or signature work.
+
+Kani checks arbitrary packed lengths. A partial 32-byte identifier fails
+even if the number of complete identifiers would fit. A whole list is
+bounded to `2^20` identifiers. A separate proof checks that the unpacked
+slice borrows the original packed bytes. For every possible pair of IDs,
+the actual loop step requires a nonzero current ID and a strict increase
+from its predecessor. It returns the current identifier as the next
+accumulator. The empty prefix starts with no predecessor, and transitivity
+of unsigned 256-bit order extends the invariant to the full list.
+
+The authentication harness models the snapshot verification and tree
+construction outcomes. A rejected snapshot prevents the tree call.
+Successful verification passes the original identifiers in order and
+requires the computed set root to equal all 32 authenticated root bytes.
+It returns the original verified snapshot and constructed set. The
+production calls obtain each root from that same returned owner. Native
+tests exercise signed snapshot verification and Merkle construction,
+including substitution of a different canonical list under a valid
+snapshot. Native admission also covers empty and full sets, excess
+capacity, and duplicate or unknown fields in the embedded snapshot.
+
+### Wallet active-set path assignment
+
+The assignment decoder uses the streaming check with the existing wire
+cap and the separate element-memory budget for a full-depth path. It
+requires v1, three nonzero fixed-width bindings, a nonzero sequence, and
+a present sibling message. Its declared count must equal the actual
+number of 32-byte siblings. Depth is bounded to 20 and the index must be
+less than `2^depth`. Depth zero admits index zero. Both the encoder and
+decoder enforce the index bound, so an assignment with a previously
+accepted out-of-range index now fails before use. The path copy retains
+its zeroizing owner even if a later sibling fails.
+
+Kani checks arbitrary bindings, sequences, indexes, declared lengths, and
+actual sibling counts against these predicates. With the decoder's
+reservation in place, the append proof checks every possible prior path
+prefix and sibling length through the assignment's wire cap. A
+32-byte node appends its exact bytes without altering the prefix or moving
+the allocation. A bad width leaves the prefix intact for erasure. Repeating
+the checked step from an empty prefix preserves each original sibling in
+order across the full depth. The first whole-loop proof reached the
+two-minute cap. The append proof passed in about 100 seconds locally.
+Native regressions cover every valid depth, the last legal and first
+illegal index at each depth, normalized nested aliases, and a malformed
+final sibling. The signed publication integration test reloads the
+assignment and uses its decoded index and siblings for membership and
+holder admission. The Wallet supplies the expected feed and the trusted
+snapshot and remains responsible for securely storing the path and
+enforcing its durable sequence floor.
 
 ## Canonical field decoding
 

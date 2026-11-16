@@ -32,10 +32,19 @@ pub(crate) fn parse<M: Message>(
     maximum: usize,
     recursion_limit: u32,
 ) -> Result<M, ZkError> {
+    parse_with_element_memory_limit(bytes, maximum, recursion_limit, maximum)
+}
+
+fn parse_with_element_memory_limit<M: Message>(
+    bytes: &[u8],
+    maximum: usize,
+    recursion_limit: u32,
+    element_memory_limit: usize,
+) -> Result<M, ZkError> {
     DecodeOptions::new()
         .with_recursion_limit(recursion_limit)
         .with_unknown_field_limit(EXACT_MESSAGE_UNKNOWN_FIELD_LIMIT)
-        .with_element_memory_limit(maximum)
+        .with_element_memory_limit(element_memory_limit)
         .with_max_message_size(maximum)
         .decode_from_slice::<M>(bytes)
         .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))
@@ -70,10 +79,26 @@ pub(crate) fn decode_generated_bounded<M: Message>(
     maximum: usize,
     recursion_limit: u32,
 ) -> Result<M, ZkError> {
+    decode_generated_bounded_with_element_memory_limit(bytes, maximum, recursion_limit, maximum)
+}
+
+pub(crate) fn decode_generated_bounded_with_element_memory_limit<M: Message>(
+    bytes: &[u8],
+    maximum: usize,
+    recursion_limit: u32,
+    element_memory_limit: usize,
+) -> Result<M, ZkError> {
     admit_if(
         bytes,
         maximum,
-        |original| parse(original, maximum, recursion_limit),
+        |original| {
+            parse_with_element_memory_limit(
+                original,
+                maximum,
+                recursion_limit,
+                element_memory_limit,
+            )
+        },
         |message| matching::matches_bounded(message, bytes, maximum),
     )
 }
