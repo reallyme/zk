@@ -2,15 +2,14 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::{FrameStorage, WitnessStorageBudget, STORAGE_EXCEEDED};
+use super::{FrameStorage, WitnessStorageBudget, MAX_WITNESS_STORAGE_UNITS, STORAGE_EXCEEDED};
 use crate::execution::brillig_memory::BRILLIG_STORAGE_UNITS;
 
 #[kani::proof]
 fn brillig_reservation_shares_live_and_retained_acir_storage() {
-    let (limit, scratch, retained): (u16, u16, u16) = kani::any();
-    let limit = usize::from(limit);
-    let scratch = usize::from(scratch);
-    let retained = usize::from(retained);
+    let (scratch, retained): (usize, usize) = kani::any();
+    let limit = MAX_WITNESS_STORAGE_UNITS;
+    kani::assume(scratch <= limit && retained <= limit);
     let overlap = 2 + scratch + retained;
     kani::assume(overlap <= limit);
     let mut budget = WitnessStorageBudget::new(limit);

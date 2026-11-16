@@ -284,37 +284,57 @@ fn provider_cannot_forge_verified_result_metadata() -> Result<(), ZkError> {
 
 #[test]
 fn expected_report_binds_session_link_and_credential_binding() -> Result<(), ZkError> {
+    type BindingBytes = fn(&mut pb::ZkPresentationBoundClaimStatement) -> &mut [u8];
+
+    let bindings: [BindingBytes; 2] = [
+        |statement| statement.session_link_commitment.as_mut_slice(),
+        |statement| statement.credential_binding.as_mut_slice(),
+    ];
     let bytes = vector_bytes()?;
-    let mut decoded = ZkVerificationVectorSet::decode(&mut bytes.as_slice())
-        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
-    let response = decoded
-        .vectors
-        .first_mut()
-        .ok_or(ZkError::new(ZkErrorReason::InvalidClaimProofBundle))?
-        .expected_response
-        .get_or_insert_default();
-    let Some(pb::__buffa::oneof::zk_provider_operation_response::Outcome::Result(result)) =
-        response.outcome.as_mut()
-    else {
-        return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
-    };
-    let Some(
-        pb::__buffa::oneof::zk_provider_operation_result::Result::ClaimProofBundleVerification(
-            verification,
-        ),
-    ) = result.result.as_mut()
-    else {
-        return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
-    };
-    let statement = verification.statement.get_or_insert_default();
-    statement.session_link_commitment[0] ^= 1;
+    for binding_bytes in bindings {
+        let mut decoded = ZkVerificationVectorSet::decode(&mut bytes.as_slice())
+            .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+        let response = decoded
+            .vectors
+            .first_mut()
+            .ok_or(ZkError::new(ZkErrorReason::InvalidClaimProofBundle))?
+            .expected_response
+            .get_or_insert_default();
+        let Some(pb::__buffa::oneof::zk_provider_operation_response::Outcome::Result(result)) =
+            response.outcome.as_mut()
+        else {
+            return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
+        };
+        let Some(
+            pb::__buffa::oneof::zk_provider_operation_result::Result::ClaimProofBundleVerification(
+                verification,
+            ),
+        ) = result.result.as_mut()
+        else {
+            return Err(ZkError::new(ZkErrorReason::InvalidClaimProofBundle));
+        };
+        let statement = verification.statement.get_or_insert_default();
+        let first_byte = binding_bytes(statement)
+            .first_mut()
+            .ok_or(ZkError::new(ZkErrorReason::InvalidClaimProofBundle))?;
+        *first_byte ^= 1;
 
-    let verifier = ExactVerifier::new();
-    let reason = run_claim_proof_bundle_verification_vectors(&decoded.encode_to_vec(), &verifier)
-        .err()
-        .map(|error| error.reason());
+        let verifier = ExactVerifier::new();
+        let reason =
+            run_claim_proof_bundle_verification_vectors(&decoded.encode_to_vec(), &verifier)
+                .err()
+                .map(|error| error.reason());
 
-    assert_eq!(reason, Some(ConformanceErrorReason::VerificationMismatch));
+        // Vector admission checks the expected report against the request's
+        // original public inputs before the verifier can execute any proof.
+        assert_eq!(
+            reason,
+            Some(ConformanceErrorReason::InvalidVectorSet(
+                ZkErrorReason::StageMismatch
+            ))
+        );
+        assert_eq!(verifier.calls.load(Ordering::Relaxed), 0);
+    }
     Ok(())
 }
 
