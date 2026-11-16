@@ -17,7 +17,7 @@ both guarantees and an authenticated verification key.
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the checked proof-package routes when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [prepared observation checks](#prepared-presentation-observations) to the other presentation families and SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
 | P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
-| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Reproduce the [SDK sanitizer checks](#native-sdk-release-vectors) on mobile targets. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
+| P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
 that relies on it, the compiled circuit and public fields, and the witness
@@ -2465,15 +2465,42 @@ launcher. Both linked the regular Rust and pinned Barretenberg archives.
 The same Kotlin test against the preceding JNI implementation failed at
 the oversized request with `MalformedProtobuf` in place of `MessageTooLarge`.
 
+The same Swift test passed on an arm64 iPhone 18 Pro simulator running iOS
+27.0. Xcode instrumented the Swift test build with AddressSanitizer and
+loaded its simulator runtime. The XCFramework linked the regular Rust FFI
+and pinned iOS Simulator Barretenberg archives. The result bundle records
+the release-vector test as passed with the fixture directory set.
+
+The Kotlin test passed on a Pixel 10 Pro arm64 emulator running Android
+17 (API 37) with 16 KiB pages. D8 compiled the Kotlin provider and test
+classes for Android Runtime. The run enabled ART JNI checks and
+HWAddressSanitizer for the C++ JNI bridge. The Rust FFI and pinned
+Barretenberg archives used the regular Android build. The launcher required
+one executed JUnit test with no skips and checked that the JNI library and
+the sanitizer runtime were both mapped into the test process.
+
 Set `REALLYME_ZK_SDK_TEST_FIXTURE_DIR` for the Swift and Kotlin test processes.
 The directory contains `release`, which resolves to the sealed artifact
 root, and `version`, which contains the release version. Provide the
 reviewed 32-byte digest as `index-sha256.bin` and the verifier's 64-byte G1
 prefix and 128-byte G2 value as `bn254_g1.dat` and `bn254_g2.dat`.
-Link Swift to the platform XCFramework and run `swift test --sanitize=address`.
+Link Swift to the platform XCFramework and run `swift test --sanitize=address`
+on the host. For the simulator, use the simulator slice of the XCFramework
+and run the package scheme with `xcodebuild` and
+`-enableAddressSanitizer YES`. Set the fixture directory in the test
+runner's environment. Confirm the named Swift test passed in the result
+bundle, since the fixture directory controls whether the test runs.
 Build the host JNI library with Clang AddressSanitizer and make it available
 on the test JVM's `java.library.path` with the matching sanitizer runtime
 loaded. Run the Kotlin provider tests with JVM JNI checks enabled.
+
+For Android, link the arm64 JNI bridge with `-fsanitize=hwaddress` and
+the pinned Android static archives. Use D8 to package the Kotlin release
+test and its runtime dependencies. Run the JUnit test on an arm64 Android
+Runtime that provides the HWAddressSanitizer linker and runtime, with
+`LD_HWASAN=1`, `-Xcheck:jni`, and the instrumented JNI library on the
+native library path. Require the named test to execute and verify that
+the process loaded both libraries.
 
 ### JavaScript and WebAssembly release vectors
 
