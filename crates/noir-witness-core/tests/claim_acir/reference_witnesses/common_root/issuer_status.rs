@@ -19,7 +19,7 @@ use toml::{Table, Value};
 
 use super::super::status_tree::{commit, leaf, node, StatusOpening, CHUNK_BITS, MAX_DEPTH};
 use super::{
-    fixture_error, hash, program, replace, request_table, section, sign, uint, value,
+    attestation, fixture_error, hash, program, replace, request_table, section, sign, uint, value,
     ClaimAcirError, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason, AUDIENCE,
     BASE_EXPIRY, CHALLENGE, DIGEST_BYTES, ENVELOPE, SIGNATURE_BYTES, TRANSACTION,
 };
@@ -47,9 +47,18 @@ struct Session {
 const BASE: Session = Session {
     valid_from: 100,
     valid_until: 201,
-    verifier_now: 100,
+    verifier_now: attestation::REQUEST_TIME,
     expiry: BASE_EXPIRY,
 };
+
+pub(super) const REFRESH_TIME: u64 = attestation::REQUEST_TIME + 1;
+
+pub(super) struct StatusWitnesses {
+    pub(super) before_request: PublicWitness,
+    pub(super) at_request: PublicWitness,
+    pub(super) refreshed: PublicWitness,
+    pub(super) at_expiry: PublicWitness,
+}
 
 fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
     program(
@@ -83,7 +92,7 @@ pub(super) fn capture(
     length: u64,
     index: u64,
     purpose: ZkIssuerStatusPurpose,
-) -> Result<PublicWitness, ClaimAcirError> {
+) -> Result<StatusWitnesses, ClaimAcirError> {
     let program = load(lane)?;
     let source = Source {
         lane,
@@ -91,13 +100,31 @@ pub(super) fn capture(
         program: &program,
     };
     let (opening, _) = StatusOpening::build(length, index, false)?;
-    let statement = source.statement(BASE, length, index, purpose.wire_value(), &opening)?;
-    let expected = statement.table()?;
-    program.capture(
-        generate(program.json()?, &statement.into_inputs()),
-        &expected,
-        index,
-    )
+    let before_request = attestation::REQUEST_TIME
+        .checked_sub(1)
+        .ok_or_else(fixture_error)?;
+    // Each timestamp comes from a separately solved witness. Before the
+    // request, the issuer interval must still authorize the check time.
+    let capture_at = |verifier_now| {
+        let session = Session {
+            verifier_now,
+            valid_from: BASE.valid_from.min(verifier_now),
+            ..BASE
+        };
+        let statement = source.statement(session, length, index, purpose.wire_value(), &opening)?;
+        let expected = statement.table()?;
+        program.capture(
+            generate(program.json()?, &statement.into_inputs()),
+            &expected,
+            index,
+        )
+    };
+    Ok(StatusWitnesses {
+        before_request: capture_at(before_request)?,
+        at_request: capture_at(attestation::REQUEST_TIME)?,
+        refreshed: capture_at(REFRESH_TIME)?,
+        at_expiry: capture_at(BASE_EXPIRY)?,
+    })
 }
 
 pub(super) fn check(lane: HashLane, credential: &Credential<'_>) -> Result<(), ClaimAcirError> {

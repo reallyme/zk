@@ -1272,6 +1272,17 @@ challenge, a changed second issuer status root, and reversed credential roles.
 The agreement check covers this paired fixture. The compiled constraint checks
 and symbolic join proofs establish their own separately stated properties.
 
+The paired test also solves four issuer-status witnesses for each role in
+both hash lanes and persona modes. Their decoded check times are one tick
+before the request, at the request, one tick after it, and at presentation
+expiry. With one role refreshed, the join checker accepts unequal times
+through the older proof's maximum age. One tick later the older role fails
+while the refreshed role remains current. Refreshing both roles restores
+acceptance. Each role independently rejects a status witness from before
+the request or after the verifier clock. The circuit admits a check time
+equal to presentation expiry. The host requires a live presentation and
+rejects at that boundary, even with a permissive maximum age.
+
 ## Rust claim bundle verifier
 
 The production Rust provider requires the session, credential-envelope,

@@ -118,7 +118,7 @@ struct Presentation {
     lineage: [PublicWitness; 2],
     claim: [PublicWitness; 2],
     session: PublicWitness,
-    issuer_status: [PublicWitness; 2],
+    issuer_status: [issuer_status::StatusWitnesses; 2],
 }
 
 impl Presentation {
@@ -157,8 +157,8 @@ impl Presentation {
             &self.claim[0],
             &self.claim[1],
             &self.session,
-            &self.issuer_status[0],
-            &self.issuer_status[1],
+            &self.issuer_status[0].at_request,
+            &self.issuer_status[1].at_request,
         ]
     }
 
@@ -184,20 +184,11 @@ impl Presentation {
                 .validate_session_binding(binding)
                 .map_err(|_| mismatch)?;
         }
-        let raw = ZkCommonCredentialRootPublicInputs {
-            attestation: &self.attestation.raw,
-            status: &self.status.raw,
-            lineage: self
-                .lineage
+        let raw = self.inputs(
+            self.issuer_status
                 .each_ref()
-                .map(|witness| witness.raw.as_slice()),
-            selected_claim: self.claim.each_ref().map(|witness| witness.raw.as_slice()),
-            session: &self.session.raw,
-            issuer_credential_status: self
-                .issuer_status
-                .each_ref()
-                .map(|witness| witness.raw.as_slice()),
-        };
+                .map(|status| &status.at_request),
+        );
         check_common_credential_root_v1_joins(raw, policy).map_err(|_| mismatch)?;
 
         let mut other_request = policy;
@@ -221,6 +212,103 @@ impl Presentation {
                 policy.persona_mode,
             );
         }
+        self.check_status_windows(lane, policy)
+    }
+
+    fn inputs<'a>(
+        &'a self,
+        issuer_status: [&'a PublicWitness; 2],
+    ) -> ZkCommonCredentialRootPublicInputs<'a> {
+        ZkCommonCredentialRootPublicInputs {
+            attestation: &self.attestation.raw,
+            status: &self.status.raw,
+            lineage: self
+                .lineage
+                .each_ref()
+                .map(|witness| witness.raw.as_slice()),
+            selected_claim: self.claim.each_ref().map(|witness| witness.raw.as_slice()),
+            session: &self.session.raw,
+            issuer_credential_status: issuer_status.map(|witness| witness.raw.as_slice()),
+        }
+    }
+
+    fn check_status_windows(
+        &self,
+        lane: HashLane,
+        policy: ZkCommonCredentialRootJoinPolicy<'_>,
+    ) -> Result<(), ClaimAcirError> {
+        let mismatch = ClaimAcirError(Reason::CommonRootReferenceMismatch);
+        let request = policy.request_time_unix;
+        let max_age = policy.status_validation_max_age_seconds;
+        let before_request = request.checked_sub(1).ok_or(mismatch)?;
+        let last_fresh = request.checked_add(max_age).ok_or(mismatch)?;
+        let first_stale = last_fresh.checked_add(1).ok_or(mismatch)?;
+        let last_tick = BASE_EXPIRY.checked_sub(1).ok_or(mismatch)?;
+        let initial = self
+            .issuer_status
+            .each_ref()
+            .map(|status| &status.at_request);
+        let check_at = |statuses, time, maximum_age| {
+            let policy = ZkCommonCredentialRootJoinPolicy {
+                status_validation_time_unix: time,
+                status_validation_max_age_seconds: maximum_age,
+                ..policy
+            };
+            check_common_credential_root_v1_joins(self.inputs(statuses), policy)
+                .map_err(|error| error.reason())
+        };
+        let expired = Err(ZkErrorReason::PresentationExpired);
+        for (role, slot) in [Slot::IssuerCredentialStatus0, Slot::IssuerCredentialStatus1]
+            .into_iter()
+            .enumerate()
+        {
+            let status = &self.issuer_status[role];
+            let circuit = policy.persona_mode.source_ref(algorithm(lane), slot);
+            for (witness, checked_at) in [
+                (&status.before_request, before_request),
+                (&status.at_request, request),
+                (&status.refreshed, issuer_status::REFRESH_TIME),
+                (&status.at_expiry, BASE_EXPIRY),
+            ] {
+                let decoded = ZkCommonCredentialRootRawPublicInputs::try_copy_from_slice(
+                    circuit,
+                    witness.raw.as_slice(),
+                )
+                .map_err(|_| mismatch)?;
+                assert_eq!(
+                    decoded
+                        .issuer_status_validation_time_unix()
+                        .map_err(|_| mismatch)?,
+                    checked_at
+                );
+            }
+
+            // Keep the other eight compiled streams intact. Both role
+            // orders must enforce the same freshness window independently.
+            let mut at_slot = initial;
+            at_slot[role] = &status.before_request;
+            assert_eq!(check_at(at_slot, request, max_age), expired);
+
+            at_slot[role] = &status.refreshed;
+            assert_eq!(check_at(at_slot, request, max_age), expired);
+            assert_eq!(
+                check_at(at_slot, issuer_status::REFRESH_TIME, max_age),
+                Ok(())
+            );
+            assert_eq!(check_at(at_slot, last_fresh, max_age), Ok(()));
+            assert_eq!(check_at(at_slot, first_stale, max_age), expired);
+
+            at_slot[role] = &status.at_expiry;
+            assert_eq!(check_at(at_slot, last_tick, u64::MAX), expired);
+            assert_eq!(check_at(at_slot, BASE_EXPIRY, u64::MAX), expired);
+        }
+        let both_refreshed = self
+            .issuer_status
+            .each_ref()
+            .map(|status| &status.refreshed);
+        assert_eq!(check_at(both_refreshed, first_stale, max_age), Ok(()));
+        assert_eq!(check_at(initial, last_tick, u64::MAX), Ok(()));
+        assert_eq!(check_at(initial, BASE_EXPIRY, u64::MAX), expired);
         Ok(())
     }
 }
@@ -230,7 +318,7 @@ fn capture_role(
     mode: Mode,
     persona: &SigningKey,
     role: &Role,
-) -> Result<(PublicWitness, PublicWitness, PublicWitness), ClaimAcirError> {
+) -> Result<(PublicWitness, PublicWitness, issuer_status::StatusWitnesses), ClaimAcirError> {
     let selected = claim::Selected::from_value(lane, role.name, role.value, role.leaf_index)?;
     let (credential, path, lineage) = lineage::capture(
         lane,
