@@ -7,6 +7,7 @@ use super::{
     ZkCommonCredentialRootPersonaMode as Mode, ZkErrorReason,
 };
 
+mod expiry;
 mod fields;
 
 use fields::{inputs, Model, Slot, REQUEST_FIELDS, SNAPSHOT_MASK};

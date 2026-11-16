@@ -24,6 +24,9 @@ pub(super) const SNAPSHOT_MASK: u8 =
     SNAPSHOT_ROOT | SNAPSHOT_LENGTH | SNAPSHOT_LIST | SNAPSHOT_URL | SNAPSHOT_PURPOSE;
 const REQUEST_TIME: u64 = 1_000;
 const EXPIRY: u64 = 1_180;
+const ROW_HEADER_BYTES: usize = 6;
+const EXPIRY_END: usize = ROW_HEADER_BYTES + size_of::<u64>();
+const TIMED_ROW_BYTES: usize = EXPIRY_END + size_of::<u64>();
 const CLAIM_VALUE: &[u8; 2] = b"ok";
 const CHALLENGE: [u8; 32] = [1; 32];
 const AUDIENCE: [u8; 32] = [2; 32];
@@ -125,7 +128,7 @@ impl Row {
         }
     }
 
-    fn encode(self) -> [u8; 6] {
+    fn encode(self) -> [u8; ROW_HEADER_BYTES] {
         [
             self.slot as u8,
             u8::from(self.public),
@@ -173,8 +176,27 @@ impl Model {
         &mut self.rows[slot as usize]
     }
 
-    pub(super) fn encode(&self) -> [[u8; 6]; 9] {
+    pub(super) fn encode(&self) -> [[u8; ROW_HEADER_BYTES]; 9] {
         self.rows.map(Row::encode)
+    }
+
+    pub(super) fn encode_with_times(
+        &self,
+        expiries: [u64; 9],
+        request_or_check_times: [u64; 9],
+    ) -> [[u8; TIMED_ROW_BYTES]; 9] {
+        let mut rows = [[0; TIMED_ROW_BYTES]; 9];
+        for (((encoded, row), expiry), time) in rows
+            .iter_mut()
+            .zip(self.rows)
+            .zip(expiries)
+            .zip(request_or_check_times)
+        {
+            encoded[..ROW_HEADER_BYTES].copy_from_slice(&row.encode());
+            encoded[ROW_HEADER_BYTES..EXPIRY_END].copy_from_slice(&expiry.to_le_bytes());
+            encoded[EXPIRY_END..].copy_from_slice(&time.to_le_bytes());
+        }
+        rows
     }
 
     pub(super) fn policy(&self) -> ZkCommonCredentialRootJoinPolicy<'static> {
@@ -209,7 +231,9 @@ impl Model {
     }
 }
 
-pub(super) fn inputs(rows: &[[u8; 6]; 9]) -> ZkCommonCredentialRootPublicInputs<'_> {
+pub(super) fn inputs<const N: usize>(
+    rows: &[[u8; N]; 9],
+) -> ZkCommonCredentialRootPublicInputs<'_> {
     ZkCommonCredentialRootPublicInputs {
         attestation: &rows[0],
         status: &rows[1],
@@ -228,8 +252,24 @@ pub(super) fn new<'a>(bytes: &'a [u8], count: usize) -> Result<Fields<'a>, ZkErr
 where
     'a: 'a,
 {
+    assert_eq!(bytes.len(), ROW_HEADER_BYTES);
+    Ok(check_field_count(bytes, count))
+}
+
+#[allow(
+    dead_code,
+    reason = "Kani resolves modeled readers from stub attributes"
+)]
+pub(super) fn new_with_times<'a>(bytes: &'a [u8], count: usize) -> Result<Fields<'a>, ZkError>
+where
+    'a: 'a,
+{
+    assert_eq!(bytes.len(), TIMED_ROW_BYTES);
+    Ok(check_field_count(bytes, count))
+}
+
+fn check_field_count(bytes: &[u8], count: usize) -> Fields<'_> {
     let fields = Fields(bytes);
-    assert_eq!(bytes.len(), 6);
     let row = Row::from_fields(fields);
     let expected = match row.slot.kind() {
         SlotKind::Attestation => 258,
@@ -240,7 +280,7 @@ where
         SlotKind::IssuerStatus => 292,
     };
     assert_eq!(count, expected);
-    Ok(fields)
+    fields
 }
 
 #[allow(
@@ -321,15 +361,44 @@ pub(super) fn u64_at<'a>(fields: Fields<'a>, index: usize) -> Result<u64, ZkErro
 where
     'a: 'a,
 {
+    u64_field(fields, index, EXPIRY, REQUEST_TIME)
+}
+
+#[allow(
+    dead_code,
+    reason = "Kani resolves modeled readers from stub attributes"
+)]
+pub(super) fn timed_u64_at<'a>(fields: Fields<'a>, index: usize) -> Result<u64, ZkError>
+where
+    'a: 'a,
+{
+    let expiry = read_model_timestamp(&fields.0[ROW_HEADER_BYTES..EXPIRY_END])?;
+    let request_or_check_time = read_model_timestamp(&fields.0[EXPIRY_END..])?;
+    u64_field(fields, index, expiry, request_or_check_time)
+}
+
+fn read_model_timestamp(bytes: &[u8]) -> Result<u64, ZkError> {
+    let Ok(bytes) = bytes.try_into() else {
+        return unexpected_field();
+    };
+    Ok(u64::from_le_bytes(bytes))
+}
+
+fn u64_field(
+    fields: Fields<'_>,
+    index: usize,
+    expiry: u64,
+    request_or_check_time: u64,
+) -> Result<u64, ZkError> {
     let row = Row::from_fields(fields);
     match (row.slot.kind(), index) {
-        (SlotKind::Attestation, 96) | (SlotKind::IssuerStatus, 291) => Ok(REQUEST_TIME),
+        (SlotKind::Attestation, 96) | (SlotKind::IssuerStatus, 291) => Ok(request_or_check_time),
         (SlotKind::Attestation, 97) | (SlotKind::Lineage, 192) | (SlotKind::IssuerStatus, 160) => {
-            Ok(EXPIRY)
+            Ok(expiry)
         }
         (SlotKind::IssuerStatus, 225) => Ok(issuer_snapshot(row.snapshot).length),
-        (SlotKind::Claim, field) if field == 160 + row.offset() => Ok(EXPIRY),
-        (SlotKind::Session, field) if field == 96 + row.offset() => Ok(EXPIRY),
+        (SlotKind::Claim, field) if field == 160 + row.offset() => Ok(expiry),
+        (SlotKind::Session, field) if field == 96 + row.offset() => Ok(expiry),
         _ => unexpected_field(),
     }
 }

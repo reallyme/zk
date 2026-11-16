@@ -2145,12 +2145,28 @@ validation.
   match their own roles. The proof models decoding and status values
   supplied by the verifier. A separate harness proves the issuer status
   time window and maximum age for arbitrary `u64` timestamps.
+- The expiry harness gives all eight expiry-bearing slots independent
+  `u64` values, along with the attestation request time, the verifier's
+  request time and clock, both status check times, and the maximum status
+  age. With matching non-time fields, success requires the attestation's
+  public request time to match the active request, a common expiry within
+  the maximum lifetime, a verifier clock at or after a nonzero request
+  and before expiry, and two fresh status checks within that window.
+  The model holds the session and credential commitments fixed so the
+  expiry comparisons must detect every mismatch independently of the
+  commitments. A separate harness verifies the exact lifetime errors
+  against a widened arithmetic specification across the full `u64` range.
 
 The expanded snapshot harness passed in 107 seconds locally and reached
 all four cover conditions. These include matching updated snapshots and
 rejection for an active-set mismatch, exchanged issuer roles, and an
 independently updated second issuer. The request-subset harness passed in
 188 seconds in a separate local run.
+
+With Kani 0.68.0 on macOS arm64, the expiry join took 229 seconds and the
+lifetime check finished in under one second. Both reached all of their
+cover conditions, including acceptance with an expiry of `u64::MAX`, rejection
+at the verifier clock boundary, and a mismatched second claim expiry.
 
 The linked regression swaps intact proof and public-input pairs between
 credential roles, replays the proofs against a different active challenge,
