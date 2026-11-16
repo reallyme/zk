@@ -4,7 +4,7 @@
 
 **Zero-knowledge credential proofs for the ReallyMe Identity stack**
 
-[![Rust CI](https://github.com/reallyme/zk/actions/workflows/rust-ci.yml/badge.svg)](https://github.com/reallyme/zk/actions/workflows/rust-ci.yml)
+[![CI](https://github.com/reallyme/zk/actions/workflows/ci.yml/badge.svg)](https://github.com/reallyme/zk/actions/workflows/ci.yml)
 [![Fuzz](https://github.com/reallyme/zk/actions/workflows/fuzz.yml/badge.svg)](https://github.com/reallyme/zk/actions/workflows/fuzz.yml)
 [![MSRV](https://img.shields.io/badge/MSRV-1.99-475569)](Cargo.toml)
 [![Maven Central](https://img.shields.io/maven-central/v/me.really/zk?label=Maven%20Central)](https://central.sonatype.com/artifact/me.really/zk)
@@ -54,7 +54,7 @@ and [circuit reference](circuits/README.md).
 
 ## Quick start: build and test
 
-With the pinned Rust 1.99.0 toolchain, build and test the public Rust contracts:
+With the pinned Rust 1.100.0 toolchain, build and test the public Rust contracts:
 
 ```sh
 cargo test --locked -p reallyme-zk-api -p reallyme-zk-proto -p reallyme-zk-artifacts
@@ -169,8 +169,7 @@ for Rust, Swift, and Kotlin API names and acceptance requirements.
 ## Compatibility
 
 ReallyMe ZK is pre-1.0. All five public Rust crates share version `0.3.2`.
-The optional stack-error adapter uses the published SSI `0.6.2` contract. Circuit
-semantics, protobuf contracts, artifact identities, and conformance vectors
+Circuit semantics, protobuf contracts, artifact identities, and conformance vectors
 form one compatibility set. Swift and Kotlin SDK versions are managed separately.
 
 Use matching circuit artifacts and provider versions. A circuit listed in the

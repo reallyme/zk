@@ -6,7 +6,7 @@
 set -eu
 
 EXPECTED_BUF_VERSION="1.75.0"
-EXPECTED_BUFFA_VERSION="0.9.2"
+EXPECTED_BUFFA_VERSION="0.1.2"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 BUF_VERSION="$(buf --version)"
@@ -15,7 +15,7 @@ if [ "${BUF_VERSION}" != "${EXPECTED_BUF_VERSION}" ]; then
   exit 1
 fi
 
-for generator in protoc-gen-buffa protoc-gen-buffa-packaging; do
+for generator in protoc-gen-reallyme-buffa protoc-gen-reallyme-buffa-packaging; do
   GENERATOR_VERSION="$("${generator}" --version 2>/dev/null || true)"
   if [ "${GENERATOR_VERSION}" != "${generator} ${EXPECTED_BUFFA_VERSION}" ]; then
     echo "${generator} version mismatch: expected ${EXPECTED_BUFFA_VERSION};" \

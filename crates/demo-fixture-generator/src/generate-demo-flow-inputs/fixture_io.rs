@@ -9,11 +9,10 @@ use std::{
 };
 
 use buffa::Message;
-use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 use sha2::{Digest as _, Sha256};
 
 use super::fields::ProverFields;
-use super::proto_json::stage_proto_json;
+use super::stage_input::stage_witness_input;
 use super::{
     FixtureCredentialHashAlgorithm, FixtureError, PROFILE_CREDENTIAL_SUBJECT_CLAIM,
     PROFILE_PRIVATE_PERSONA, STAGE_CLAIM, STAGE_CREDENTIAL_ENVELOPE, STAGE_CREDENTIAL_ROOT,
@@ -93,9 +92,7 @@ fn build_vector(
 ) -> Result<DemoVector, FixtureError> {
     let fields = ProverFields::read(root, credential_hash_algorithm, profile, stage)?;
     let flat_json = fields.flat_json()?;
-    let proto_json = stage_proto_json(profile, stage, &fields)?;
-    let message: pb::ZkStageWitnessInput =
-        serde_json::from_value(proto_json).map_err(|_| FixtureError::Decode)?;
+    let message = stage_witness_input(profile, stage, &fields)?;
     let mut protobuf = message.encode_to_vec();
     if protobuf.is_empty() {
         return Err(FixtureError::Encode);

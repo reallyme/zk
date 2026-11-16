@@ -95,3 +95,28 @@ fn generated_manifest_conversion_rejects_unknown_fields() -> Result<(), ZkError>
     assert_eq!(error.reason(), ZkErrorReason::MalformedProtobuf);
     Ok(())
 }
+
+#[test]
+fn generated_manifest_conversion_rejects_unknown_fields_in_nested_capabilities(
+) -> Result<(), ZkError> {
+    let mut bytes = capabilities().encode_to_vec();
+    bytes.extend_from_slice(&UNKNOWN_FIELD_SUFFIX);
+    let capabilities = DecodeOptions::new()
+        .with_unknown_field_limit(UNKNOWN_FIELD_DECODE_LIMIT)
+        .decode_from_slice::<pb::ZkCircuitCapabilities>(&bytes)
+        .map_err(|_| ZkError::new(ZkErrorReason::MalformedProtobuf))?;
+    let mut candidate = manifest();
+    candidate.capabilities = MessageField::some(capabilities);
+
+    // Both admission routes must see the nested bytes. Conversion has only
+    // the generated value, so it depends on the child retaining them.
+    assert!(matches!(
+        decode_artifact_manifest(&candidate.encode_to_vec()),
+        Err(error) if error.reason() == ZkErrorReason::MalformedProtobuf
+    ));
+    assert!(matches!(
+        artifact_manifest_from_proto(candidate),
+        Err(error) if error.reason() == ZkErrorReason::MalformedProtobuf
+    ));
+    Ok(())
+}

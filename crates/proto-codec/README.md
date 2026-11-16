@@ -9,10 +9,11 @@ crate rejects unspecified or unknown enums, missing oneofs, incorrect fixed
 lengths, inconsistent circuit identities, unsupported versions, and unsupported
 claims before passing values to a provider. Applications and protocol
 adapters normally map typed ZK failures into their own public error
-envelopes. The optional `stack-error` feature provides the canonical adapter to
-the shared `IdentityStackError` envelope from `reallyme-ssi-proto` 0.6.2. The
-feature remains in this integration crate so the public ZK contracts
-stay independent of SSI.
+envelopes. The optional `stack-error` feature projects the ZK domain and reason
+codes together with a validated optional correlation token. The host uses
+`ZkStackError::domain_code()`, `reason_code()`, and `correlation_id()` to
+populate its generated `IdentityStackError`. An absent token maps to the
+protobuf field's default empty string.
 
 The `operation` module validates provider requests. It applies named
 protobuf and ProtoJSON resource limits, rejects unknown binary fields and

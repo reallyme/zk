@@ -99,6 +99,20 @@ test("prepares one canonical tag and draft without publishing", (t) => {
   assert.equal(f.mutations().length, 2);
 });
 
+test("checks both release refs for conflicts without writing GitHub state", (t) => {
+  const f = fixture(t);
+  const check = () => f.invoke({ mode: "check", assetPaths: [], swiftVersionAlias: true });
+  assert.equal(check(), TAG);
+  assert.equal(f.state.release, null);
+  f.state.tag = { ref: `refs/tags/${TAG}`, object: { sha: "b".repeat(40), type: "commit" } };
+  assert.throws(check, rejects("release-tag-target-mismatch"));
+  f.state.tag = null;
+  f.state.alias = { ref: "refs/tags/v0.3.1", object: { sha: "b".repeat(40), type: "commit" } };
+  assert.throws(check, rejects("swift-version-alias-target-mismatch"));
+  assert.deepEqual(f.mutations(), []);
+  assert.deepEqual(f.state.uploads, []);
+});
+
 test("two package lanes merge assets into one release and reruns are idempotent", (t) => {
   const f = fixture(t);
   f.invoke({ assetPaths: [f.paths[0]] });

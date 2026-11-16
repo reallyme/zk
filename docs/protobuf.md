@@ -45,8 +45,8 @@ The schema distinguishes circuit semantics from exact source identity:
 | Language | Bindings |
 | --- | --- |
 | Rust | `reallyme-zk-proto` with the `generated` feature |
-| Swift | generated from the canonical schemas for `packages/swift`; checked-in output belongs under `gen/swift` |
-| Kotlin/Android | generated from the canonical schemas for `packages/kotlin`; checked-in output belongs under `gen/kotlin` |
+| Swift | `packages/swift/Sources/Generated/ReallyMeZkProtoGenerated` |
+| Kotlin/Android | `gen/java/zk` and `gen/kotlin/zk` |
 | TypeScript/WASM | generated and packaged by downstream consumer SDKs from the canonical schemas and fixtures |
 
 Protobuf wire compatibility is the supported contract for these schemas.
@@ -69,6 +69,8 @@ or `ZkError`. Connect-generated code cannot enter the message crate.
 ## Public Error Surface
 
 `reallyme.zk.v1.ZkErrorReason` defines stable reason codes for public ZK errors.
+The API crate generates its numeric constants from that enum and maps its
+Rust domain types to them without importing the transport crate.
 
 `reallyme-zk-api::ZkError` stores a structured `ZkErrorKind` and normalizes it
 to a stable top-level `ZkErrorReason`. Boundary adapters that emit the identity
@@ -142,11 +144,9 @@ secret-bearing proving operations before ProtoJSON deserialization. Generated
 message constructors and generic Buffa decode helpers are not executable
 provider boundaries by themselves.
 
-`reallyme-zk-proto-codec` is unpublished. The published
-`reallyme-zk-proto` crate therefore supplies schemas and generated types,
-not a standalone validator for untrusted provider operations. A
-consumer outside this repository must supply an equivalently reviewed
-validator before accepting those operations.
+`reallyme-zk-proto` supplies schemas and generated types. Consumers that
+accept untrusted provider operations use the reviewed validation in
+`reallyme-zk-proto-codec` at that boundary.
 
 The strict ProtoJSON decoder accepts a canonical subset of
 the proto3 JSON mapping. It rejects alternate field spellings, numeric enum
@@ -177,16 +177,16 @@ From the repository root:
 
 ```sh
 buf lint
-buf generate
-node scripts/harden-zk-generated.mjs
-cargo fmt --package reallyme-zk-proto
-node scripts/harden-zk-generated.mjs --check-idempotent
+scripts/generate-zk-platform-protos.sh
+scripts/check-generated-protos.sh
 ```
 
 The generation config follows the ReallyMe convention:
 
 - Buffa Rust message and view types are emitted under
   `crates/proto/src/generated/buffa`.
+- The same generation step refreshes the API error codes under
+  `crates/api/src/generated`.
 - `reallyme-zk-proto` exposes generated Rust behind its `generated` feature.
 - `reallyme-zk-proto-codec` exposes validated conversion helpers from generated
   Buffa messages into `reallyme-zk-api` and `reallyme-zk-artifacts` types.
@@ -201,12 +201,24 @@ The generation config follows the ReallyMe convention:
 - TypeScript/WASM and any Connect runtime output are generated and packaged by
   downstream consumer SDKs or runtime packages.
 
-This repository expects `protoc-gen-buffa` and
-`protoc-gen-buffa-packaging` `0.9.2`.
+This repository expects `protoc-gen-reallyme-buffa` and
+`protoc-gen-reallyme-buffa-packaging` `0.1.2`.
 
-Do not publish or consume freshly generated output before the hardening pass.
-`node scripts/harden-zk-generated.mjs --check-idempotent` and the pinned
-release-readiness generated-output check enforce this sequence.
+The Buf configuration generates borrowed-only Rust views and disables JSON
+export for sensitive views and their containing messages. The generation
+driver applies ZK's cleanup, redaction, and owned-witness JSON policies to
+those same generated bindings. The pinned release-readiness check verifies
+the result.
+
+Use a zero unknown-field allowance when admitting untrusted operation and
+artifact bytes. Raw bindings retain unknown fields so validation can also
+detect them on a generated value supplied by an enclosing message. For
+example, artifact-manifest conversion compares the generated manifest with
+the encoding of its admitted fields, including nested capabilities. Buffa
+0.1.2 requires disabling unknown-field storage on messages that opt into
+its native recursive cleanup. Its native JSON denial selector applies to
+views. The generation driver still enforces whole-message JSON denial on
+owned witnesses, including empty ones.
 
 ## Identity and version compatibility
 

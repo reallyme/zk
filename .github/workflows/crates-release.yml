@@ -4,14 +4,19 @@
 
 name: Crates.io Release
 
-run-name: Crates.io release @ ${{ github.sha }}
+run-name: Publish crates ${{ inputs.version }} ${{ inputs.source_sha }}
 
 on:
   workflow_dispatch:
-
-concurrency:
-  group: github-release-${{ github.repository }}
-  cancel-in-progress: false
+    inputs:
+      version:
+        description: Release version from the successful package preflight
+        required: true
+        type: string
+      source_sha:
+        description: Copy the full source SHA from this ecosystem's successful package preflight summary
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -19,152 +24,82 @@ permissions:
 
 jobs:
   verify-preflight:
-    name: verify reviewed package preflight
-    if: github.ref == 'refs/heads/main'
+    name: Verify reviewed release candidate
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 10
     permissions:
       actions: read
-      attestations: read
       contents: read
     outputs:
-      preflight_run_id: ${{ steps.resolve-attestation.outputs.preflight_run_id }}
+      release_sha: ${{ inputs.source_sha }}
+      release_version: ${{ inputs.version }}
+      preflight_run_id: ${{ steps.candidate.outputs.preflight_run_id }}
+      package_artifact_ids: ${{ steps.candidate.outputs.package_artifact_ids }}
+      reviewed_preflight_run_id: ${{ steps.resolve-attestation.outputs.preflight_run_id }}
       preflight_run_attempt: ${{ steps.resolve-attestation.outputs.preflight_run_attempt }}
-      release_sha: ${{ steps.verify-source.outputs.release_sha }}
-      release_version: ${{ steps.verify-source.outputs.release_version }}
     steps:
-      - name: Checkout current main release commit
+      - name: Checkout candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-          path: zk
           persist-credentials: false
-
+      - name: Checkout release-readiness runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          path: .release-readiness
+          persist-credentials: false
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
+      - name: Install release Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: 1.100.0
 
-      - name: Resolve current release SHA and version
-        id: verify-source
-        working-directory: zk
+      - name: Verify current main and coordinated package versions
         env:
-          RELEASE_SHA: ${{ github.sha }}
-          RELEASE_SOURCE_DERIVE_VERSION: "1"
-          RELEASE_SOURCE_WRITE_GITHUB_OUTPUT: "1"
-        run: node scripts/verify_release_source.mjs
+          RELEASE_SHA: ${{ inputs.source_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/verify_release_source.mjs
+          node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
 
-      - name: Resolve latest reviewed package preflight
+      - name: Resolve latest reviewed package attempt
         id: resolve-attestation
-        working-directory: zk
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ steps.verify-source.outputs.release_sha }}
-          RELEASE_VERSION: ${{ steps.verify-source.outputs.release_version }}
+          RELEASE_SHA: ${{ inputs.source_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_ATTESTATION_RESOLVE_ONLY: "1"
           RELEASE_ATTESTATION_WAIT_SECONDS: "0"
           RELEASE_ATTESTATION_WRITE_GITHUB_OUTPUT: "1"
         run: node scripts/verify_release_attestation.mjs
 
-      - name: Download reviewed package attestation
+      - name: Verify release candidate
+        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ steps.resolve-attestation.outputs.preflight_run_id }}
-          ARTIFACT_NAME: reallyme-zk-crates-preflight-${{ steps.verify-source.outputs.release_version }}-${{ steps.verify-source.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir zk/release-attestation
-
-      - name: Download reviewed crate archives
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ steps.resolve-attestation.outputs.preflight_run_id }}
-          ARTIFACT_NAME: reallyme-zk-crate-archives-${{ steps.verify-source.outputs.release_version }}-${{ steps.verify-source.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir zk/reviewed-crates
-
-      - name: Verify provenance, source identity, and reviewed bytes
-        working-directory: zk
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREFLIGHT_RUN_ID: ${{ steps.resolve-attestation.outputs.preflight_run_id }}
-          PREFLIGHT_RUN_ATTEMPT: ${{ steps.resolve-attestation.outputs.preflight_run_attempt }}
-          RELEASE_SHA: ${{ steps.verify-source.outputs.release_sha }}
-          RELEASE_VERSION: ${{ steps.verify-source.outputs.release_version }}
-          RELEASE_ATTESTATION_WAIT_SECONDS: "0"
-          RELEASE_ATTESTATION_CRATE_DIRECTORY: reviewed-crates
-        run: |
-          gh attestation verify release-attestation/crates-preflight.json \
-            --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/crates-package-preflight.yml" \
-            --source-digest "$RELEASE_SHA" \
-            --source-ref refs/heads/main \
-            --deny-self-hosted-runners
-          archive_count=0
-          for archive in reviewed-crates/*.crate; do
-            if [ ! -f "$archive" ]; then
-              continue
-            fi
-            gh attestation verify "$archive" \
-              --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/crates-package-preflight.yml" \
-              --source-digest "$RELEASE_SHA" \
-              --source-ref refs/heads/main \
-              --deny-self-hosted-runners
-            archive_count=$((archive_count + 1))
-          done
-          expected_archive_count="$(node --input-type=module -e '
-            import { PUBLIC_CRATE_NAMES } from "./scripts/public-crates.mjs";
-            process.stdout.write(String(PUBLIC_CRATE_NAMES.length));
-          ')"
-          test "$archive_count" -eq "$expected_archive_count"
-          node scripts/verify_release_attestation.mjs
-
-  prepare-source-release:
-    name: prepare immutable source identity
-    needs: verify-preflight
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: crates-io
-    permissions:
-      contents: write
-    env:
-      RELEASE_SHA: ${{ needs.verify-preflight.outputs.release_sha }}
-      RELEASE_VERSION: ${{ needs.verify-preflight.outputs.release_version }}
-    steps:
-      - name: Checkout reviewed release source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.verify-preflight.outputs.release_sha }}
-          persist-credentials: false
-
-      - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "26"
-
-      - name: Prepare the canonical release identity
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/publish_github_release.mjs --prepare
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: reallyme-zk-v${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node .release-readiness/scripts/run-consumer-check.mjs --check-release crates publish "$RELEASE_VERSION" "$RELEASE_TAG" "$SOURCE_SHA"
 
   publish:
     name: publish ReallyMe ZK crates
-    needs: [verify-preflight, prepare-source-release]
+    needs: verify-preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     environment: crates-io
     concurrency:
-      group: crates-release-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
+      group: crates-publish-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
       cancel-in-progress: false
     permissions:
       actions: read
+      attestations: read
       contents: read
     env:
       RELEASE_SHA: ${{ needs.verify-preflight.outputs.release_sha }}
@@ -181,44 +116,45 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Assert release Rust toolchain
         run: >-
-          test "$(rustc --version --verbose | sed -n 's/^release: //p')" = "1.99.0"
+          test "$(rustc --version --verbose | sed -n 's/^release: //p')" = "1.100.0"
 
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
 
-      - name: Download reviewed package attestation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ needs.verify-preflight.outputs.preflight_run_id }}
-          ARTIFACT_NAME: reallyme-zk-crates-preflight-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir zk/release-attestation
+      - name: Download verified package
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          run-id: ${{ needs.verify-preflight.outputs.preflight_run_id }}
+          artifact-ids: ${{ needs.verify-preflight.outputs.package_artifact_ids }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: zk/release-inputs
 
-      - name: Download attested crate archives
+      - name: Admit reviewed package paths
+        working-directory: zk
         env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ needs.verify-preflight.outputs.preflight_run_id }}
-          ARTIFACT_NAME: reallyme-zk-crate-archives-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir zk/reviewed-crates
+          PREFLIGHT_RUN_ID: ${{ needs.verify-preflight.outputs.preflight_run_id }}
+          REVIEWED_PREFLIGHT_RUN_ID: ${{ needs.verify-preflight.outputs.reviewed_preflight_run_id }}
+        run: |
+          set -euo pipefail
+          if [[ "$PREFLIGHT_RUN_ID" != "$REVIEWED_PREFLIGHT_RUN_ID" ]]; then
+            echo "::error::The reviewed preflight changed during candidate verification"
+            exit 1
+          fi
+          mv -- "release-inputs/reallyme-zk-crates-preflight-${RELEASE_VERSION}-${RELEASE_SHA}" release-attestation
+          mv -- "release-inputs/reallyme-zk-crate-archives-${RELEASE_VERSION}-${RELEASE_SHA}" reviewed-crates
 
       - name: Revalidate current main immediately before publication
         working-directory: zk
         run: node scripts/verify_release_source.mjs
 
-      - name: Reverify reviewed package bytes before requesting a publishing token
+      - name: Verify provenance, source identity, and reviewed bytes
         working-directory: zk
         env:
           GH_TOKEN: ${{ github.token }}
@@ -226,7 +162,10 @@ jobs:
           PREFLIGHT_RUN_ATTEMPT: ${{ needs.verify-preflight.outputs.preflight_run_attempt }}
           RELEASE_ATTESTATION_WAIT_SECONDS: "0"
           RELEASE_ATTESTATION_CRATE_DIRECTORY: reviewed-crates
-        run: node scripts/verify_release_attestation.mjs
+        run: |
+          bash scripts/verify_crate_provenance.sh
+          node scripts/verify_release_attestation.mjs
+          node scripts/publish_github_release.mjs --check --swift
 
       - name: Publish crates in reviewed dependency order
         working-directory: zk
@@ -265,84 +204,3 @@ jobs:
             echo "- [reallyme-zk-proto-codec ${RELEASE_VERSION}](https://crates.io/crates/reallyme-zk-proto-codec/${RELEASE_VERSION})"
             echo "- [reallyme-zk-backend-bb ${RELEASE_VERSION}](https://crates.io/crates/reallyme-zk-backend-bb/${RELEASE_VERSION})"
           } >> "$GITHUB_STEP_SUMMARY"
-
-  finalize:
-    name: finalize GitHub release
-    needs: [verify-preflight, prepare-source-release, publish]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: crates-io
-    permissions:
-      actions: read
-      contents: write
-    env:
-      RELEASE_SHA: ${{ needs.verify-preflight.outputs.release_sha }}
-      RELEASE_VERSION: ${{ needs.verify-preflight.outputs.release_version }}
-    steps:
-      - name: Checkout reviewed release source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.verify-preflight.outputs.release_sha }}
-          path: zk
-          persist-credentials: false
-
-      - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "26"
-
-      - name: Download reviewed package attestation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ needs.verify-preflight.outputs.preflight_run_id }}
-          ARTIFACT_NAME: reallyme-zk-crates-preflight-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir release-evidence
-
-      - name: Download reviewed crate archives
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ needs.verify-preflight.outputs.preflight_run_id }}
-          ARTIFACT_NAME: reallyme-zk-crate-archives-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir release-evidence
-
-      - name: Download publication ledger
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_RUN_ID: ${{ github.run_id }}
-          ARTIFACT_NAME: reallyme-zk-publication-ledger-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
-        run: >-
-          gh run download "$ARTIFACT_RUN_ID"
-          --repo "$GITHUB_REPOSITORY"
-          --name "$ARTIFACT_NAME"
-          --dir release-evidence
-
-      - name: Revalidate reviewed evidence before finalization
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREFLIGHT_RUN_ID: ${{ needs.verify-preflight.outputs.preflight_run_id }}
-          PREFLIGHT_RUN_ATTEMPT: ${{ needs.verify-preflight.outputs.preflight_run_attempt }}
-          RELEASE_ATTESTATION_PATH: release-evidence/crates-preflight.json
-          RELEASE_ATTESTATION_CRATE_DIRECTORY: release-evidence
-          RELEASE_ATTESTATION_WAIT_SECONDS: "0"
-        run: node zk/scripts/verify_release_attestation.mjs
-
-      - name: Publish reviewed crate evidence to the canonical release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node zk/scripts/publish_github_release.mjs --publish \
-            release-evidence/crates-preflight.json \
-            release-evidence/crates-publication-ledger.json \
-            "release-evidence/reallyme-zk-api-${RELEASE_VERSION}.crate" \
-            "release-evidence/reallyme-zk-artifacts-${RELEASE_VERSION}.crate" \
-            "release-evidence/reallyme-zk-proto-${RELEASE_VERSION}.crate" \
-            "release-evidence/reallyme-zk-proto-codec-${RELEASE_VERSION}.crate" \
-            "release-evidence/reallyme-zk-backend-bb-${RELEASE_VERSION}.crate"

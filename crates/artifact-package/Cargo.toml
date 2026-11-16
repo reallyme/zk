@@ -9,11 +9,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+publish.workspace = true
 description = "Deterministic production artifact package builder and verifier for ReallyMe ZK."
 
 [dependencies]
-libc = { workspace = true }
 buffa = { workspace = true }
 reallyme-codec = { workspace = true, features = ["hex"] }
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
@@ -23,6 +22,9 @@ reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.3.2", default-
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 zeroize = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 [lints]
 workspace = true

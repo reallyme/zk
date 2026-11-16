@@ -21,7 +21,7 @@ use super::{
     verify_common_credential_root_attestation_material,
     ZkCommonCredentialRootAttestationTrustPolicy,
 };
-use crypto_core::{CryptoError, RngFailureKind, RngOutputKind};
+use crypto_core::{CryptoError, RngOutputKind};
 use crypto_csprng::SecureRandom;
 #[cfg(feature = "native")]
 use zeroize::Zeroizing;
@@ -57,11 +57,8 @@ impl SecureRandom for FixedRng {
 struct FailingRng;
 
 impl SecureRandom for FailingRng {
-    fn fill_secure(&mut self, _output: &mut [u8], kind: RngOutputKind) -> Result<(), CryptoError> {
-        Err(CryptoError::Rng {
-            output: kind,
-            kind: RngFailureKind::EntropyUnavailable,
-        })
+    fn fill_secure(&mut self, _output: &mut [u8], _kind: RngOutputKind) -> Result<(), CryptoError> {
+        Err(CryptoError::PROVIDER_RANDOMNESS_UNAVAILABLE)
     }
 }
 
@@ -662,10 +659,7 @@ fn propagates_injected_rng_failure_without_backend_error_mapping() {
     assert!(matches!(
         ZkCommonCredentialRootPresentationSalt::generate(&mut rng),
         Err(ZkCommonCredentialRootJoinGenerationError::Random {
-            source: CryptoError::Rng {
-                output: RngOutputKind::Generic,
-                kind: RngFailureKind::EntropyUnavailable
-            }
+            source: CryptoError::PROVIDER_RANDOMNESS_UNAVAILABLE
         })
     ));
 }

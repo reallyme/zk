@@ -28,19 +28,11 @@ const readRegular = (path) => {
   return readFileSync(path, "utf8");
 };
 
-// Native SDK releases can ship FFI fixes independently of the public Rust
-// crates and sealed circuit packages, whose release workflows validate them.
 const assignments = [
   ["packages/kotlin/build.gradle.kts", /^version = "([^"]+)"$/gmu],
   ["packages/kotlin/demo-android/build.gradle.kts", /^\s+versionName = "([^"]+)"$/gmu],
   ["Package.swift", /^let ffiArtifactVersion = "([^"]+)"$/gmu],
 ];
-const workflowVersionPattern = /^      version:\n(?: {8}[^\n]*\n)*? {8}default: ([0-9]+\.[0-9]+\.[0-9]+)$/gmu;
-for (const workflow of [
-  "swift-package-preflight", "swift-package-release",
-]) {
-  assignments.push([`.github/workflows/${workflow}.yml`, workflowVersionPattern]);
-}
 for (const [path, pattern] of assignments) {
   const matches = [...readRegular(path).matchAll(pattern)];
   if (matches.length !== 1 || matches[0][1] !== expectedVersion) {

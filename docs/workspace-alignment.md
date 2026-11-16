@@ -4,7 +4,9 @@
 ReallyMe Identity stack. Circuits, artifact manifests, semantic capabilities,
 provider traits, proof bundles, protobuf schemas, and backend adapters are
 versioned together. Identity, OpenID, wallet, and SDK users link a proving
-stack only when they enable ZK support.
+stack only when they enable ZK support. The repository follows the ReallyMe
+architecture standard for shared contracts and adapters.
+[ReallyMe Architecture Standards](https://github.com/reallyme/.github/blob/e06ea96b209f3e2037f3414024508b78832d0986/ARCHITECTURE.md)
 
 ## Ownership Boundary
 
@@ -43,6 +45,16 @@ remain outside this repository and translate generated protobuf messages into
 `reallyme-zk-api` or `reallyme-zk-artifacts` domain types before calling core
 logic. JSON must pass through the sealed, bounded Buffa ProtoJSON codec. Do not
 create a second hand-maintained JSON schema for the same ZK messages.
+
+Published artifact and provider messages, durable issuer-status state, and
+mobile witness fixtures use the versioned protobuf definitions. Noir compiler
+JSON and witness encoding follow the upstream toolchain formats. The flat
+demo JSON export mirrors Noir input fields. The mobile fixture generator
+constructs the separate protobuf fixtures directly with Buffa.
+
+The Rust API error numbers are generated from the protobuf error enum. Swift
+and Kotlin map the generated reason into their public errors, including when
+the native ABI returns the reason without a protobuf response body.
 
 ## Compression
 

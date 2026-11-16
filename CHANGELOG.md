@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The optional `stack-error` adapter returns `ZkStackError` projections.
+  Callers map the projected fields into their host's generated
+  `IdentityStackError` using the same domain, reason, and correlation values.
+- Adopt Release Readiness 0.9.5 and Rust 1.100.0 for release checks. Public Rust
+  packages continue to declare Rust 1.99 as their minimum supported version.
+
 ## 0.3.2
 
 - Align API, artifacts, proto, proto-codec, and backend-bb Rust packages at

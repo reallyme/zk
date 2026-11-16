@@ -9,7 +9,7 @@
 //! API prevents SDK adapters from copying fixture-generation logic when they
 //! need to sign request-bound holder/persona authorizations.
 
-use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, Poseidon2ErrorReason};
+use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, Poseidon2Error};
 use crypto_sha2_256::digest as sha2_256_digest;
 
 use crate::{
@@ -201,9 +201,11 @@ fn poseidon2_digest(preimage: &[u8]) -> Result<[u8; FIELD_BYTES], ZkError> {
     poseidon2_hash_bytes(preimage)
         .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
         .map_err(|error| {
-            ZkError::new(match error.reason() {
-                Poseidon2ErrorReason::InputTooLong => ZkErrorReason::ClaimPayloadTooLarge,
-                Poseidon2ErrorReason::InvalidLength => ZkErrorReason::LengthOverflow,
+            ZkError::new(match error {
+                Poseidon2Error::PRIMITIVE_RESOURCE_LIMIT_EXCEEDED => {
+                    ZkErrorReason::ClaimPayloadTooLarge
+                }
+                Poseidon2Error::PRIMITIVE_INVALID_LENGTH => ZkErrorReason::LengthOverflow,
                 _ => ZkErrorReason::BackendFailure,
             })
         })

@@ -8,8 +8,8 @@
 mod fields;
 #[path = "generate-demo-flow-inputs/fixture_io.rs"]
 mod fixture_io;
-#[path = "generate-demo-flow-inputs/proto_json.rs"]
-mod proto_json;
+#[path = "generate-demo-flow-inputs/stage_input.rs"]
+mod stage_input;
 
 use std::{
     env,

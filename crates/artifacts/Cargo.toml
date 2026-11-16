@@ -21,8 +21,8 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
+crypto-sha2-256 = { workspace = true }
 reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
-sha2 = { workspace = true }
 
 [lints]
 workspace = true

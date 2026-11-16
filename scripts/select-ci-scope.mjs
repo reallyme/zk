@@ -14,8 +14,12 @@ const EMPTY_COMMIT = "0".repeat(40);
 try {
   const { CI_EVENT_NAME: event, CI_BASE_SHA: base, CI_HEAD_SHA: head, GITHUB_OUTPUT: output } = process.env;
   if (typeof output !== "string" || output.length === 0) throw new CiScopeError("missing-output-path");
+  const args = process.argv.slice(2);
+  if (args.length !== 0 && (args.length !== 1 || args[0] !== "--all")) {
+    throw new CiScopeError("invalid-scope-arguments");
+  }
   let scope;
-  if (event === "workflow_dispatch") {
+  if (args[0] === "--all" || event === "workflow_dispatch") {
     scope = fullCiScope();
   } else {
     if ((event !== "push" && event !== "pull_request") ||

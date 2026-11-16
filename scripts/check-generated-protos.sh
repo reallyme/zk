@@ -10,6 +10,7 @@ SNAPSHOT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/reallyme-zk-proto-freshness.XXXXXX")"
 trap 'rm -rf "${SNAPSHOT_DIR}"' EXIT
 
 generated_paths=(
+  "crates/api/src/generated"
   "crates/proto/src/generated/buffa"
   "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated"
   "gen/java/zk"

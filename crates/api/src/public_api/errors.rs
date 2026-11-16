@@ -7,6 +7,6 @@
 pub use crate::error::{
     ZkArtifactErrorReason, ZkBackendErrorReason, ZkBindingErrorReason, ZkCircuitErrorReason,
     ZkClaimProofBundleErrorReason, ZkError, ZkErrorKind, ZkInputErrorReason, ZkProofErrorReason,
-    ZkTransportErrorReason,
+    ZkTransportErrorReason, IDENTITY_STACK_ERROR_DOMAIN_ZK_CODE,
 };
 pub use crate::error_reason::ZkErrorReason;

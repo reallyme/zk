@@ -64,8 +64,10 @@ jobs:
         with:
           node-version: "26"
 
-      - name: Pinned release-readiness policy
-        run: >-
-          npm exec --yes
-          --package=https://codeload.github.com/reallyme/release-readiness/tar.gz/18a6d91d99837e80f92e41fe04effb0b043d754e
-          -- reallyme-release-readiness --policy-only
+      - name: Install release Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: 1.100.0
+
+      - name: Check locked release-readiness policy
+        run: node scripts/check_release_readiness.mjs --policy-only

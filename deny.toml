@@ -47,13 +47,10 @@ workspace-default-features = "allow"
 external-default-features = "allow"
 deny = []
 # These exact duplicate-version exceptions are tied to the reviewed dependency
-# graph for Buffa 0.9.2 and Noir 1.0.0. They are intentionally not
-# wildcard skips: remove each one as soon as the pinned upstream that introduces
-# it moves onto the workspace-major line.
+# graph for ReallyMe Buffa and Noir.
+# Remove each entry when the dependency that introduces it uses the
+# workspace version.
 skip = [
-    # Buffa 0.9.2 still requires base64 0.22.1. ZK itself and ReallyMe Codec
-    # use base64 0.23.1.
-    { name = "base64", version = "=0.22.1" },
     # Noir 1.0.0's Arkworks 0.6 graph still uses digest 0.10 /
     # crypto-common 0.1 alongside the modern RustCrypto 0.11 / 0.2 graph.
     { name = "crypto-common", version = "=0.1.7" },
@@ -61,7 +58,7 @@ skip = [
     # The pinned Arkworks graph used by ReallyMe Poseidon2 still uses rand 0.8
     # and getrandom 0.2; the rest of this workspace has moved to getrandom 0.4.
     { name = "getrandom", version = "=0.2.17" },
-    # Buffa 0.9.2 uses hashbrown 0.15 while Noir 1.0.0's execution graph
+    # ReallyMe Buffa uses hashbrown 0.15 while Noir 1.0.0's execution graph
     # uses hashbrown 0.17 through indexmap and Arkworks.
     { name = "hashbrown", version = "=0.15.5" },
     # Arkworks 0.6 and Noir 1.0.0 currently straddle these collection and

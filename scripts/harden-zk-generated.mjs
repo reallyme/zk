@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { hardenGeneratedProto } from "./proto-hardening/core.mjs";
+import { syncZkErrorReasonCodes, ZkErrorReasonSchemaError } from "./proto-hardening/zk-error-reason-codes.mjs";
 import { ZK_SCALAR_FIELD_CLASSIFICATIONS } from "./proto-hardening/zk-scalar-policy.mjs";
 
 const supportedArguments = new Set(["--check-idempotent"]);
@@ -30,15 +31,21 @@ for (const argument of process.argv.slice(2)) {
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const generatedRoot = resolve(root, "crates/proto/src/generated/buffa");
 const generatedStem = "reallyme.zk.v1.manifest";
+const manifestPath = resolve(root, "crates/proto/proto/reallyme/zk/v1/manifest.proto");
+const errorCodesPath = resolve(root, "crates/api/src/generated/error_reason_codes.rs");
+const checkIdempotent = suppliedArguments.has("--check-idempotent");
+
+try {
+  syncZkErrorReasonCodes({ manifestPath, outputPath: errorCodesPath, checkIdempotent });
+} catch (error) {
+  fail(error instanceof ZkErrorReasonSchemaError ? error.code : "unable to synchronize API error reason codes");
+}
 
 hardenGeneratedProto({
   binaryOnlyJsonMessages: ["ZkWitness"],
-  checkIdempotent: suppliedArguments.has("--check-idempotent"),
+  checkIdempotent,
   failurePrefix: "generated ZK proto hardening failed",
-  protoPath: resolve(
-    root,
-    "crates/proto/proto/reallyme/zk/v1/manifest.proto",
-  ),
+  protoPath: manifestPath,
   generatedPath: resolve(generatedRoot, `${generatedStem}.rs`),
   modulePath: resolve(generatedRoot, "reallyme.zk.v1.mod.rs"),
   oneofPath: resolve(generatedRoot, `${generatedStem}.__oneof.rs`),
@@ -54,7 +61,7 @@ hardenGeneratedProto({
   // the shared cleanup helpers so their type and function definitions are unique.
   sharedHelpersInModule: true,
   binaryOnlyJsonMessages: [],
-  checkIdempotent: suppliedArguments.has("--check-idempotent"),
+  checkIdempotent,
   failurePrefix: "generated ZK capability hardening failed",
   protoPath: resolve(root, "crates/proto/proto/reallyme/zk/v1/capabilities.proto"),
   generatedPath: resolve(generatedRoot, "reallyme.zk.v1.capabilities.rs"),

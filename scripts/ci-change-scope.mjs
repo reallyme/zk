@@ -83,9 +83,9 @@ export function requireCiResults(scope, results) {
     throw new CiScopeError("invalid-lane-scope");
   }
   const requirements = new Map([
-    ["rust-checks", scope.source], ["workspace-tests", scope.source],
+    ["rust-checks", scope.source], ["workspace-tests", scope.source], ["release-tests", true],
     ["package-archives", scope.source], ["semver", scope.source],
-    ["security-mutations", scope.source], ["public-crate-msrv", scope.source],
+    ["security-mutations", scope.source], ["public-crate-msrv", true],
     ["swift-package", scope.swift], ["kotlin-package", scope.android],
     ["android-target", scope.android], ["ios-target", scope.ios],
     ["production-circuits", scope.circuits],

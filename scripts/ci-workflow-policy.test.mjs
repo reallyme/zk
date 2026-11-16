@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { publicManifestVersions } from "./check-public-crate-baselines.mjs";
 
 const readWorkflow = (name) => readFileSync(`.github/workflows/${name}`, "utf8");
 
@@ -19,10 +18,13 @@ const PUBLIC_CRATES = [
 ];
 
 const workflows = [
+  "ci.yml",
   "crates-package-preflight.yml",
   "crates-release.yml",
   "fuzz.yml",
+  "fuzz-ci.yml",
   "protobuf-ci.yml",
+  "release-readiness.yml",
   "repository-security.yml",
   "rust-ci.yml",
   "secret-scan.yml",
@@ -65,7 +67,7 @@ test("expensive workspace validation has one CI owner", () => {
   for (const command of [
     "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
     "scripts/check-open-stack-boundaries.sh",
-    "cargo deny --locked check",
+    "cargo +1.100.0 deny --locked --workspace --all-features --config deny.toml check advisories licenses sources",
   ]) {
     assert.equal(count(workflows, command), 1, command);
   }
@@ -81,6 +83,7 @@ test("expensive workspace validation has one CI owner", () => {
     /scripts\/generate-zk-platform-protos[.]sh[\s\S]*diff -r -q/u,
   );
   assert.match(preflight, /scripts\/check-proto-breaking[.]sh/u);
+  assert.match(jobSource(preflight, "verify-source-sha"), /name: Check pinned public protobuf baseline\n        run: scripts\/check-proto-breaking[.]sh/u);
 });
 
 test("Rust CI tests the public API without backend features", () => {
@@ -111,35 +114,37 @@ test("package preflight owns package checks without waiting for unrelated workfl
   }
   assert.match(preflight, /scripts\/run-gitleaks[.]sh/u);
   assert.match(preflight, /scripts\/audit_committed_lockfiles[.]sh/u);
-  assert.match(preflight, /node [.]release-readiness\/scripts\/run-consumer-check[.]mjs/u);
-  assert.match(preflight, /run-consumer-check[.]mjs --policy-only/u);
+  assert.match(preflight, /scripts\/check_release_readiness[.]mjs --policy-only/u);
 });
 
-test("crates preflight prefills the current version from the public release wave", () => {
-  const versions = publicManifestVersions();
-  const preflight = readWorkflow("crates-package-preflight.yml");
-  const defaults = [...preflight.matchAll(
-    /^      version:\n(?: {8}[^\n]*\n)*? {8}default: ([^\n]+)$/gmu,
-  )];
-  assert.equal(defaults.length, 1, "preflight must have exactly one version default");
-  assert.ok(versions.every((version) => version === defaults[0][1]),
-    "preflight version default must match every public crate manifest");
-});
-
-test("native SDK preflight retains its existing qualification flow", () => {
-  assert.match(readWorkflow("swift-package-preflight.yml"), /node scripts\/verify_required_ci[.]mjs/u);
-  assert.doesNotMatch(readWorkflow("crates-package-preflight.yml"), /node scripts\/verify_required_ci[.]mjs/u);
-});
-
-test("push fuzzing is scoped to source and SDK qualification inputs", () => {
-  const fuzz = readWorkflow("fuzz.yml");
-  const push = fuzz.slice(fuzz.indexOf("  push:\n"), fuzz.indexOf("  schedule:\n"));
-  assert.match(push, /    paths:\n/u);
-  assert.doesNotMatch(push, /paths-ignore|crates-package-preflight|crates-release/u);
-  for (const path of ["Cargo.toml", "Cargo.lock", ".cargo/**", "rust-toolchain.toml",
-    "crates/**", "fuzz/**", "scripts/run-fuzz-smoke.sh", "packages/swift/**", "packages/kotlin/**"]) {
-    assert.ok(push.includes(`      - "${path}"`), path);
+test("release workflows require the same explicit candidate identity and public gate", () => {
+  for (const [file, ecosystem, phase, title] of [
+    ["crates-package-preflight.yml", "crates", "preflight", "Preflight"],
+    ["crates-release.yml", "crates", "publish", "Publish"],
+    ["swift-package-preflight.yml", "swift", "preflight", "Preflight"],
+    ["swift-package-release.yml", "swift", "publish", "Publish"],
+  ]) {
+    const source = readWorkflow(file);
+    assert.ok(source.includes(`run-name: ${title} ${ecosystem} \u0024{{ inputs.version }} \u0024{{ inputs.source_sha }}`));
+    assert.match(source, /version:\n +description: [^\n]+\n +required: true\n +type: string/u);
+    assert.match(source, /source_sha:\n +description: [^\n]+\n +required: true\n +type: string/u);
+    assert.doesNotMatch(source, /\n +default:|scripts\/verify_required_ci[.]mjs/u);
+    assert.ok(source.includes(`--check-release ${ecosystem} ${phase}`));
+    assert.match(source, /node scripts\/verify_release_source[.]mjs[\s\S]*node scripts\/verify_sdk_release_version[.]mjs/u);
+    if (phase === "preflight") assert.match(source, /name: Record verified CI/u);
   }
+});
+
+test("public CI calls bounded fuzzing and scheduled campaigns remain separate", () => {
+  const config = JSON.parse(readFileSync(".github/release-readiness.json", "utf8"));
+  assert.equal(config.lanes.fuzz.workflow, "fuzz-ci.yml");
+  for (const path of ["crates/", "fuzz/", "packages/kotlin/", "packages/swift/"]) {
+    assert.ok(config.lanes.fuzz.paths.includes(path));
+  }
+  assert.ok(readWorkflow("ci.yml").includes("uses: ./.github/workflows/fuzz-ci.yml"));
+  assert.match(readWorkflow("fuzz-ci.yml"), /workflow_call:[\s\S]*Verify fuzz lockfile is current/u);
+  const fuzz = readWorkflow("fuzz.yml");
+  assert.doesNotMatch(fuzz, /^  (?:push|pull_request):/mu);
   assert.match(fuzz, /workflow_dispatch:/u);
   assert.match(fuzz, /schedule:/u);
 });
@@ -149,9 +154,8 @@ test("credentialed release consumes reviewed archives without rerunning package 
   assert.doesNotMatch(release, /publish-crates-in-order[.]mjs preflight/u);
   assert.match(release, /REVIEWED_CRATE_DIRECTORY: reviewed-crates/u);
   assert.match(release, /PUBLICATION_LEDGER_PATH:/u);
-  assert.match(release, /gh attestation verify/u);
-  assert.match(release, /prepare-source-release:/u);
-  assert.match(release, /finalize:/u);
+  assert.match(release, /bash scripts\/verify_crate_provenance[.]sh/u);
+  assert.match(release, /name: Download verified package/u);
 });
 
 test("crates release retries preserve evidence identity without polling failed preflights", () => {
@@ -163,12 +167,11 @@ test("crates release retries preserve evidence identity without polling failed p
   const release = readWorkflow("crates-release.yml");
   assert.doesNotMatch(release, /RELEASE_ATTESTATION_WAIT_SECONDS: "[1-9]/u);
   assert.match(release, /preflight_run_attempt: \$\{\{ steps[.]resolve-attestation[.]outputs[.]preflight_run_attempt \}\}/u);
-  for (const job of ["verify-preflight", "publish", "finalize"]) {
-    const source = jobSource(release, job);
-    assert.match(source, /PREFLIGHT_RUN_ATTEMPT:/u, job);
-    assert.match(source, /verify_release_attestation[.]mjs/u, job);
-  }
+  assert.match(jobSource(release, "verify-preflight"), /RELEASE_ATTESTATION_RESOLVE_ONLY: "1"/u);
   const publish = jobSource(release, "publish");
+  assert.match(publish, /PREFLIGHT_RUN_ATTEMPT:/u);
+  assert.match(publish, /verify_release_attestation[.]mjs/u);
+  assert.match(publish, /"\$PREFLIGHT_RUN_ID" != "\$REVIEWED_PREFLIGHT_RUN_ID"/u);
   assert.match(publish, /test -s "\$PUBLICATION_LEDGER_PATH"/u);
   const ledgerUpload = publish.slice(publish.indexOf("      - name: Preserve machine-readable publication ledger\n"))
     .split(/\n      - name: /u)[0];
@@ -176,57 +179,49 @@ test("crates release retries preserve evidence identity without polling failed p
   assert.match(ledgerUpload, /if-no-files-found: warn/u);
 });
 
-test("maintainer and release jobs use Rust 1.99.0 while one narrow job proves the public MSRV", () => {
+test("maintainer and release jobs use Rust 1.100.0 while one narrow job proves the public MSRV", () => {
   const repositoryToolchain = readFileSync("rust-toolchain.toml", "utf8");
   const workspaceManifest = readFileSync("Cargo.toml", "utf8");
   const rustCi = readWorkflow("rust-ci.yml");
 
-  assert.match(repositoryToolchain, /channel = "1[.]99[.]0"/u);
+  assert.match(repositoryToolchain, /channel = "1[.]100[.]0"/u);
   assert.match(workspaceManifest, /rust-version = "1[.]99"/u);
 
   for (const workflow of [
     "crates-package-preflight.yml",
     "crates-release.yml",
     "protobuf-ci.yml",
-      "rust-ci.yml",
+    "rust-ci.yml",
     "sealed-release-attestation.yml",
     "sealed-release-package-attestation.yml",
   ]) {
-    assert.match(readWorkflow(workflow), /toolchain: 1[.]99[.]0/u, workflow);
+    assert.match(readWorkflow(workflow), /toolchain: 1[.]100[.]0/u, workflow);
   }
 
   const msrvJob = jobSource(rustCi, "public-crate-msrv");
   assert.match(msrvJob, /toolchain: 1[.]99[.]0/u);
-  assert.match(msrvJob, /cargo [+]1[.]99[.]0 check --locked --all-features/u);
   assert.doesNotMatch(msrvJob, /--workspace/u);
   assert.deepEqual(
-    [...msrvJob.matchAll(/--package ([a-z0-9-]+)/gu)].map((match) => match[1]),
+    [...msrvJob.matchAll(/cargo [+]1[.]99[.]0 test --locked --package ([a-z0-9-]+) --all-features/gu)]
+      .map((match) => match[1]),
     PUBLIC_CRATES,
   );
 });
 
 test("crates.io release uses the protected token environment without OIDC", () => {
   const release = readWorkflow("crates-release.yml");
-  const prepare = jobSource(release, "prepare-source-release");
   const publish = jobSource(release, "publish");
-  const finalize = jobSource(release, "finalize");
-  assert.match(release, /environment: crates-io/u);
-  assert.match(prepare, /environment: crates-io/u);
-  assert.match(prepare, /contents: write/u);
   assert.match(publish, /environment: crates-io/u);
-  assert.match(finalize, /environment: crates-io/u);
-  assert.match(finalize, /contents: write/u);
-  assert.match(release, /CARGO_REGISTRY_TOKEN: [$][{][{] secrets[.]CARGO_REGISTRY_TOKEN [}][}]/u);
-  assert.doesNotMatch(release, /id-token: write/u);
-  assert.doesNotMatch(release, /environment: crates-release/u);
+  assert.match(publish, /CARGO_REGISTRY_TOKEN: [$][{][{] secrets[.]CARGO_REGISTRY_TOKEN [}][}]/u);
+  assert.doesNotMatch(release, /id-token: write|contents: write|environment: crates-release/u);
 });
 
-test("Rust CI always reports an aggregate while its classifier skips unrelated work", () => {
+test("the reusable Rust lane checks the full candidate and always reports an aggregate", () => {
   const rustCi = readWorkflow("rust-ci.yml");
   const triggers = rustCi.slice(rustCi.indexOf("on:"), rustCi.indexOf("permissions:"));
   assert.doesNotMatch(triggers, /paths(?:-ignore)?:/u);
-  assert.match(jobSource(rustCi, "changes"), /node scripts\/select-ci-scope[.]mjs/u);
-  for (const job of ["rust-checks", "workspace-tests", "package-archives", "semver", "security-mutations", "public-crate-msrv"]) {
+  assert.match(jobSource(rustCi, "changes"), /node scripts\/select-ci-scope[.]mjs --all/u);
+  for (const job of ["rust-checks", "workspace-tests", "package-archives", "semver", "security-mutations"]) {
     assert.ok(jobSource(rustCi, job).includes("if: needs.changes.outputs.source == 'true'"));
   }
 });
@@ -237,8 +232,8 @@ test("Rust CI checks fuzz contracts and documentation misuse guards", () => {
   assert.match(rustCi, /cargo check --locked --manifest-path fuzz\/Cargo[.]toml --bins/u);
   assert.match(rustCi, /cargo test --locked --workspace --all-features --doc/u);
   assert.match(rustCi, /cargo nextest run --locked -p reallyme-zk-cli --no-default-features/u);
-  assert.match(rustCi, /node scripts\/check-release-readiness-policy-lock[.]mjs/u);
-  assert.match(rustCi, /run-consumer-check[.]mjs --policy-only/u);
+  assert.match(readWorkflow("release-readiness.yml"), /node [.]release-readiness\/scripts\/run-consumer-check[.]mjs/u);
+  assert.match(readFileSync("scripts/check_release_readiness.mjs", "utf8"), /scripts\/check-release-readiness-policy-lock[.]mjs/u);
   assert.match(rustCi, /--exclude reallyme-zk-noir-witness-core[\s\S]*--target wasm32-unknown-unknown/u);
   assert.match(audit, /repository: reallyme\/ssi[\s\S]*ref: 78752d5dcd0184d4c8917308354ce5b932d55d4e/u);
   assert.match(audit, /repository: reallyme\/openid4vci[\s\S]*ref: 9ba35e61057dbbe1c56515c400636721469ba4b7/u);
@@ -248,7 +243,7 @@ test("Rust CI checks fuzz contracts and documentation misuse guards", () => {
 
 test("workspace test lanes bound debug output without reducing coverage", () => {
   const tests = jobSource(readWorkflow("rust-ci.yml"), "workspace-tests");
-  assert.match(tests, /lane: \[native, all-features, default\]/u);
+  assert.match(tests, /lane: \[native, default\]/u);
   assert.match(tests, /CARGO_PROFILE_DEV_DEBUG: "0"/u);
   assert.match(tests, /CARGO_PROFILE_TEST_DEBUG: "0"/u);
   assert.match(tests, /CARGO_INCREMENTAL: "0"/u);
@@ -314,7 +309,7 @@ test("Kotlin prepares its Rust integrity checker before offline demo asset stagi
   const fetch = "cargo fetch --locked --target x86_64-unknown-linux-gnu";
   const build = "cargo build --locked --offline -p reallyme-zk-artifact-package --bin check-mobile-runtime";
   const gradle = "./packages/kotlin/gradlew";
-  assert.match(kotlin, /name: Install Rust for offline mobile artifact validation[\s\S]*toolchain: 1[.]99[.]0/u);
+  assert.match(kotlin, /name: Install Rust for offline mobile artifact validation[\s\S]*toolchain: 1[.]100[.]0/u);
   assert.match(kotlin, /shared-key: mobile-artifact-checker/u);
   assert.ok(kotlin.includes(fetch));
   assert.ok(kotlin.includes(build));
@@ -373,15 +368,14 @@ test("Swift binary release promotes the pinned XCFramework verified by preflight
   assert.match(preflight, /runs-on: xcode-27/u);
   assert.match(
     preflight,
-    /uses: dtolnay\/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c[^\n]*\n +with:\n +toolchain: 1[.]99[.]0\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
+    /uses: dtolnay\/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c[^\n]*\n +with:\n +toolchain: 1[.]100[.]0\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
   );
   assert.doesNotMatch(preflight, /scripts\/build_swift_xcframework[.]sh/u);
   assert.match(preflight, /REALLYME_ZK_ARTIFACT_TRANSPORT: r2/u);
   assert.match(preflight, /release-artifact-cache[.]mjs --hydrate --distribution-only --swift-only/u);
   assert.match(preflight, /packages\/swift\/ReallyMeZKPlatformFFI[.]xcframework[.]build[.]tsv/u);
   assert.match(preflight, /scripts\/check-apple-platform-ffi-freshness[.]sh/u);
-  assert.match(preflight, /node scripts\/verify_required_ci[.]mjs/u);
-  assert.match(preflight, /REQUIRED_CI_WAIT_SECONDS: "0"/u);
+  assert.match(preflight, /--check-release swift preflight/u);
   assert.match(
     preflight,
     /swift-xcframework-\$\{\{ inputs[.]version \}\}-\$\{\{ needs[.]verify-source-sha[.]outputs[.]release_sha \}\}/u,
@@ -392,10 +386,10 @@ test("Swift binary release promotes the pinned XCFramework verified by preflight
     /--local-artifact-path build\/native\/apple-platform-ffi\/ReallyMeZKPlatformFFI[.]xcframework/u,
   );
   assert.match(preflight, /swift test -Xswiftc -warnings-as-errors[\s\S]*?name: Upload verified Swift release candidate/u);
-  assert.match(preflight, /run-consumer-check[.]mjs --policy-only\s*$/mu);
+  assert.match(preflight, /scripts\/check_release_readiness[.]mjs --policy-only\s*$/mu);
   assert.match(preflight, /scripts\/verify_swift_release_preflight[.]test[.]mjs/u);
-  assert.equal([...release.matchAll(/node scripts\/verify_swift_release_preflight[.]mjs/gu)].length, 2);
-  assert.doesNotMatch(release, /verify_release_attestation[.]mjs|prepare_swift_binary_manifest[.]mjs/u);
+  assert.match(release, /node scripts\/verify_swift_release_preflight[.]mjs/u);
+  assert.doesNotMatch(release, /prepare_swift_binary_manifest[.]mjs/u);
   assert.match(
     release,
     /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c/u,
@@ -411,15 +405,17 @@ test("package publication shares one manual canonical release writer", () => {
     const triggers = source.slice(source.indexOf("on:"), source.indexOf("permissions:"));
     assert.match(triggers, /workflow_dispatch:/u);
     assert.doesNotMatch(triggers, /^  (?:push|pull_request|release|workflow_run|schedule):/mu);
-    assert.match(source, /group: github-release-\$\{\{ github[.]repository \}\}/u);
     assert.match(source, /cancel-in-progress: false/u);
     assert.doesNotMatch(source, /gh release (?:create|upload|edit)|git (?:tag|push)/u);
-    assert.match(source, /node (?:zk\/)?scripts\/publish_github_release[.]mjs --publish/u);
   }
   const crates = readWorkflow("crates-release.yml");
-  assert.match(jobSource(crates, "prepare-source-release"), /publish_github_release[.]mjs --prepare/u);
-  for (const evidence of ["crates-preflight.json", "crates-publication-ledger.json", ...PUBLIC_CRATES]) {
-    assert.ok(jobSource(crates, "finalize").includes(evidence));
+  assert.match(crates, /publish_github_release[.]mjs --check --swift/u);
+  assert.doesNotMatch(crates, /publish_github_release[.]mjs --(?:prepare|publish)/u);
+  const swift = jobSource(readWorkflow("swift-package-release.yml"), "swift-release");
+  assert.match(swift, /contents: write/u);
+  assert.match(swift, /verify_crate_provenance[.]sh[\s\S]*verify_release_attestation[.]mjs[\s\S]*publish_github_release[.]mjs --publish --swift/u);
+  for (const evidence of ["crates-preflight.json", "crates-publication-ledger.json", "reviewed-crates/*.crate"]) {
+    assert.ok(swift.includes(evidence));
   }
   for (const workflow of ["rust-ci.yml", "protobuf-ci.yml", "fuzz.yml", "crates-package-preflight.yml", "swift-package-preflight.yml"]) {
     assert.doesNotMatch(readWorkflow(workflow), /publish_github_release[.]mjs (?:--prepare|--publish)|gh release (?:create|upload|edit)/u);
@@ -445,11 +441,8 @@ test("release gates use admitted inputs without probing public SDK download comp
   const inputs = jobSource(rust, "public-artifacts");
   assert.match(inputs, /key: mobile-inputs-\$\{\{ hashFiles\('zk\/scripts\/release-artifact-cache[.]mjs', 'zk\/scripts\/release-artifact-manifest[.]mjs'\) \}\}/u);
   assert.ok(inputs.indexOf("name: Cache pinned circuit and CRS downloads") < inputs.indexOf("--hydrate --mobile-only"));
-  assert.match(inputs, /REALLYME_ZK_ARTIFACT_TRANSPORT: \$\{\{ github[.]event_name == 'pull_request' && 'cdn' \|\| 'r2' \}\}/u);
-  for (const secret of ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]) {
-    const binding = secret + ": ${{ github.event_name != 'pull_request' && secrets." + secret + " || '' }}";
-    assert.ok(inputs.includes(binding));
-  }
+  assert.match(inputs, /REALLYME_ZK_ARTIFACT_TRANSPORT: cdn/u);
+  assert.doesNotMatch(inputs, /secrets[.]R2_/u);
   assert.doesNotMatch(workflows, /pull_request_target:/u);
 });
 
@@ -511,7 +504,7 @@ test("release policy validates documentation-only changes", () => {
   ]) {
     assert.equal(count(policy, governedPath), 2, governedPath);
   }
-  assert.match(policy, /reallyme-release-readiness --policy-only/u);
+  assert.match(policy, /scripts\/check_release_readiness[.]mjs --policy-only/u);
 });
 
 test("fuzz lanes build once and reuse bounded executables for every configured target", () => {
@@ -522,7 +515,7 @@ test("fuzz lanes build once and reuse bounded executables for every configured t
   assert.equal(count(build, 'cargo "+$FUZZ_TOOLCHAIN" fuzz build'), 1);
   assert.doesNotMatch(scheduled, /cargo .*fuzz (?:build|run)/u);
   assert.match(scheduled, /needs: build/u);
-  assert.match(fuzz, /REALLYME_ZK_FUZZ_MAX_TOTAL_TIME: "20"/u);
+  assert.match(readWorkflow("fuzz-ci.yml"), /REALLYME_ZK_FUZZ_MAX_TOTAL_TIME: "20"/u);
   assert.match(fuzz, /REALLYME_ZK_FUZZ_MAX_TOTAL_TIME: "300"/u);
   assert.match(runner, /FUZZ_MAX_LEN=.*2097152/u);
   assert.match(runner, /FUZZ_RSS_LIMIT_MB=.*4096/u);
@@ -707,8 +700,13 @@ test("dependency policy evaluates the all-features graph", () => {
   const policy = readFileSync("deny.toml", "utf8");
   const rustCi = readWorkflow("rust-ci.yml");
   assert.match(policy, /^all-features = true$/mu);
-  assert.match(rustCi, /--all-features --format-version 1/u);
-  assert.match(rustCi, /[.]name == "reallyme-ssi-proto"/u);
+  const release = jobSource(rustCi, "release-tests");
+  assert.match(release, /cargo [+]1[.]100[.]0 test --locked --workspace --all-features/u);
+  assert.match(release, /--workspace --all-features --config deny[.]toml check advisories licenses sources/u);
+  assert.match(release, /--workspace --all-features --config deny[.]toml check bans/u);
+  for (const job of [release, jobSource(rustCi, "public-crate-msrv")]) {
+    assert.doesNotMatch(job, /^    if:/mu);
+  }
 });
 
 test("package preflight enforces pinned public API compatibility", () => {
@@ -725,7 +723,7 @@ test("required Rust check fails unless every validation owner succeeds", () => {
   const rustCi = readWorkflow("rust-ci.yml");
   const aggregate = jobSource(rustCi, "audit");
   assert.match(aggregate, /if: \$\{\{ always\(\) \}\}/u);
-  for (const owner of ["rust-checks", "workspace-tests", "package-archives", "semver", "security-mutations",
+  for (const owner of ["rust-checks", "workspace-tests", "release-tests", "package-archives", "semver", "security-mutations",
     "public-crate-msrv", "swift-package", "kotlin-package", "android-target", "ios-target", "production-circuits", "public-artifacts"]) {
     assert.ok(aggregate.includes(`needs.${owner}.result`), owner);
   }

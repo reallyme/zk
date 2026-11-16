@@ -4,16 +4,19 @@
 
 name: Swift Package Release
 
-run-name: Swift package release ${{ inputs.version }}
+run-name: Publish swift ${{ inputs.version }} ${{ inputs.source_sha }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version without leading v
+        description: Release version from the successful package preflight
         required: true
         type: string
-        default: 0.3.1
+      source_sha:
+        description: Copy the full source SHA from this ecosystem's successful package preflight summary
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -24,33 +27,56 @@ concurrency:
 
 jobs:
   verify-release-sha:
-    name: Verify reviewed release SHA
-    if: github.ref == 'refs/heads/main'
+    name: Verify reviewed release candidate
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
     outputs:
-      release_sha: ${{ github.sha }}
-      preflight_run_id: ${{ steps.preflight.outputs.preflight_run_id }}
+      release_sha: ${{ inputs.source_sha }}
+      release_version: ${{ inputs.version }}
+      preflight_run_id: ${{ steps.candidate.outputs.preflight_run_id }}
+      package_artifact_ids: ${{ steps.candidate.outputs.package_artifact_ids }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: Install Node
+      - name: Checkout release-readiness runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          path: .release-readiness
+          persist-credentials: false
+      - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
-      - id: preflight
-        name: Require current main and successful Swift package checks
+      - name: Install release Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: 1.100.0
+
+      - name: Verify current main and coordinated package versions
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_SHA: ${{ inputs.source_sha }}
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          node scripts/verify_sdk_release_version.mjs "${RELEASE_VERSION}"
-          node scripts/verify_swift_release_preflight.mjs
+          node scripts/verify_release_source.mjs
+          node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
+
+      - name: Verify release candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: reallyme-zk-v${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node .release-readiness/scripts/run-consumer-check.mjs --check-release swift publish "$RELEASE_VERSION" "$RELEASE_TAG" "$SOURCE_SHA"
 
   swift-release:
     name: SwiftPM release tag
@@ -59,6 +85,7 @@ jobs:
     environment: github-release
     permissions:
       actions: read
+      attestations: read
       contents: write
     steps:
       - name: Checkout
@@ -68,18 +95,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Download verified Swift artifact
+      - name: Download verified package
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: swift-xcframework-${{ inputs.version }}-${{ needs.verify-release-sha.outputs.release_sha }}
-          path: build
-          github-token: ${{ github.token }}
           run-id: ${{ needs.verify-release-sha.outputs.preflight_run_id }}
+          artifact-ids: ${{ needs.verify-release-sha.outputs.package_artifact_ids }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: build
+          merge-multiple: true
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
           components: llvm-tools-preview
 
       - name: Install Node
@@ -95,20 +124,72 @@ jobs:
           node scripts/verify_swift_release_artifact.mjs "$archive" build/swift/ReallyMeZKPlatformFFI.xcframework.checksum Package.swift "${RELEASE_VERSION}"
           cmp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv
 
-      - name: Publish the reviewed Swift archive to the canonical release
+      - name: Resolve completed Rust publication
+        id: crates-publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.verify-release-sha.outputs.release_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/verify_crate_publication.mjs
+
+      - name: Download completed Rust publication ledger
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          run-id: ${{ steps.crates-publication.outputs.publication_run_id }}
+          artifact-ids: ${{ steps.crates-publication.outputs.publication_ledger_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: release-evidence
+          merge-multiple: true
+
+      - name: Resolve signed Rust preflight
+        id: crates-preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.verify-release-sha.outputs.release_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_ATTESTATION_RESOLVE_ONLY: "1"
+          RELEASE_ATTESTATION_WAIT_SECONDS: "0"
+          RELEASE_ATTESTATION_WRITE_GITHUB_OUTPUT: "1"
+        run: node scripts/verify_release_attestation.mjs
+
+      - name: Download signed Rust preflight evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN_ID: ${{ steps.crates-preflight.outputs.preflight_run_id }}
+          RELEASE_SHA: ${{ needs.verify-release-sha.outputs.release_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          gh run download "$ARTIFACT_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "reallyme-zk-crates-preflight-${RELEASE_VERSION}-${RELEASE_SHA}" --dir release-attestation
+          gh run download "$ARTIFACT_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "reallyme-zk-crate-archives-${RELEASE_VERSION}-${RELEASE_SHA}" --dir reviewed-crates
+
+      - name: Publish the canonical release with reviewed Rust and Swift evidence
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.verify-release-sha.outputs.release_sha }}
           RELEASE_VERSION: ${{ inputs.version }}
           SWIFT_PREFLIGHT_RUN_ID: ${{ needs.verify-release-sha.outputs.preflight_run_id }}
+          PREFLIGHT_RUN_ID: ${{ steps.crates-preflight.outputs.preflight_run_id }}
+          PREFLIGHT_RUN_ATTEMPT: ${{ steps.crates-preflight.outputs.preflight_run_attempt }}
+          RELEASE_ATTESTATION_WAIT_SECONDS: "0"
+          RELEASE_ATTESTATION_CRATE_DIRECTORY: reviewed-crates
+          RELEASE_PUBLICATION_LEDGER_PATH: release-evidence/crates-publication-ledger.json
         run: |
           set -euo pipefail
           node scripts/verify_swift_release_preflight.mjs
+          bash scripts/verify_crate_provenance.sh
+          node scripts/verify_release_attestation.mjs
           if ! git diff --quiet HEAD --; then
-            echo "::error::Swift release verification modified the reviewed source"
+            echo "::error::Release verification modified the reviewed source"
             exit 1
           fi
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
           node scripts/publish_github_release.mjs --publish --swift \
             "$archive" \
-            build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv
+            build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv \
+            release-attestation/crates-preflight.json \
+            "$RELEASE_PUBLICATION_LEDGER_PATH" \
+            reviewed-crates/*.crate

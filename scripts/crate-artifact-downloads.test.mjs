@@ -12,38 +12,33 @@ import test from "node:test";
 const expression = (value) => `\u0024{{ ${value} }}`;
 const release = readFileSync(".github/workflows/crates-release.yml", "utf8");
 const preflight = readFileSync(".github/workflows/crates-package-preflight.yml", "utf8");
-const selectedRun = expression("needs.verify-preflight.outputs.preflight_run_id");
-const resolvedRun = expression("steps.resolve-attestation.outputs.preflight_run_id");
 const currentRun = expression("github.run_id");
-const downloads = [];
+const evidenceJob = preflight.split("  attest-reviewed-evidence:\n")[1]?.split(/^  [a-z][a-z-]+:\n/mu)[0];
+assert.ok(evidenceJob);
+const steps = [...evidenceJob.matchAll(/      - name: (Download [^\n]+)\n        env:\n((?: {10}[^\n]*\n)+)        run: >-\n((?: {10}[^\n]*\n)+)/gu)];
+const destinations = ["release-attestation", "reviewed-crates"];
 
-for (const [source, job, runId, identity, destinations] of [
-  [release, "verify-preflight", resolvedRun, "steps.verify-source", ["zk/release-attestation", "zk/reviewed-crates"]],
-  [release, "publish", selectedRun, "needs.verify-preflight", ["zk/release-attestation", "zk/reviewed-crates"]],
-  [release, "finalize", selectedRun, "needs.verify-preflight", ["release-evidence", "release-evidence", "release-evidence"]],
-  [preflight, "attest-reviewed-evidence", currentRun, "needs.verify-source-sha", ["release-attestation", "reviewed-crates"]],
-]) {
-  const jobBody = source.split(`  ${job}:\n`)[1]?.split(/^  [a-z][a-z-]+:\n/mu)[0];
-  assert.ok(jobBody, job);
-  const steps = [...jobBody.matchAll(/      - name: (Download [^\n]+)\n        env:\n((?: {10}[^\n]*\n)+)        run: >-\n((?: {10}[^\n]*\n)+)/gu)];
-  downloads.push({ job, runId, identity, destinations, steps });
-}
+test("publication downloads the exact IDs admitted by the public gate", () => {
+  const download = release.split("      - name: Download verified package\n")[1]?.split("\n      - name: ")[0];
+  assert.ok(download);
+  assert.match(download, /uses: actions\/download-artifact@[0-9a-f]{40}/u);
+  assert.match(download, /digest-mismatch: error/u);
+  for (const [input, output] of [["run-id", "preflight_run_id"], ["artifact-ids", "package_artifact_ids"]]) {
+    assert.ok(download.includes(`${input}: ${expression(`needs.verify-preflight.outputs.${output}`)}`));
+    assert.ok(release.includes(`${output}: ${expression(`steps.candidate.outputs.${output}`)}`));
+  }
+});
 
-test("crate evidence downloads retain exact named artifacts, producing runs, and destinations", () => {
-  for (const source of [release, preflight]) {
-    assert.doesNotMatch(source, /actions\/download-artifact|NODE_NO_WARNINGS|no-deprecation/u);
-  }
-  const prefixes = ["crates-preflight", "crate-archives", "publication-ledger"];
-  for (const { job, runId, identity, destinations, steps } of downloads) {
-    assert.equal(steps.length, destinations.length, job);
-    steps.forEach(([, , environment, command], index) => {
-      assert.ok(environment.includes(`GH_TOKEN: ${expression("github.token")}\n`));
-      assert.ok(environment.includes(`ARTIFACT_RUN_ID: ${index === 2 ? currentRun : runId}\n`));
-      assert.ok(environment.includes(`ARTIFACT_NAME: reallyme-zk-${prefixes[index]}-${expression(`${identity}.outputs.release_version`)}-${expression(`${identity}.outputs.release_sha`)}\n`));
-      assert.equal(command.trim().split(/\n\s*/u).join(" "),
-        `gh run download "$ARTIFACT_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir ${destinations[index]}`);
-    });
-  }
+test("provenance signing downloads reviewed artifacts from its own preflight run", () => {
+  const prefixes = ["crates-preflight", "crate-archives"];
+  assert.equal(steps.length, destinations.length);
+  steps.forEach(([, , environment, command], index) => {
+    assert.ok(environment.includes(`GH_TOKEN: ${expression("github.token")}\n`));
+    assert.ok(environment.includes(`ARTIFACT_RUN_ID: ${currentRun}\n`));
+    assert.ok(environment.includes(`ARTIFACT_NAME: reallyme-zk-${prefixes[index]}-${expression("needs.verify-source-sha.outputs.release_version")}-${expression("needs.verify-source-sha.outputs.release_sha")}\n`));
+    assert.equal(command.trim().split(/\n\s*/u).join(" "),
+      `gh run download "$ARTIFACT_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir ${destinations[index]}`);
+  });
 });
 
 test("download commands preserve quoted arguments and propagate GitHub CLI failure", () => {
@@ -55,30 +50,28 @@ import { writeFileSync } from "node:fs";
 writeFileSync(process.env.DOWNLOAD_ARGUMENTS_PATH, JSON.stringify(process.argv.slice(2)));
 process.exit(Number(process.env.DOWNLOAD_STATUS));
 `, { mode: 0o755 });
-    for (const { steps, destinations } of downloads) {
-      for (const [index, [, , , command]] of steps.entries()) {
-        for (const status of [0, 17]) {
-          const result = spawnSync("bash", ["-e", "-c", command.trim().split(/\n\s*/u).join(" ")], {
-            cwd: directory,
-            encoding: "utf8",
-            timeout: 10_000,
-            env: {
-              ...process.env,
-              PATH: `${directory}${delimiter}${process.env.PATH}`,
-              ARTIFACT_RUN_ID: "12345",
-              GITHUB_REPOSITORY: "reallyme/zk",
-              ARTIFACT_NAME: "fixture with spaces;$(false)",
-              DOWNLOAD_ARGUMENTS_PATH: argumentsPath,
-              DOWNLOAD_STATUS: String(status),
-            },
-          });
-          assert.equal(result.error, undefined);
-          assert.equal(result.status, status, result.stderr);
-          assert.deepEqual(JSON.parse(readFileSync(argumentsPath, "utf8")), [
-            "run", "download", "12345", "--repo", "reallyme/zk",
-            "--name", "fixture with spaces;$(false)", "--dir", destinations[index],
-          ]);
-        }
+    for (const [index, [, , , command]] of steps.entries()) {
+      for (const status of [0, 17]) {
+        const result = spawnSync("bash", ["-e", "-c", command.trim().split(/\n\s*/u).join(" ")], {
+          cwd: directory,
+          encoding: "utf8",
+          timeout: 10_000,
+          env: {
+            ...process.env,
+            PATH: `${directory}${delimiter}${process.env.PATH}`,
+            ARTIFACT_RUN_ID: "12345",
+            GITHUB_REPOSITORY: "reallyme/zk",
+            ARTIFACT_NAME: "fixture with spaces;$(false)",
+            DOWNLOAD_ARGUMENTS_PATH: argumentsPath,
+            DOWNLOAD_STATUS: String(status),
+          },
+        });
+        assert.equal(result.error, undefined);
+        assert.equal(result.status, status, result.stderr);
+        assert.deepEqual(JSON.parse(readFileSync(argumentsPath, "utf8")), [
+          "run", "download", "12345", "--repo", "reallyme/zk",
+          "--name", "fixture with spaces;$(false)", "--dir", destinations[index],
+        ]);
       }
     }
   } finally {

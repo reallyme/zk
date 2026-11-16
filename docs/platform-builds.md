@@ -274,7 +274,7 @@ permutation to regenerate reference fixtures. It is not the
 production off-circuit hashing API. That API belongs to the published
 `reallyme-crypto-poseidon2` crate with fixed parameters and
 cross-repository vectors. `scripts/check-poseidon2-crypto-contract.sh`
-pins version `0.3.17`, runs its `hash_bytes` implementation, and
+pins version `0.4.2`, runs its `hash_bytes` implementation, and
 compares reviewed vectors with those reference fixtures. This repository owns
 the in-circuit constraints and Barretenberg proving boundary.
 

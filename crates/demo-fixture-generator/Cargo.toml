@@ -9,7 +9,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+publish.workspace = true
 description = "Private fixture generation tool for ReallyMe ZK mobile examples."
 
 [[bin]]
@@ -25,7 +25,6 @@ name = "generate-common-credential-root-mobile-fixtures"
 path = "src/generate-common-credential-root-mobile-fixtures.rs"
 
 [dependencies]
-base64.workspace = true
 buffa.workspace = true
 p256.workspace = true
 reallyme-zk-proto = { path = "../proto", version = "0.3.2", default-features = false, features = ["generated"] }

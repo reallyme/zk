@@ -14,16 +14,15 @@ import {
   validateSwiftDemoBundleProjectBoundarySource,
 } from "./swift-demo-project-boundary.mjs";
 
-const coreUrl =
-  typeof process.env.RELEASE_READINESS_CORE_URL === "string" &&
-  process.env.RELEASE_READINESS_CORE_URL.length > 0
-    ? process.env.RELEASE_READINESS_CORE_URL
-    : new URL("./release-readiness/core.mjs", import.meta.url).href;
+const externalCoreUrl = process.env.RELEASE_READINESS_CORE_URL;
+const usesExternalCore = typeof externalCoreUrl === "string" && externalCoreUrl.length > 0;
+const coreUrl = usesExternalCore
+  ? externalCoreUrl
+  : new URL("./release-readiness/core.mjs", import.meta.url).href;
 const { createReleaseReadinessContext } = await import(coreUrl);
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const releaseReadinessVersion = "0.7.0";
-process.env.RELEASE_READINESS_ENFORCED_VERSION ??= releaseReadinessVersion;
+const releaseReadinessVersion = "0.9.5";
 
 const supportedArguments = new Set([
   "--generated-freshness",
@@ -43,7 +42,8 @@ if (new Set(suppliedArguments).size !== suppliedArguments.length) {
 }
 
 const generatedFreshnessMode = suppliedArguments.includes("--generated-freshness");
-const policyOnlyMode = suppliedArguments.includes("--policy-only");
+const policyOnlyMode = suppliedArguments.includes("--policy-only") ||
+  (usesExternalCore && suppliedArguments.length === 0);
 const rustReleasePackagesMode = suppliedArguments.includes("--rust-release-packages");
 const fullPlatformVerificationMode =
   !generatedFreshnessMode && !policyOnlyMode && !rustReleasePackagesMode;
@@ -133,11 +133,22 @@ function runRepositoryCommand(label, command, args) {
   }
 }
 
-readiness.assertReallyMeReleasePackagePolicy({
-  scriptPath: "scripts/check_release_readiness.mjs",
-  version: "0.7.0",
-});
+if (usesExternalCore) {
+  readiness.assertReallyMeReleasePackagePolicy({ version: releaseReadinessVersion });
+} else {
+  readiness.assertReallyMeVendoredCorePolicy({ version: releaseReadinessVersion });
+}
 readiness.runNodeCheck("scripts/check-release-readiness-policy-lock.mjs");
+
+const rustWorkflow = ".github/workflows/rust-ci.yml";
+readiness.assertRustReleasePolicy({
+  release: { workflow: rustWorkflow, job: "release-tests", step: "Test workspace on the release toolchain" },
+  msrv: ["api", "artifacts", "proto", "proto-codec", "backend-bb"].map((suffix) => {
+    const name = `reallyme-zk-${suffix}`;
+    return { package: name, workflow: rustWorkflow, job: "public-crate-msrv", step: `Test ${name} at MSRV` };
+  }),
+  dependencyReview: { workflow: rustWorkflow, job: "release-tests", step: "Review release dependencies" },
+});
 readiness.assertWorkflowActionsPinned();
 readiness.assertNodeWorkflowJobsPinNode({ nodeVersion: "26" });
 readiness.assertCargoFuzzWorkflowPolicy({
@@ -525,6 +536,8 @@ readiness.assertSpdxHeaders({
     ".yml",
   ],
   exclusions: [
+    { path: ".github/workflows/ci.yml", reason: "generated" },
+    { path: ".github/workflows/cla.yaml", reason: "vendored" },
     { path: "circuits/vendor/poseidon-v0.2.0", reason: "vendored" },
     { path: "crates/proto/src/generated", reason: "generated" },
     { path: "gen/java/zk", reason: "generated" },
@@ -568,10 +581,9 @@ readiness.assertTextPolicy({
         'expect_used = "deny"',
         'panic = "deny"',
         'base64 = { version = "0.23.1"',
-        'buffa = { version = "0.9.2"',
+        'buffa = { package = "reallyme-buffa", version = "=0.1.2"',
         'p256 = { version = "0.14.0"',
-        'reallyme-codec = { version = "0.3.2"',
-        'reallyme-ssi-proto = { version = "=0.6.2", default-features = false }',
+        'reallyme-codec = { version = "0.4.3"',
         'rust-version = "1.99"',
         'sha2 = "0.11"',
       ],
@@ -586,7 +598,7 @@ readiness.assertTextPolicy({
     {
       path: "rust-toolchain.toml",
       required: [
-        'channel = "1.99.0"',
+        'channel = "1.100.0"',
         '"wasm32-unknown-unknown"',
       ],
       forbidden: ['channel = "1.98.1"'],
@@ -793,9 +805,7 @@ readiness.assertTextPolicy({
     {
       path: "crates/proto-codec/Cargo.toml",
       required: [
-        '"dep:reallyme-ssi-proto"',
-        '"reallyme-ssi-proto/generated"',
-        "reallyme-ssi-proto = { workspace = true, optional = true }",
+        "stack-error = []",
       ],
       forbidden: [
         "crate-type",
@@ -808,8 +818,8 @@ readiness.assertTextPolicy({
     {
       path: "buf.gen.yaml",
       required: [
-        "protoc-gen-buffa",
-        "protoc-gen-buffa-packaging",
+        "protoc-gen-reallyme-buffa",
+        "protoc-gen-reallyme-buffa-packaging",
         "crates/proto/src/generated/buffa",
         "buf.build/apple/swift:v1.39.0",
         "buf.build/protocolbuffers/java:v35.1",
@@ -905,6 +915,7 @@ readiness.assertTextPolicy({
         'from "./proto-hardening/core.mjs"',
         "ZK_SCALAR_FIELD_CLASSIFICATIONS",
         "hardenGeneratedProto({",
+        "syncZkErrorReasonCodes({",
         'binaryOnlyJsonMessages: ["ZkWitness"]',
         "--check-idempotent",
       ],
@@ -974,8 +985,7 @@ readiness.assertTextPolicy({
         "ZkProofPackageView(<redacted>)",
         "ZkSessionBindingView(<redacted>)",
         "ZkWitnessView(<redacted>)",
-        "JSON serialization is disabled for this binary-only view",
-        "binary-only protobuf transport",
+        "::buffa::json_helpers::ViewJsonErrorReason::Denied",
       ],
       forbidden: [
         "OwnedView",
@@ -1626,8 +1636,8 @@ readiness.assertTextPolicy({
     {
       path: ".github/workflows/swift-package-preflight.yml",
       required: [
-        "scripts/verify_required_ci.mjs",
-        'REQUIRED_CI_WAIT_SECONDS: "0"',
+        "--check-release swift preflight",
+        "name: Record verified CI",
         "components: llvm-tools-preview",
         "REALLYME_ZK_ARTIFACT_TRANSPORT: r2",
         "scripts/release-artifact-cache.mjs --hydrate --distribution-only --swift-only",
@@ -1639,7 +1649,6 @@ readiness.assertTextPolicy({
         "scripts/verify_sdk_release_version.mjs",
         "--local-artifact-path build/native/apple-platform-ffi/ReallyMeZKPlatformFFI.xcframework",
         "swift test -Xswiftc -warnings-as-errors",
-        "ref: 18a6d91d99837e80f92e41fe04effb0b043d754e",
       ],
       forbidden: ["scripts/build_swift_xcframework.sh"],
     },
@@ -1651,12 +1660,17 @@ readiness.assertTextPolicy({
         "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
         "scripts/verify_swift_release_artifact.mjs",
         "scripts/verify_sdk_release_version.mjs",
+        "--check-release swift publish",
+        "scripts/verify_crate_publication.mjs",
+        "bash scripts/verify_crate_provenance.sh",
+        "scripts/verify_release_attestation.mjs",
+        "RELEASE_PUBLICATION_LEDGER_PATH: release-evidence/crates-publication-ledger.json",
         "node scripts/publish_github_release.mjs --publish --swift",
         "group: github-release-${{ github.repository }}",
         "scripts/release-artifact-manifest.mjs",
         "build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv",
       ],
-      forbidden: ["scripts/verify_release_attestation.mjs", "scripts/prepare_swift_binary_manifest.mjs", "gh release create"],
+      forbidden: ["scripts/prepare_swift_binary_manifest.mjs", "gh release create"],
     },
     {
       path: "scripts/publish_github_release.mjs",
@@ -1675,9 +1689,9 @@ readiness.assertTextPolicy({
     {
       path: ".github/workflows/rust-ci.yml",
       required: [
-        "toolchain: 1.99.0",
+        "toolchain: 1.100.0",
         "public-crate-msrv:",
-        "lane: [native, all-features, default]",
+        "lane: [native, default]",
         "node scripts/run_bounded_nextest.mjs",
         "security-mutations:",
         "test -n \"$mutation_list\"",
@@ -1685,7 +1699,7 @@ readiness.assertTextPolicy({
         "cargo deny --locked --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check",
         "node scripts/check-public-crate-baselines.mjs",
         "toolchain: 1.99.0",
-        "cargo +1.99.0 check --locked --all-features",
+        "cargo +1.100.0 test --locked --workspace --all-features",
         "--exclude reallyme-zk-root-status-authority",
         "--package reallyme-zk-api",
         "--package reallyme-zk-artifacts",
@@ -1721,13 +1735,14 @@ readiness.assertTextPolicy({
     {
       path: ".github/workflows/crates-package-preflight.yml",
       required: [
-        "toolchain: 1.99.0",
-        '= "1.99.0"',
+        "toolchain: 1.100.0",
+        '= "1.100.0"',
         "node scripts/verify_release_source.mjs",
         "scripts/run-gitleaks.sh",
         "scripts/audit_committed_lockfiles.sh",
-        "ref: 18a6d91d99837e80f92e41fe04effb0b043d754e",
-        "node .release-readiness/scripts/run-consumer-check.mjs",
+        "node scripts/check_release_readiness.mjs --policy-only",
+        "--check-release crates preflight",
+        "name: Record verified CI",
         "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8",
         "subject-path: reviewed-crates/*.crate",
       ],
@@ -1737,28 +1752,30 @@ readiness.assertTextPolicy({
       path: ".github/workflows/crates-release.yml",
       required: [
         "environment: crates-io",
-        "toolchain: 1.99.0",
-        '= "1.99.0"',
+        "toolchain: 1.100.0",
+        '= "1.100.0"',
         "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}",
-        "gh attestation verify",
+        "--check-release crates publish",
+        "bash scripts/verify_crate_provenance.sh",
+        "digest-mismatch: error",
+        "scripts/publish_github_release.mjs --check --swift",
+        "PREFLIGHT_RUN_ATTEMPT:",
         "REVIEWED_CRATE_DIRECTORY: reviewed-crates",
         "PUBLICATION_LEDGER_PATH:",
-        "prepare-source-release:",
-        "finalize:",
-        "node scripts/publish_github_release.mjs --prepare",
-        "node zk/scripts/publish_github_release.mjs --publish",
-        "group: github-release-${{ github.repository }}",
       ],
       forbidden: [
         "environment: crates-release",
         "toolchain: 1.98.1",
         "id-token: write",
+        "contents: write",
+        "scripts/publish_github_release.mjs --prepare",
+        "scripts/publish_github_release.mjs --publish",
       ],
     },
     {
       path: ".github/workflows/protobuf-ci.yml",
       required: [
-        "toolchain: 1.99.0",
+        "toolchain: 1.100.0",
         "buf format --diff --exit-code crates/proto/proto",
         "buf breaking --against",
         "scripts/check-proto-breaking.sh",

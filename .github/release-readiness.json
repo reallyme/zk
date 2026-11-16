@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "lanes": {
+    "policy": {
+      "workflow": "release-readiness.yml"
+    },
+    "code": {
+      "workflow": "rust-ci.yml",
+      "paths": [
+        "circuits/",
+        "clippy.toml",
+        "conformance/",
+        "contracts/",
+        "crates/",
+        "deny.toml",
+        "fuzz/",
+        "gen/",
+        "Package.resolved",
+        "Package.swift",
+        "packages/",
+        "provider_manifest.json",
+        "release-readiness-policy.lock.json",
+        "requirements-circuits-ci.txt",
+        "vectors/"
+      ]
+    },
+    "proto": {
+      "workflow": "protobuf-ci.yml",
+      "paths": [
+        "crates/proto/",
+        "gen/",
+        "packages/swift/Sources/Generated/"
+      ]
+    },
+    "fuzz": {
+      "workflow": "fuzz-ci.yml",
+      "paths": [
+        "crates/",
+        "fuzz/",
+        "packages/kotlin/",
+        "packages/swift/"
+      ]
+    }
+  },
+  "release": {
+    "tagPrefix": "reallyme-zk-v",
+    "crates": {
+      "preflight": "crates-package-preflight.yml",
+      "publish": "crates-release.yml",
+      "artifacts": [
+        "reallyme-zk-crates-preflight-{version}-{sha}",
+        "reallyme-zk-crate-archives-{version}-{sha}"
+      ]
+    },
+    "swift": {
+      "preflight": "swift-package-preflight.yml",
+      "publish": "swift-package-release.yml",
+      "tagJob": "swift-release",
+      "artifacts": [
+        "swift-xcframework-{version}-{sha}"
+      ]
+    }
+  },
+  "otherReleases": [
+    {
+      "workflow": "sealed-release-attestation.yml",
+      "reason": "Reusable attestation of a sealed circuit-artifact release."
+    },
+    {
+      "workflow": "sealed-release-package-attestation.yml",
+      "reason": "Sealed circuit-artifact source and package attestation."
+    },
+    {
+      "workflow": "sealed-release-attestation-policy.yml",
+      "reason": "Validation of the separately qualified sealed artifact attestation workflows."
+    }
+  ]
+}

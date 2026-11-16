@@ -75,7 +75,7 @@ const listedWorkflowRun = (overrides = {}) => ({
   conclusion: "success",
   run_attempt: 1,
   path: ".github/workflows/crates-package-preflight.yml",
-  display_title: `Crates package preflight ${expected.releaseVersion} @ ${releaseSha}`,
+  display_title: `Preflight crates ${expected.releaseVersion} ${releaseSha}`,
   ...overrides,
 });
 
@@ -210,6 +210,7 @@ test("release provenance shell gate admits the approved archive set and rejects 
     mkdirSync(join(root, "release-attestation"));
     mkdirSync(join(root, "reviewed-crates"));
     copyFileSync("scripts/public-crates.mjs", join(root, "scripts", "public-crates.mjs"));
+    copyFileSync("scripts/verify_crate_provenance.sh", join(root, "scripts", "verify_crate_provenance.sh"));
     writeFileSync(join(root, "release-attestation", "crates-preflight.json"), "{}");
     const gh = join(root, "bin", "gh");
     writeFileSync(gh, `#!${process.execPath}
@@ -229,6 +230,8 @@ import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === "scripts/verify_release_attestation.mjs") {
   appendFileSync(process.env.TEST_VERIFICATION_LOG, "document-verified\\n");
+} else if (args.join(" ") === "scripts/publish_github_release.mjs --check --swift") {
+  appendFileSync(process.env.TEST_VERIFICATION_LOG, "release-identity-verified\\n");
 } else {
   const result = spawnSync(process.env.TEST_NODE_EXECUTABLE, args, { stdio: "inherit" });
   process.exitCode = result.status ?? 1;
@@ -260,8 +263,8 @@ if (args.length === 1 && args[0] === "scripts/verify_release_attestation.mjs") {
     const accepted = run();
     assert.equal(accepted.status, 0, accepted.stderr);
     assert.equal(accepted.calls[0], "release-attestation/crates-preflight.json");
-    assert.equal(accepted.calls.at(-1), "document-verified");
-    assert.deepEqual(accepted.calls.slice(1, -1).sort(), [...files].sort());
+    assert.deepEqual(accepted.calls.slice(-2), ["document-verified", "release-identity-verified"]);
+    assert.deepEqual(accepted.calls.slice(1, -2).sort(), [...files].sort());
     unlinkSync(join(root, files[0]));
     const missing = run();
     assert.notEqual(missing.status, 0);
@@ -425,7 +428,7 @@ test("newer failed, running, and wrong-version preflights fail closed", () => {
     listedWorkflowRun({ id: 124, conclusion: null, status: "in_progress" }),
     listedWorkflowRun({
       id: 124,
-      display_title: `Crates package preflight 0.1.0 @ ${releaseSha}`,
+      display_title: `Preflight crates 0.1.0 ${releaseSha}`,
     }),
   ];
   for (const rejected of rejectedLatestRuns) {

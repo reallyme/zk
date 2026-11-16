@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { CiScopeError, classifyChangedPaths, fullCiScope, requireCiResults } from "./ci-change-scope.mjs";
 
-const allJobs = ["rust-checks", "workspace-tests", "package-archives", "semver", "security-mutations",
+const allJobs = ["rust-checks", "workspace-tests", "release-tests", "package-archives", "semver", "security-mutations",
   "public-crate-msrv", "swift-package", "kotlin-package", "android-target", "ios-target",
   "production-circuits", "public-artifacts"];
 const allResults = (value) => Object.fromEntries(allJobs.map((job) => [job, value]));
@@ -96,12 +96,16 @@ test("malformed and oversized paths cannot disable validation", () => {
 test("every required job must succeed; only deliberately unselected jobs may skip", () => {
   requireCiResults(fullCiScope(), allResults("success"));
   const docs = classifyChangedPaths(["README.md"]);
-  requireCiResults(docs, allResults("skipped"));
+  const docsResults = { ...allResults("skipped"), "release-tests": "success", "public-crate-msrv": "success" };
+  requireCiResults(docs, docsResults);
+  for (const job of ["release-tests", "public-crate-msrv"]) {
+    assert.throws(() => requireCiResults(docs, { ...docsResults, [job]: "skipped" }), CiScopeError);
+  }
   for (const job of allJobs) {
     for (const value of ["skipped", "failure", "cancelled", "", undefined]) {
       assert.throws(() => requireCiResults(fullCiScope(), { ...allResults("success"), [job]: value }), CiScopeError);
     }
-    assert.throws(() => requireCiResults(docs, { ...allResults("skipped"), [job]: "failure" }), CiScopeError);
+    assert.throws(() => requireCiResults(docs, { ...docsResults, [job]: "failure" }), CiScopeError);
   }
   assert.throws(() => requireCiResults({}, allResults("success")), CiScopeError);
   assert.throws(() => requireCiResults(fullCiScope(), {}), CiScopeError);

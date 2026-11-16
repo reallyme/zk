@@ -5,19 +5,13 @@
 name: Rust CI
 
 on:
-  # Manual runs select every validation lane.
-  workflow_dispatch:
-  pull_request:
-  push:
-    branches:
-      - main
+  workflow_call:
+    outputs:
+      verified_sha:
+        value: ${{ jobs.audit.outputs.verified_sha }}
 
 permissions:
   contents: read
-
-concurrency:
-  group: rust-ci-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   CARGO_AUDIT_VERSION: 0.22.2
@@ -47,13 +41,9 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
-      - name: Select lanes from the complete Git diff
+      - name: Select every check in the code lane
         id: scope
-        env:
-          CI_EVENT_NAME: ${{ github.event_name }}
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          CI_HEAD_SHA: ${{ github.sha }}
-        run: node scripts/select-ci-scope.mjs
+        run: node scripts/select-ci-scope.mjs --all
 
   public-artifacts:
     name: Admit pinned circuit and CRS inputs
@@ -73,8 +63,7 @@ jobs:
           node-version: "26"
       # Admission includes unpacking, so malformed packs fail before any native
       # compilation or proving. Consumers use these same bytes without another fetch.
-      # Main seeds this cache through R2. Pull requests can reuse the public,
-      # digest-pinned inputs without receiving any origin credentials.
+      # Use the same digest-pinned public inputs for every reusable CI run.
       - name: Cache pinned circuit and CRS downloads
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -84,10 +73,7 @@ jobs:
       - name: Download and admit pinned mobile artifacts
         working-directory: zk
         env:
-          REALLYME_ZK_ARTIFACT_TRANSPORT: ${{ github.event_name == 'pull_request' && 'cdn' || 'r2' }}
-          R2_ENDPOINT: ${{ github.event_name != 'pull_request' && secrets.R2_ENDPOINT || '' }}
-          R2_ACCESS_KEY_ID: ${{ github.event_name != 'pull_request' && secrets.R2_ACCESS_KEY_ID || '' }}
-          R2_SECRET_ACCESS_KEY: ${{ github.event_name != 'pull_request' && secrets.R2_SECRET_ACCESS_KEY || '' }}
+          REALLYME_ZK_ARTIFACT_TRANSPORT: cdn
         run: node scripts/release-artifact-cache.mjs --hydrate --mobile-only --unpack-mobile-public-artifacts
       - name: Share admitted immutable inputs within this run
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -150,7 +136,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
 
@@ -243,29 +229,13 @@ jobs:
         working-directory: zk
         run: node --test scripts/*.test.mjs
 
-      - name: Release readiness policy lock
+      - name: Fuzz dependency policy
         working-directory: zk
-        run: node scripts/check-release-readiness-policy-lock.mjs
+        run: cargo deny --locked --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
 
-      - name: Checkout release-readiness runner
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: reallyme/release-readiness
-          ref: 18a6d91d99837e80f92e41fe04effb0b043d754e
-          path: zk/.release-readiness
-          persist-credentials: false
-
-      - name: Release readiness
+      - name: Verify generated mobile demo fixture bytes
         working-directory: zk
-        run: node .release-readiness/scripts/run-consumer-check.mjs --policy-only
-
-      - name: Dependency policy
-        working-directory: zk
-        run: |
-          cargo metadata --locked --all-features --format-version 1 \
-            | jq -e '.packages | any(.name == "reallyme-ssi-proto")'
-          cargo deny --locked check
-          cargo deny --locked --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
+        run: scripts/check-demo-flow-inputs.sh
 
       - name: Security advisory audit
         working-directory: zk
@@ -280,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [native, all-features, default]
+        lane: [native, default]
     env:
       CXX: clang++-20
       # Large Noir test binaries exhaust hosted disks with full debug symbols.
@@ -303,7 +273,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -344,6 +314,71 @@ jobs:
           TEST_LANE: ${{ matrix.lane }}
         run: node scripts/run_bounded_nextest.mjs "$TEST_LANE"
 
+  release-tests:
+    name: Workspace tests on the release toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CXX: clang++-20
+      RUST_TEST_THREADS: "4"
+      # Large Noir test binaries exhaust hosted disks with full debug symbols.
+      # Keep the same test code and assertions while bounding build storage.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Checkout ZK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install LLVM 20 C++ runtime for Barretenberg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-bin: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        with:
+          tool: cargo-deny@0.20.2
+          fallback: none
+
+      - name: Review release dependencies
+        run: cargo +1.100.0 deny --locked --workspace --all-features --config deny.toml check advisories licenses sources
+
+      - name: Check duplicate dependency versions
+        run: cargo +1.100.0 deny --locked --workspace --all-features --config deny.toml check bans
+
+      - name: Install pinned Barretenberg 6.0.0 static library for native checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
+          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
+          install -d -m 0755 "${bb_dir}"
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+            --output "${archive}" \
+            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
+          printf '%s  %s\n' \
+            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
+            "${archive}" | shasum -a 256 --check --strict
+          tar -xzf "${archive}" -C "${bb_dir}"
+          test -f "${bb_dir}/libbb-external.a"
+          echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
+
+      - name: Test workspace on the release toolchain
+        run: cargo +1.100.0 test --locked --workspace --all-features
+
   package-archives:
     needs: changes
     if: needs.changes.outputs.source == 'true'
@@ -362,7 +397,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -418,7 +453,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -493,7 +528,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -528,9 +563,11 @@ jobs:
   audit:
     name: fmt, lint, test, and boundary policy
     if: ${{ always() }}
-    needs: [changes, public-artifacts, rust-checks, workspace-tests, package-archives, semver, security-mutations, public-crate-msrv, swift-package, kotlin-package, android-target, ios-target, production-circuits]
+    needs: [changes, public-artifacts, rust-checks, workspace-tests, release-tests, package-archives, semver, security-mutations, public-crate-msrv, swift-package, kotlin-package, android-target, ios-target, production-circuits]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      verified_sha: ${{ steps.verified.outputs.sha }}
     steps:
       - name: Checkout aggregate policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -550,6 +587,7 @@ jobs:
           SCOPE_CIRCUITS: ${{ needs.changes.outputs.circuits }}
           RESULT_RUST_CHECKS: ${{ needs.rust-checks.result }}
           RESULT_WORKSPACE_TESTS: ${{ needs.workspace-tests.result }}
+          RESULT_RELEASE_TESTS: ${{ needs.release-tests.result }}
           RESULT_PACKAGE_ARCHIVES: ${{ needs.package-archives.result }}
           RESULT_SEMVER: ${{ needs.semver.result }}
           RESULT_SECURITY_MUTATIONS: ${{ needs.security-mutations.result }}
@@ -561,6 +599,15 @@ jobs:
           RESULT_PRODUCTION_CIRCUITS: ${{ needs.production-circuits.result }}
           RESULT_PUBLIC_ARTIFACTS: ${{ needs.public-artifacts.result }}
         run: node scripts/require-ci-results.mjs
+
+      - name: Record verified source
+        id: verified
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse --verify HEAD)"
+          test "$sha" = "$GITHUB_SHA"
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
 
   swift-package:
     needs: changes
@@ -583,7 +630,7 @@ jobs:
       - name: Install Rust for the current Swift provider
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
           components: llvm-tools-preview
           targets: aarch64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
@@ -659,7 +706,7 @@ jobs:
       - name: Install Rust for offline mobile artifact validation
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Cache mobile artifact checker dependencies
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
@@ -724,18 +771,18 @@ jobs:
           :android-native:check
 
   public-crate-msrv:
-    needs: changes
-    if: needs.changes.outputs.source == 'true'
     name: public crate MSRV (Rust 1.99)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CXX: clang++-20
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     steps:
       - name: Checkout ZK
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: zk
           fetch-depth: 1
           persist-credentials: false
 
@@ -751,7 +798,6 @@ jobs:
       - name: Cache public crate MSRV build
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          workspaces: zk
           shared-key: public-crate-msrv-1.99
 
       - name: Install native archive verification prerequisites
@@ -775,15 +821,20 @@ jobs:
           test -f "${bb_dir}/libbb-external.a"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
-      - name: Check exact crates.io publish set on MSRV
-        working-directory: zk
-        run: >-
-          cargo +1.99.0 check --locked --all-features
-          --package reallyme-zk-api
-          --package reallyme-zk-artifacts
-          --package reallyme-zk-proto
-          --package reallyme-zk-proto-codec
-          --package reallyme-zk-backend-bb
+      - name: Test reallyme-zk-api at MSRV
+        run: cargo +1.99.0 test --locked --package reallyme-zk-api --all-features
+
+      - name: Test reallyme-zk-artifacts at MSRV
+        run: cargo +1.99.0 test --locked --package reallyme-zk-artifacts --all-features
+
+      - name: Test reallyme-zk-proto at MSRV
+        run: cargo +1.99.0 test --locked --package reallyme-zk-proto --all-features
+
+      - name: Test reallyme-zk-proto-codec at MSRV
+        run: cargo +1.99.0 test --locked --package reallyme-zk-proto-codec --all-features
+
+      - name: Test reallyme-zk-backend-bb at MSRV
+        run: cargo +1.99.0 test --locked --package reallyme-zk-backend-bb --all-features
 
   ios-target:
     name: warning-denied iOS arm64 target
@@ -802,7 +853,7 @@ jobs:
       - name: Install exact mobile Rust target
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
           targets: aarch64-apple-ios
 
       - name: Cache iOS Rust dependencies
@@ -851,7 +902,7 @@ jobs:
       - name: Install exact mobile Rust target
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
           targets: aarch64-linux-android
 
       - name: Install Node.js for Android native lock parsing
@@ -1027,7 +1078,7 @@ jobs:
       - name: Install Rust for the canonical circuit registry
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Cache circuit Rust dependencies
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1

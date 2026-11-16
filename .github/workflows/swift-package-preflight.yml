@@ -3,21 +3,19 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 name: Swift Package Preflight
-run-name: Swift package preflight ${{ inputs.version }}
+run-name: Preflight swift ${{ inputs.version }} ${{ inputs.source_sha }}
 
 on:
   workflow_dispatch:
     inputs:
-      release_sha:
-        description: Optional exact main commit SHA to certify. Leave blank to use current origin/main.
-        required: false
-        type: string
-        default: ""
       version:
-        description: Release version without leading v
+        description: Coordinated Rust and Swift release version
         required: true
         type: string
-        default: 0.3.1
+      source_sha:
+        description: Full source SHA of the selected main commit
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -29,52 +27,59 @@ concurrency:
 
 jobs:
   verify-source-sha:
-    name: verify source SHA
+    name: Verify exact preflight candidate
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
-      release_sha: ${{ steps.resolve.outputs.release_sha }}
+      release_sha: ${{ inputs.source_sha }}
+      release_version: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - id: resolve
-        name: Resolve release SHA
-        env:
-          RELEASE_SHA_INPUT: ${{ inputs.release_sha }}
-        run: |
-          git fetch --no-tags origin main
-          if [ -n "${RELEASE_SHA_INPUT}" ]; then
-            if [[ ! "${RELEASE_SHA_INPUT}" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::error::release_sha must be blank or a lowercase 40-character commit SHA"
-              exit 1
-            fi
-            release_sha="${RELEASE_SHA_INPUT}"
-          else
-            release_sha="$(git rev-parse origin/main)"
-          fi
-          if [ "$(git rev-parse origin/main)" != "${release_sha}" ]; then
-            echo "::error::resolved release SHA is not the current origin/main tip"
-            exit 1
-          fi
-          if [ "${GITHUB_SHA}" != "${release_sha}" ]; then
-            echo "::error::resolved release SHA does not match the workflow run head SHA"
-            exit 1
-          fi
-          git checkout --detach "${release_sha}"
-          echo "release_sha=${release_sha}" >> "${GITHUB_OUTPUT}"
-
-      - name: Install Node.js for release evidence admission
+      - name: Checkout release-readiness runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          path: .release-readiness
+          persist-credentials: false
+      - name: Install Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
-      - name: Require completed exact-commit release qualification
+      - name: Install release Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: 1.100.0
+
+      - name: Verify current main and coordinated package versions
+        env:
+          RELEASE_SHA: ${{ inputs.source_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/verify_release_source.mjs
+          node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
+
+      - name: Verify release candidate
+        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ steps.resolve.outputs.release_sha }}
-          REQUIRED_CI_WAIT_SECONDS: "0"
-        run: node scripts/verify_required_ci.mjs
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: reallyme-zk-v${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node .release-readiness/scripts/run-consumer-check.mjs --check-release swift preflight "$RELEASE_VERSION" "$RELEASE_TAG" "$SOURCE_SHA"
+
+      - name: Record verified CI
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-readiness-ci-${{ github.run_attempt }}-${{ steps.candidate.outputs.ci_run_id }}
+          path: ${{ runner.temp }}/release-readiness-ci.json
+          if-no-files-found: error
+          retention-days: 7
 
   swift-package:
     name: swift package preflight
@@ -94,7 +99,7 @@ jobs:
       - name: Install Rust LLVM tools for XCFramework verification
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
           components: llvm-tools-preview
       # SwiftPM resolves the content-addressed archive pinned in Package.swift.
       # Verify and test those bytes before handing them to the release job.
@@ -113,13 +118,6 @@ jobs:
           swift package compute-checksum "$archive" > build/swift/ReallyMeZKPlatformFFI.xcframework.checksum
       - name: Test Swift release tooling
         run: node --test scripts/prepare_swift_binary_manifest.test.mjs scripts/verify_swift_release_artifact.test.mjs scripts/verify_swift_release_preflight.test.mjs
-      - name: Checkout release-readiness runner
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: reallyme/release-readiness
-          ref: 18a6d91d99837e80f92e41fe04effb0b043d754e
-          path: .release-readiness
-          persist-credentials: false
       - name: Verify SwiftPM manifest and pinned release archive
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -127,7 +125,7 @@ jobs:
           node scripts/verify_sdk_release_version.mjs "${RELEASE_VERSION}"
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
           node scripts/verify_swift_release_artifact.mjs "$archive" build/swift/ReallyMeZKPlatformFFI.xcframework.checksum Package.swift "${RELEASE_VERSION}"
-          node .release-readiness/scripts/run-consumer-check.mjs --policy-only
+          node scripts/check_release_readiness.mjs --policy-only
       - name: Extract the verified Swift release candidate
         env:
           OUTPUT_DIR: ${{ github.workspace }}/build/native/apple-platform-ffi
@@ -156,3 +154,31 @@ jobs:
             build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv
           if-no-files-found: error
           retention-days: 7
+
+      - name: Show release form inputs
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          VERSION_PATTERN: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          SHA_PATTERN: '^[0-9a-f]{40}$'
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                "$SOURCE_SHA" != "$GITHUB_SHA" || ! "$SOURCE_SHA" =~ $SHA_PATTERN ||
+                ! "$RELEASE_VERSION" =~ $VERSION_PATTERN ||
+                ! "$GITHUB_REPOSITORY" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ ]]; then
+            echo "::warning::Cannot show release inputs without a matching preflight dispatch on main." >&2
+            exit 0
+          fi
+          if [[ -z "$GITHUB_STEP_SUMMARY" ]]; then
+            echo "::warning::GitHub Actions did not provide a job summary file." >&2
+            exit 0
+          fi
+          if ! printf '%s\n' '## Release form inputs' '' \
+              'After this preflight succeeds, run this command to dispatch publish with both inputs set.' '' \
+              '```sh' "gh workflow run swift-package-release.yml --repo github.com/$GITHUB_REPOSITORY --ref main -f version=$RELEASE_VERSION -f source_sha=$SOURCE_SHA" '```' '' \
+              'Copy these values into the release form for this ecosystem once the preflight run succeeds.' '' \
+              '**Version**' '```text' "$RELEASE_VERSION" '```' '' \
+              '**Source SHA**' '```text' "$SOURCE_SHA" '```' >>"$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::Could not write release inputs to the GitHub Actions summary." >&2
+          fi

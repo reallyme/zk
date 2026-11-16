@@ -8,7 +8,6 @@ use reallyme_zk_api::{
     errors::{ZkError, ZkErrorReason},
     proofs::ZkProofSuite,
 };
-use sha2::{Digest, Sha256};
 
 /// Maximum byte length of one canonical artifact toolchain version token.
 pub const MAX_ARTIFACT_VERSION_BYTES: usize = 64;
@@ -103,10 +102,7 @@ impl Digest32 {
     /// Computes the SHA-256 digest for artifact bytes.
     #[must_use]
     pub fn sha256(bytes: &[u8]) -> Self {
-        let hash = Sha256::digest(bytes);
-        let mut digest = [0_u8; 32];
-        digest.copy_from_slice(&hash);
-        Self(digest)
+        Self(crypto_sha2_256::digest(bytes).into_bytes())
     }
 
     /// Returns the digest bytes.

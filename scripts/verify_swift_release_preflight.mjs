@@ -84,7 +84,7 @@ export function verifySwiftReleasePreflight({ env = process.env, query = queryGi
     fail("swift-preflight-run-changed");
   }
   const listedRun = runs.workflow_runs.find((candidate) => candidate.id === run.id);
-  if (listedRun?.display_title !== `Swift package preflight ${version}`) {
+  if (listedRun?.display_title !== `Preflight swift ${version} ${releaseSha}`) {
     fail("swift-preflight-version-mismatch");
   }
 
