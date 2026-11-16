@@ -20,8 +20,8 @@ use toml::{Table, Value};
 use super::{
     bytes, check_witness_inputs, circuit_directory, claim_leaf, credential_binding, expiry,
     fixture_error, hash, parse_artifact, read_artifact, read_seed, value, ClaimAcirError,
-    ClaimPath, DigestBytes, HashLane, Reason, ReferenceTree, DEPTH, DIGEST_BYTES, LEAVES,
-    MAX_VALUE, SALT, SHA256_TRANSITION,
+    ClaimPath, ClaimSaltBytes, DigestBytes, HashLane, Reason, ReferenceTree, DEPTH, DIGEST_BYTES,
+    LEAVES, MAX_VALUE, SALT, SHA256_TRANSITION, SINGLE_BIT_CLAIM_SALT, ZERO_CLAIM_SALT,
 };
 
 const SLOTS: usize = 4;
@@ -76,7 +76,7 @@ fn check(lane: HashLane, family: Family) -> Result<(), ClaimAcirError> {
     let seed = read_seed(&directory)?;
 
     for lengths in CASES {
-        let bundle = Bundle::build(lane, lengths)?;
+        let bundle = Bundle::build(lane, lengths, SINGLE_BIT_CLAIM_SALT)?;
         let input = bundle.input(lane, &seed, lengths.len())?;
         let witness = bundle
             .typed_witness(family, json, &input)?
@@ -104,13 +104,13 @@ fn check_rejections(
     // Use the generic executor for malformed cases so typed admission cannot
     // hide a missing constraint. The count and order cases carry the digest of
     // the malformed transcript, so a hash mismatch alone cannot reject them.
-    let empty = Bundle::build(lane, &[])?.input(lane, seed, 0)?;
+    let empty = Bundle::build(lane, &[], SINGLE_BIT_CLAIM_SALT)?.input(lane, seed, 0)?;
     require_circuit_rejection(lane, family, json, &empty, "empty bundle")?;
-    let full = Bundle::build(lane, &[MAX_VALUE; SLOTS])?;
+    let full = Bundle::build(lane, &[MAX_VALUE; SLOTS], SINGLE_BIT_CLAIM_SALT)?;
     let too_many = full.input(lane, seed, SLOTS + 1)?;
     require_circuit_rejection(lane, family, json, &too_many, "count above capacity")?;
 
-    let mut reordered = Bundle::build(lane, &[1, MAX_VALUE])?;
+    let mut reordered = Bundle::build(lane, &[1, MAX_VALUE], SINGLE_BIT_CLAIM_SALT)?;
     reordered.slots.swap(0, 1);
     let input = reordered.input(lane, seed, 2)?;
     require_circuit_rejection(lane, family, json, &input, "reversed names")?;
@@ -119,7 +119,7 @@ fn check_rejections(
     let input = reordered.input(lane, seed, 2)?;
     require_circuit_rejection(lane, family, json, &input, "duplicate name")?;
 
-    let single = Bundle::build(lane, &[1])?.input(lane, seed, 1)?;
+    let single = Bundle::build(lane, &[1], SINGLE_BIT_CLAIM_SALT)?.input(lane, seed, 1)?;
     let mut dirty_value = [0_u8; MAX_VALUE];
     dirty_value[MAX_VALUE - 1] = 1;
     let mut dirty_path = ClaimPath::default();
@@ -150,6 +150,20 @@ fn check_rejections(
         let mut input = original.clone();
         alter_slot(&mut input, name, SLOTS - 1, replacement)?;
         require_circuit_rejection(lane, family, json, &input, label)?;
+    }
+
+    // Move the final active slot through every position while keeping the
+    // opening and public digest coherent for the zero-salt leaf.
+    for lengths in CASES.into_iter().take(SLOTS) {
+        let input =
+            Bundle::build(lane, lengths, ZERO_CLAIM_SALT)?.input(lane, seed, lengths.len())?;
+        require_circuit_rejection(
+            lane,
+            family,
+            json,
+            &input,
+            "zero active salt with matching root",
+        )?;
     }
 
     let mut wrong_digest = original;
@@ -197,7 +211,7 @@ struct Entry {
     length: usize,
     padded: [u8; MAX_VALUE],
     name: DigestBytes,
-    salt: [u8; SALT.len()],
+    salt: ClaimSaltBytes,
     index: usize,
     path: ClaimPath,
 }
@@ -209,7 +223,11 @@ struct Bundle {
 }
 
 impl Bundle {
-    fn build(lane: HashLane, lengths: &[usize]) -> Result<Self, ClaimAcirError> {
+    fn build(
+        lane: HashLane,
+        lengths: &[usize],
+        last_salt: ClaimSaltBytes,
+    ) -> Result<Self, ClaimAcirError> {
         let mut slots = std::array::from_fn(|_| Entry {
             length: 0,
             padded: [0; MAX_VALUE],
@@ -226,7 +244,11 @@ impl Bundle {
             // The hashes share 31 bytes, so the final byte determines order.
             entry.name = [0x6b; DIGEST_BYTES];
             entry.name[DIGEST_BYTES - 1] = tag;
-            entry.salt = [tag; SALT.len()];
+            entry.salt = if usize::from(tag) == lengths.len() {
+                last_salt
+            } else {
+                [tag; SALT.len()]
+            };
             entry.index = LEAF_POSITIONS[slot];
             let prefix = entry.padded.get_mut(..length).ok_or_else(fixture_error)?;
             for (byte, sample) in prefix.iter_mut().zip(tag..=u8::MAX) {

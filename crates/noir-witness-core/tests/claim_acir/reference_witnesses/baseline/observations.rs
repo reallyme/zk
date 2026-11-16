@@ -22,7 +22,8 @@ use reallyme_zk_proto_codec::{
 use zeroize::Zeroizing;
 
 use super::{
-    api_error, fixture_error, verification, ClaimAcirError, DigestBytes, Presentation, Stage,
+    api_error, fixture_error, verification, ClaimAcirError, DigestBytes, Presentation,
+    REFERENCE_STAGES,
 };
 
 pub(super) fn check_pair(
@@ -104,7 +105,10 @@ fn exchange(
         return Err(fixture_error());
     };
     assert_eq!(report.bundle_kind, presentation.kind);
-    assert_eq!(usize::from(report.verified_stage_count), Stage::ALL.len());
+    assert_eq!(
+        usize::from(report.verified_stage_count),
+        REFERENCE_STAGES.len()
+    );
     assert_eq!(report.proof_suite, ZkProofSuite::PRODUCTION);
     assert_eq!(report.statement.issuer(), issuer);
     assert!(report.statement.persona().is_none());

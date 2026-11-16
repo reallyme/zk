@@ -24,7 +24,13 @@ const COMPILED_PRIVATE: &str = "target/credential_private_persona_claim_v1_claim
 const MAX_VALUE: usize = 64;
 const DEPTH: usize = 6;
 const LEAVES: usize = 1 << DEPTH;
-const SALT: [u8; 16] = [0x69; 16];
+const SALT: ClaimSaltBytes = [0x69; 16];
+const ZERO_CLAIM_SALT: ClaimSaltBytes = [0; 16];
+const SINGLE_BIT_CLAIM_SALT: ClaimSaltBytes = {
+    let mut bytes = ZERO_CLAIM_SALT;
+    bytes[bytes.len() - 1] = 1;
+    bytes
+};
 const DIGEST_BYTES: usize = 32;
 const CLAIM_OVERHEAD: usize = 4 + 4 + SALT.len();
 const SHA256_MAX_SINGLE_BLOCK_INPUT: usize = 55;
@@ -48,6 +54,7 @@ const PUBLIC_INPUTS: [&str; 11] = [
 
 type DigestBytes = [u8; DIGEST_BYTES];
 type ClaimPath = [DigestBytes; DEPTH];
+type ClaimSaltBytes = [u8; 16];
 
 #[test]
 #[ignore = "requires pinned Noir artifacts; run scripts/check-claim-acir.sh with claim"]
@@ -79,15 +86,15 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
         // claim, its root, and the public credential binding are built afresh.
         let seed = read_seed(&directory)?;
 
-        for (length, index) in [
-            (1, 0),
-            (1, LEAVES - 1),
-            (SHA256_TRANSITION, 21),
-            (SHA256_TRANSITION + 1, 42),
-            (MAX_VALUE, 0),
-            (MAX_VALUE, LEAVES - 1),
+        for (length, index, salt) in [
+            (1, 0, SINGLE_BIT_CLAIM_SALT),
+            (1, LEAVES - 1, SALT),
+            (SHA256_TRANSITION, 21, SALT),
+            (SHA256_TRANSITION + 1, 42, SALT),
+            (MAX_VALUE, 0, SALT),
+            (MAX_VALUE, LEAVES - 1, SALT),
         ] {
-            let case = reference_input(lane, &seed, length, index)?;
+            let case = reference_input(lane, &seed, length, index, &salt)?;
             let source = toml::to_string(&case).map_err(|_| fixture_error())?;
             let serialized =
                 generate_witness_from_artifact_json_and_toml(json, &source).map_err(|error| {
@@ -101,8 +108,12 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
             check_witness_inputs(&public_abi, &serialized, &case, &PUBLIC_INPUTS)?;
         }
 
-        let first = reference_input(lane, &seed, 1, 0)?;
-        let last = reference_input(lane, &seed, MAX_VALUE, LEAVES - 1)?;
+        // The resulting path and credential binding match the zero-salt leaf.
+        let zero_salt = reference_input(lane, &seed, 1, 0, &ZERO_CLAIM_SALT)?;
+        require_claim_rejection(json, &zero_salt, lane, "zero salt with matching root")?;
+
+        let first = reference_input(lane, &seed, 1, 0, &SALT)?;
+        let last = reference_input(lane, &seed, MAX_VALUE, LEAVES - 1, &SALT)?;
         let mut wrong_prefix = [0_u8; MAX_VALUE];
         wrong_prefix[0] = 2;
         let mut dirty_tail = [0_u8; MAX_VALUE];
@@ -113,7 +124,6 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
             (&last, "val_len", value(MAX_VALUE + 1)?),
             (&first, "val_pub", value(wrong_prefix.as_slice())?),
             (&first, "val_pub", value(dirty_tail.as_slice())?),
-            (&first, "salt", value([0_u8; SALT.len()])?),
             (&first, "salt", value([0xa6_u8; SALT.len()])?),
             (&first, "index", value(1)?),
             (&last, "index", value(LEAVES)?),
@@ -122,17 +132,27 @@ fn check(circuit: &str, filename: &str) -> Result<(), ClaimAcirError> {
         ] {
             let mut altered = original.clone();
             altered.insert(field.into(), replacement);
-            let source = toml::to_string(&altered).map_err(|_| fixture_error())?;
-            let outcome = generate_witness_from_artifact_json_and_toml(json, &source)
-                .map(|_| ())
-                .map_err(|error| error.reason);
-            assert_eq!(
-                outcome,
-                Err(WitnessErrorReason::CircuitExecutionFailed),
-                "{lane:?} {field}"
-            );
+            require_claim_rejection(json, &altered, lane, field)?;
         }
     }
+    Ok(())
+}
+
+fn require_claim_rejection(
+    json: CompiledProgramArtifactJson<'_>,
+    input: &Table,
+    lane: HashLane,
+    case: &str,
+) -> Result<(), ClaimAcirError> {
+    let source = toml::to_string(input).map_err(|_| fixture_error())?;
+    let outcome = generate_witness_from_artifact_json_and_toml(json, &source)
+        .map(|_| ())
+        .map_err(|error| error.reason);
+    assert_eq!(
+        outcome,
+        Err(WitnessErrorReason::CircuitExecutionFailed),
+        "{lane:?} {case}"
+    );
     Ok(())
 }
 
@@ -197,6 +217,7 @@ fn reference_input(
     seed: &Table,
     length: usize,
     index: usize,
+    salt: &ClaimSaltBytes,
 ) -> Result<Table, ClaimAcirError> {
     let mut padded = [0_u8; MAX_VALUE];
     let prefix = padded.get_mut(..length).ok_or_else(fixture_error)?;
@@ -205,7 +226,7 @@ fn reference_input(
         *byte = sample;
     }
     let name = bytes(seed, "name_hash")?;
-    let leaf = claim_leaf(lane, &name, prefix, &SALT)?;
+    let leaf = claim_leaf(lane, &name, prefix, salt)?;
     let tree = ReferenceTree::build(lane, [(index, leaf)])?;
     let root = tree.root()?;
     let path = tree.path(index)?;
@@ -215,7 +236,7 @@ fn reference_input(
     for (key, field) in [
         ("val_len", value(length)?),
         ("val_pub", value(padded.as_slice())?),
-        ("salt", value(SALT)?),
+        ("salt", value(salt.as_slice())?),
         ("index", value(index)?),
         ("path_len", value(DEPTH)?),
         ("path", value(path)?),
@@ -233,7 +254,7 @@ fn claim_leaf(
     lane: HashLane,
     name: &DigestBytes,
     prefix: &[u8],
-    salt: &[u8; SALT.len()],
+    salt: &ClaimSaltBytes,
 ) -> Result<DigestBytes, ClaimAcirError> {
     let length = u32::try_from(prefix.len())
         .map_err(|_| fixture_error())?

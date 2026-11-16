@@ -24,7 +24,10 @@ use reallyme_zk_noir_witness_core::{
 };
 use toml::{Table, Value};
 
-use super::super::{claim_leaf, ClaimPath, ReferenceTree, DEPTH, SALT};
+use super::super::{
+    claim_leaf, ClaimPath, ClaimSaltBytes, ReferenceTree, DEPTH, SALT, SINGLE_BIT_CLAIM_SALT,
+    ZERO_CLAIM_SALT,
+};
 use super::{
     coordinates, fixture_error, hash, program, public_key, replace, section, sign, uint, value,
     ClaimAcirError, Coordinates, Credential, DigestBytes, HashLane, Program, PublicWitness, Reason,
@@ -51,6 +54,7 @@ struct ReservedLeaf<'a> {
     nonce: DigestBytes,
     name: &'a [u8],
     index: usize,
+    salt: ClaimSaltBytes,
 }
 
 const RESERVED: ReservedLeaf<'static> = ReservedLeaf {
@@ -58,6 +62,7 @@ const RESERVED: ReservedLeaf<'static> = ReservedLeaf {
     nonce: NONCE,
     name: NAME,
     index: LINEAGE_INDEX,
+    salt: SALT,
 };
 
 fn load(lane: HashLane) -> Result<Program, ClaimAcirError> {
@@ -101,7 +106,16 @@ pub(super) fn check<'a>(
     selected: (usize, DigestBytes),
 ) -> Result<(Credential<'a>, ClaimPath), ClaimAcirError> {
     let program = load(lane)?;
-    let (base, tree) = Lineage::build(lane, issuer, *subject, RESERVED, Some(selected))?;
+    let (base, tree) = Lineage::build(
+        lane,
+        issuer,
+        *subject,
+        ReservedLeaf {
+            salt: SINGLE_BIT_CLAIM_SALT,
+            ..RESERVED
+        },
+        Some(selected),
+    )?;
     accept(
         &program,
         lane,
@@ -112,6 +126,20 @@ pub(super) fn check<'a>(
     program.reject(
         &base.table(lane, BASE_EXPIRY, ZERO_JOIN_SALT_REQUEST)?,
         "zero salt with correctly derived root and subject joins",
+    )?;
+    let (zero_claim_salt, _) = Lineage::build(
+        lane,
+        issuer,
+        *subject,
+        ReservedLeaf {
+            salt: ZERO_CLAIM_SALT,
+            ..RESERVED
+        },
+        Some(selected),
+    )?;
+    program.reject(
+        &zero_claim_salt.table(lane, BASE_EXPIRY, SINGLE_BIT_JOIN_SALT_REQUEST)?,
+        "zero lineage claim salt with matching signed root",
     )?;
     let (second, _) = Lineage::build(
         lane,
@@ -182,7 +210,6 @@ pub(super) fn check<'a>(
             "relationship_nonce",
             value([0xb5_u8; DIGEST_BYTES])?,
         ),
-        ("witness", "claim_salt", value([0_u8; SALT.len()])?),
         ("witness", "path_len", value(0_u32)?),
         ("slot", "subject_join", value(DigestBytes::default())?),
         ("slot", "credential_binding", value(DigestBytes::default())?),
@@ -222,6 +249,7 @@ struct Lineage<'a> {
     index: u32,
     path: ClaimPath,
     depth: u32,
+    salt: ClaimSaltBytes,
     root_signature: [u8; SIGNATURE_BYTES],
 }
 
@@ -238,6 +266,7 @@ impl<'a> Lineage<'a> {
             nonce,
             name,
             index,
+            salt,
         } = reserved;
         let [x, y] = coordinates(issuer)?;
         let [subject_x, subject_y] = subject;
@@ -268,7 +297,7 @@ impl<'a> Lineage<'a> {
             return Err(mismatch);
         }
         let name_hash = hash(HashLane::Sha256, &[name])?;
-        let leaf = claim_leaf(lane, &name_hash, &[context, tag].concat(), &SALT)?;
+        let leaf = claim_leaf(lane, &name_hash, &[context, tag].concat(), &salt)?;
         let tree = ReferenceTree::build(lane, [(index, leaf)].into_iter().chain(selected))?;
         let root = tree.root()?;
         let signature_digest = hash(HashLane::Sha256, &[b"BINDMRK1", &ENVELOPE, &root])?;
@@ -279,6 +308,7 @@ impl<'a> Lineage<'a> {
             nonce,
             index: u32::try_from(index).map_err(|_| fixture_error())?,
             depth: u32::try_from(DEPTH).map_err(|_| fixture_error())?,
+            salt,
             path: tree.path(index)?,
             root_signature: sign(issuer, &signature_digest)?,
         };
@@ -321,7 +351,7 @@ impl<'a> Lineage<'a> {
                     subject_public_key: public_key(self.subject),
                     relationship_did_hash: RelationshipDidHash::new(self.did_hash),
                     relationship_nonce: RelationshipNonce::new(self.nonce),
-                    claim_salt: ClaimSalt::new(SALT),
+                    claim_salt: ClaimSalt::new(self.salt),
                     merkle_leaf_index: MerkleLeafIndex::new(self.index),
                     merkle_path: MerklePath::new(
                         self.path.map(MerkleSiblingHash::new),
@@ -365,7 +395,7 @@ impl<'a> Lineage<'a> {
             ("subject_y", value(self.subject[1])?),
             ("relationship_did_hash", value(self.did_hash)?),
             ("relationship_nonce", value(self.nonce)?),
-            ("claim_salt", value(SALT)?),
+            ("claim_salt", value(self.salt)?),
             ("leaf_index", value(self.index)?),
             ("path_len", value(self.depth)?),
             ("path", value(self.path)?),

@@ -28,14 +28,18 @@ use toml::Table;
 use super::super::{
     claim_leaf, fixture_error, hash,
     prepared::{compressed, coordinates, key, sign, uint, Binding, Window},
-    value, ClaimAcirError, ClaimPath, DigestBytes, HashLane, Reason, ReferenceTree, DEPTH,
-    DIGEST_BYTES, MAX_VALUE, SALT,
+    value, ClaimAcirError, ClaimPath, ClaimSaltBytes, DigestBytes, HashLane, Reason, ReferenceTree,
+    DEPTH, DIGEST_BYTES, MAX_VALUE, SALT,
 };
 
 const ENVELOPE: DigestBytes = [0x64; DIGEST_BYTES];
 pub(super) const CLAIM_NAME: DigestBytes = [0x65; DIGEST_BYTES];
 
-pub(super) const NONCE: DigestBytes = [0x66; DIGEST_BYTES];
+pub(super) const NONCE: DigestBytes = {
+    let mut bytes = [0; DIGEST_BYTES];
+    bytes[DIGEST_BYTES - 1] = 1;
+    bytes
+};
 pub(super) const WINDOW: Window = [100, 200];
 
 pub(super) struct IssuerSubject {
@@ -82,6 +86,7 @@ pub(super) struct Opening {
     index: u32,
     path_length: u32,
     padded: [u8; MAX_VALUE],
+    salt: ClaimSaltBytes,
     leaf: DigestBytes,
     root: DigestBytes,
     path: ClaimPath,
@@ -89,18 +94,28 @@ pub(super) struct Opening {
 
 impl Opening {
     pub(super) fn new(lane: HashLane, length: usize, index: usize) -> Result<Self, ClaimAcirError> {
+        Self::with_salt(lane, length, index, SALT)
+    }
+
+    pub(super) fn with_salt(
+        lane: HashLane,
+        length: usize,
+        index: usize,
+        salt: ClaimSaltBytes,
+    ) -> Result<Self, ClaimAcirError> {
         let mut padded = [0; MAX_VALUE];
         let prefix = padded.get_mut(..length).ok_or_else(fixture_error)?;
         for (byte, datum) in prefix.iter_mut().zip(1..=u8::MAX) {
             *byte = datum;
         }
-        let leaf = claim_leaf(lane, &CLAIM_NAME, prefix, &SALT)?;
+        let leaf = claim_leaf(lane, &CLAIM_NAME, prefix, &salt)?;
         let tree = ReferenceTree::build(lane, [(index, leaf)])?;
         Ok(Self {
             length: u32::try_from(length).map_err(|_| fixture_error())?,
             index: u32::try_from(index).map_err(|_| fixture_error())?,
             path_length: u32::try_from(DEPTH).map_err(|_| fixture_error())?,
             padded,
+            salt,
             leaf,
             root: tree.root()?,
             path: tree.path(index)?,
@@ -204,7 +219,7 @@ impl ClaimStatement {
                 subject_y,
                 subject_persona_link_signature: sign(&keys.subject, &subject_link)?,
                 private_persona,
-                claim_salt: SALT,
+                claim_salt: opening.salt,
                 claim_index: opening.index,
                 path_length: opening.path_length,
                 path: opening.path,

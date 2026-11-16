@@ -12,7 +12,6 @@ both guarantees and an authenticated verification key.
 
 | Priority | Boundary | Outstanding property and method |
 | --- | --- | --- |
-| P0 | Statement coverage | Extend the independent specifications for the [production decisions](#production-decisions) to cover each returned field and every security-relevant witness branch. Close gaps in compiled implications and independent witness construction. Check inactive slots, zero and boundary scalars, interval endpoints, and alternate disclosure branches wherever the relevant circuit admits them. Requalify the checker after changes to an opcode or the compiler. |
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
@@ -73,6 +72,35 @@ The four-claim diagnostics have compiled statement checks in `bundle` and
 `bundle-hash`. Sealed qualification records them as outside the release
 index. Individual stage verification provides a proof result for that
 stage. Each complete acceptance path establishes its own joins and policy.
+
+The paired checks compare every field of the successful verifier results
+against the independently constructed presentation and its selected policy:
+
+- Baseline claim bundles return the bundle kind, four verified stages, and
+  proof suite. The statement carries the issuer, absent persona, credential
+  binding, claim name hash and unpadded value, expiry, and session link
+  commitment.
+- Status-qualified claim bundles return the same statement fields, the bundle
+  kind and suite, and the purpose of the issuer feed checked against the
+  signed status pointer.
+- Common credential root verification returns the selected persona mode, an
+  exact count of nine verified proofs, and the production suite.
+- Prepared presentation acceptance returns the holder key that authenticated
+  the request, the prepared proof window, mode, hash algorithm, and suite.
+
+The paired reference cases pass the exact public inputs from solved ACIR
+witnesses through the Rust result boundary. The release's linked
+qualification verifies native proofs for the pinned circuit artifacts.
+
+The compiled implications cover field encoding, signatures, membership,
+commitment transcripts, and the applicable branch predicates. Independent
+witnesses exercise the supported result fields, claim length and padding
+boundaries, Merkle directions and depths, active and inactive bundle slots,
+zero and one-bit salts and token nonces, interval endpoints, both status
+purposes, and the public and private key paths. The cryptographic primitives
+retain the assumptions in [Applicability](#applicability). Changes to circuit
+semantics, emitted opcodes, or compiler versions require the corresponding
+[verification checks](#proof-obligations-for-changes-to-supported-boundaries).
 
 ### Applicability
 
@@ -209,11 +237,29 @@ synthetic issuer-subject and subject-persona authorization fixtures.
 
 The tests solve against the exact staged artifact and compare the decoded
 public inputs with the independently constructed values. They also require a
-circuit rejection for changed prefixes, dirty padding, changed and zero
-salts, a changed direction, shortened paths, lengths 0 and 65, index 64, and
-a mismatched credential binding. The reference uses SHA-256 and the pinned
+circuit rejection for changed prefixes, dirty padding, a changed salt, a
+changed direction, shortened paths, lengths 0 and 65, index 64, and a
+mismatched credential binding. The reference uses SHA-256 and the pinned
 Poseidon2 permutation. The fixture path exercises the generic witness
 executor. Production typed witness builders have their own parity checks.
+
+Both single-claim profiles, both prepared claim modes, both common-root
+claim modes, and common-root lineage accept a claim salt with only the final
+bit set. For the all-zero case the reference rebuilds the leaf, path, root,
+and public credential binding. The lineage case signs the changed root with
+the fixture issuer. Each compiled circuit rejects the consistent zero-salt
+witness. The four-claim diagnostics repeat this check with the final active
+slot at each position, covering counts one through four in both profiles.
+
+The baseline private claim, both prepared modes, and both common-root
+claim modes reject a subject-to-persona link when the persona point has
+the subject's x coordinate and the opposite y coordinate. The reference
+constructs the point from the negated subject scalar and signs the exact
+link to its compressed encoding. Private prepared verification also
+rejects the opposite point of the hidden persona as the one-time holder,
+with the authorization signature and binding rebuilt for that holder.
+The valid private witnesses cover all four combinations of persona and
+holder compressed key prefixes.
 
 ### Paired baseline claim presentations
 
@@ -2313,6 +2359,11 @@ opening carries the corresponding root and credential binding. Private
 token substitutions carry a newly computed credential binding for the
 changed holder key, nonce, or endpoint while retaining the original token
 authorization signature.
+
+The paired prepared fixtures use a token nonce with only the final bit set.
+All six circuits reject the all-zero nonce after the reference recomputes
+the credential binding. The private claim case also signs the authorization
+over the zero nonce so signature verification remains valid.
 
 The two modes have the same eleven public arguments. For each hash lane,
 two accepted private witnesses preserve all eleven arguments while changing

@@ -20,7 +20,7 @@ use super::{
     value, ClaimAcirError, DigestBytes, HashLane, Reason, DIGEST_BYTES,
 };
 
-use fixture::{current, reference_input, signed_validity, IssuerFixture};
+use fixture::{current, reference_input, signed_validity, IssuerFixture, TOKEN_NONCE};
 
 #[path = "prepared_status/fixture.rs"]
 mod fixture;
@@ -46,6 +46,7 @@ const WINDOW: Interval = Interval {
 struct Case {
     index: u64,
     purpose: u8,
+    token_nonce: DigestBytes,
     validity: Interval,
     prepared: Interval,
 }
@@ -55,6 +56,7 @@ impl Case {
         Self {
             index,
             purpose,
+            token_nonce: TOKEN_NONCE,
             validity: WINDOW,
             prepared: WINDOW,
         }
@@ -243,6 +245,13 @@ fn check_signed_rejections(
             },
         ),
         ("unsupported status purpose", Case { purpose: 3, ..base }),
+        (
+            "zero token nonce with matching credential binding",
+            Case {
+                token_nonce: DigestBytes::default(),
+                ..base
+            },
+        ),
     ] {
         // Recompute both transcripts for the altered data so a bad signature
         // or a mismatched credential binding cannot satisfy these tests.

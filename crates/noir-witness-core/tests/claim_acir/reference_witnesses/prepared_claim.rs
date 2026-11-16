@@ -11,9 +11,9 @@ use toml::{Table, Value};
 
 use super::{
     fixture_error,
-    prepared::{compressed, key, Program, SIGNATURE_BYTES},
+    prepared::{compressed, key, opposite_key, Program, SIGNATURE_BYTES},
     value, ClaimAcirError, DigestBytes, HashLane, Reason, LEAVES, MAX_VALUE, SALT,
-    SHA256_TRANSITION,
+    SHA256_TRANSITION, SINGLE_BIT_CLAIM_SALT, ZERO_CLAIM_SALT,
 };
 
 use fixture::{Authorization, ClaimStatement, IssuerSubject, Opening, NONCE, WINDOW};
@@ -71,28 +71,35 @@ fn prepared_evidence_acir_accepts_claim_reference_witnesses() -> Result<(), Clai
                 persona: &personas[1],
                 holder: &holders[1],
             },
+            Authorization::Private {
+                persona: &personas[0],
+                holder: &holders[1],
+            },
+            Authorization::Private {
+                persona: &personas[1],
+                holder: &holders[0],
+            },
         ];
-        for (case, (length, index)) in [
-            (1, FIRST),
-            (1, LAST),
-            (SHA256_TRANSITION, 21),
-            (SHA256_TRANSITION + 1, 42),
-            (MAX_VALUE, FIRST),
-            (MAX_VALUE, LAST),
+        for (case, (length, index, salt)) in [
+            (1, FIRST, SINGLE_BIT_CLAIM_SALT),
+            (1, LAST, SALT),
+            (SHA256_TRANSITION, 21, SALT),
+            (SHA256_TRANSITION + 1, 42, SALT),
+            (MAX_VALUE, FIRST, SALT),
+            (MAX_VALUE, LAST, SALT),
         ]
         .into_iter()
         .enumerate()
         {
-            let opening = Opening::new(lane, length, index)?;
-            let parity = case % personas.len();
+            let opening = Opening::with_salt(lane, length, index, salt)?;
             let window = if length == MAX_VALUE {
                 [u64::MAX - 1, u64::MAX]
             } else {
                 WINDOW
             };
             for (auth, program) in [
-                (public_mode[parity], &public),
-                (private_mode[parity], &private),
+                (public_mode[case % public_mode.len()], &public),
+                (private_mode[case % private_mode.len()], &private),
             ] {
                 let statement = ClaimStatement::new(lane, &keys, auth, &opening, NONCE, window)?;
                 accept(lane, program, statement)?;
@@ -199,7 +206,6 @@ fn check_rejections(
             "salt",
             value([0x2b_u8; SALT.len()])?,
         ),
-        (&original, "empty salt", "salt", value([0_u8; SALT.len()])?),
         (&original, "reversed path direction", "index", value(1_u32)?),
         (&last, "index exceeds the tree", "index", value(LEAVES)?),
         (
@@ -239,12 +245,30 @@ fn check_rejections(
         ClaimStatement::new(lane, keys, authorization, first, NONCE, [WINDOW[0]; 2])?;
     program.reject(&equal_endpoints.table()?, "fully signed empty interval")?;
 
+    let zero_salt = Opening::with_salt(lane, 1, FIRST, ZERO_CLAIM_SALT)?;
+    let statement = ClaimStatement::new(lane, keys, authorization, &zero_salt, NONCE, WINDOW)?;
+    program.reject(
+        &statement.table()?,
+        "zero salt with matching root and binding",
+    )?;
+    let zero_nonce = ClaimStatement::new(
+        lane,
+        keys,
+        authorization,
+        first,
+        DigestBytes::default(),
+        WINDOW,
+    )?;
+    program.reject(
+        &zero_nonce.table()?,
+        "zero token nonce with matching binding and authorization",
+    )?;
+
+    let opposite = opposite_key(&keys.subject)?;
     let subject_linked = match authorization {
-        Authorization::Public { .. } => Authorization::Public {
-            persona: &keys.subject,
-        },
+        Authorization::Public { .. } => Authorization::Public { persona: &opposite },
         Authorization::Private { holder, .. } => Authorization::Private {
-            persona: &keys.subject,
+            persona: &opposite,
             holder,
         },
     };
@@ -252,7 +276,7 @@ fn check_rejections(
         ClaimStatement::new(lane, keys, subject_linked, first, NONCE, WINDOW)?;
     program.reject(
         &equal_subject_persona.table()?,
-        "valid link to the credential subject itself",
+        "valid link to a persona with the subject x coordinate",
     )?;
     Ok(())
 }
@@ -346,14 +370,15 @@ fn check_private_authorization(
         )?;
         program.reject(&replacement, label)?;
     }
+    let opposite = opposite_key(persona)?;
     let reused_persona = Authorization::Private {
         persona,
-        holder: persona,
+        holder: &opposite,
     };
     let equal_keys = ClaimStatement::new(lane, keys, reused_persona, first, NONCE, WINDOW)?;
     program.reject(
         &equal_keys.table()?,
-        "valid authorization with the hidden persona as holder",
+        "valid authorization for a holder with the hidden persona x coordinate",
     )?;
     Ok(())
 }

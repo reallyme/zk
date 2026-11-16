@@ -227,6 +227,19 @@ pub(super) fn key(test_scalar: u8) -> Result<SigningKey, ClaimAcirError> {
     SigningKey::from_slice(&scalar).map_err(|_| fixture_error())
 }
 
+pub(super) fn opposite_key(key: &SigningKey) -> Result<SigningKey, ClaimAcirError> {
+    // Negating a synthetic scalar preserves the public x coordinate and
+    // changes the y coordinate. Both points have independently valid signatures.
+    let scalar = -*key.as_nonzero_scalar().as_ref();
+    let opposite = SigningKey::from_bytes(&scalar.to_bytes()).map_err(|_| fixture_error())?;
+    let [x, y] = coordinates(key)?;
+    let [opposite_x, opposite_y] = coordinates(&opposite)?;
+    if x != opposite_x || y == opposite_y {
+        return Err(fixture_error());
+    }
+    Ok(opposite)
+}
+
 pub(super) fn coordinates(key: &SigningKey) -> Result<Coordinates, ClaimAcirError> {
     let point = key.verifying_key().to_sec1_point(false);
     let x = point.x().ok_or_else(fixture_error)?;

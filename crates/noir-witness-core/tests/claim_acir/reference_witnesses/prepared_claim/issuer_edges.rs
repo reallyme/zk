@@ -17,7 +17,10 @@ use super::super::super::{
     prepared::{sign, uint},
     value,
 };
-use super::{Binding, ClaimAcirError, ClaimStatement, HashLane, Program, PublicWitness, Stage};
+use super::{
+    Binding, ClaimAcirError, ClaimStatement, DigestBytes, HashLane, Program, PublicWitness, Stage,
+    NONCE,
+};
 
 const PUBLIC_FIELDS: &[&str] = &[
     "pk_issuer_x",
@@ -148,6 +151,23 @@ pub(super) fn capture(
         &root_table,
         statement.index(),
     )?;
+
+    if token_nonce == NONCE {
+        let zero_nonce = DigestBytes::default();
+        let zero_context = Binding {
+            nonce: &zero_nonce,
+            ..*context
+        };
+        let binding = zero_context.digest(lane)?;
+        for (program, original) in [(&envelope, &envelope_table), (&root, &root_table)] {
+            // The issuer signatures cover the same credential in both cases.
+            // Recompute the binding so it agrees with the zero nonce as well.
+            let mut input = original.clone();
+            input.insert("token_nonce".into(), value(zero_nonce)?);
+            input.insert("credential_binding".into(), value(binding)?);
+            program.reject(&input, "zero token nonce with matching credential binding")?;
+        }
+    }
 
     // Reuse well-formed issuer signatures over other transcripts. These
     // cases isolate the signed edge from the unchanged credential binding.

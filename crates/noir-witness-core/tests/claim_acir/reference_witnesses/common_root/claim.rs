@@ -25,8 +25,10 @@ use reallyme_zk_noir_witness_core::{
 use toml::Table;
 
 use super::super::{
-    claim_leaf, prepared::compressed, ClaimPath, ReferenceTree, DEPTH, LEAVES, MAX_VALUE, SALT,
-    SHA256_TRANSITION,
+    claim_leaf,
+    prepared::{compressed, opposite_key},
+    ClaimPath, ClaimSaltBytes, ReferenceTree, DEPTH, LEAVES, MAX_VALUE, SALT, SHA256_TRANSITION,
+    SINGLE_BIT_CLAIM_SALT, ZERO_CLAIM_SALT,
 };
 use super::{
     coordinates, fixture_error, hash, key, public_key, replace, sign, uint, value, ClaimAcirError,
@@ -56,6 +58,7 @@ const PRIVATE_NAMES: [&str; 12] = [
 pub(super) struct Selected {
     name: DigestBytes,
     padded: [u8; MAX_VALUE],
+    salt: ClaimSaltBytes,
     length: u32,
     index: usize,
     leaf: DigestBytes,
@@ -90,17 +93,28 @@ impl Selected {
         bytes: &[u8],
         index: usize,
     ) -> Result<Self, ClaimAcirError> {
+        Self::with_salt(lane, name, bytes, index, SALT)
+    }
+
+    fn with_salt(
+        lane: HashLane,
+        name: &[u8],
+        bytes: &[u8],
+        index: usize,
+        salt: ClaimSaltBytes,
+    ) -> Result<Self, ClaimAcirError> {
         let name = hash(HashLane::Sha256, &[name])?;
         let mut padded = [0_u8; MAX_VALUE];
         padded
             .get_mut(..bytes.len())
             .ok_or_else(fixture_error)?
             .copy_from_slice(bytes);
-        let leaf = claim_leaf(lane, &name, bytes, &SALT)?;
+        let leaf = claim_leaf(lane, &name, bytes, &salt)?;
         let length = u32::try_from(bytes.len()).map_err(|_| fixture_error())?;
         Ok(Self {
             name,
             padded,
+            salt,
             length,
             index,
             leaf,
@@ -168,7 +182,6 @@ pub(super) fn check(
             BASE_REQUEST,
         )?;
         for (length, index, persona) in [
-            (1, 1, &odd),
             (SHA256_TRANSITION, 21, &even),
             (SHA256_TRANSITION + 1, 42, &odd),
             (MAX_VALUE, 1, &even),
@@ -184,6 +197,25 @@ pub(super) fn check(
             Statement::new(&case, &credential, tree.path(index)?)?
                 .accept(&program, &case, &selected)?;
         }
+        let sparse_case = Case {
+            expiry: u64::MAX,
+            persona: &odd,
+            ..base
+        };
+        let opening = |salt| {
+            let selected = Selected::with_salt(lane, CLAIM_NAME, &[1], 1, salt)?;
+            let tree = ReferenceTree::build(lane, [selected.leaf()])?;
+            let opened = Credential::new(credential.issuer, tree.root()?)?;
+            let statement = Statement::new(&sparse_case, &opened, tree.path(selected.index)?)?;
+            Ok::<_, ClaimAcirError>((selected, statement))
+        };
+        let (sparse, sparse_statement) = opening(SINGLE_BIT_CLAIM_SALT)?;
+        sparse_statement.accept(&program, &sparse_case, &sparse)?;
+        let (zero, zero_statement) = opening(ZERO_CLAIM_SALT)?;
+        program.reject(
+            &zero_statement.table(&zero)?,
+            "zero claim salt with matching root and binding",
+        )?;
         let root_and_subject = || {
             [
                 original.get("credential_binding"),
@@ -345,8 +377,9 @@ fn check_rejections(
         "valid membership for the reserved lineage name",
     )?;
 
+    let opposite = opposite_key(case.subject)?;
     let equal = Case {
-        persona: case.subject,
+        persona: &opposite,
         ..*case
     };
     let tree = ReferenceTree::build(case.lane, [full.leaf()])?;
@@ -355,7 +388,7 @@ fn check_rejections(
         Statement::new(&equal, &equal_credential, tree.path(full.index)?)?.table(full)?;
     program.reject(
         &equal_input,
-        "valid subject signature under the same persona key",
+        "valid link to a persona with the subject x coordinate",
     )
 }
 
@@ -482,7 +515,7 @@ impl Statement {
         let proof = MerkleClaimProof {
             envelope_hash: EnvelopeHash::new(ENVELOPE),
             merkle_root: MerkleRoot::new(self.root),
-            claim_salt: ClaimSalt::new(SALT),
+            claim_salt: ClaimSalt::new(selected.salt),
             merkle_leaf_index: MerkleLeafIndex::new(index),
             merkle_path: MerklePath::new(
                 self.path.map(MerkleSiblingHash::new),
@@ -571,7 +604,7 @@ impl Statement {
             ("pk_subject_x", value(self.subject[0])?),
             ("pk_subject_y", value(self.subject[1])?),
             ("join_salt", value(*self.request.join_salt)?),
-            ("salt", value(SALT)?),
+            ("salt", value(selected.salt)?),
             ("index", value(selected.index)?),
             ("path_len", value(self.depth)?),
             ("path", value(self.path)?),

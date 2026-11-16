@@ -4,7 +4,7 @@
 
 use super::{
     fixture_error, hash,
-    prepared::{algorithm, coordinates, key, sign, Program, PublicWitness},
+    prepared::{algorithm, coordinates, key, opposite_key, sign, Program, PublicWitness},
     value, ClaimAcirError, DigestBytes, HashLane, Reason, LEAVES, MAX_VALUE,
 };
 use reallyme_zk_api::{
@@ -43,6 +43,12 @@ const REQUEST_WITHOUT_TRANSACTION_DATA: ZkSessionBinding = ZkSessionBinding {
 const EXPIRY: u64 = 0xf1e2_d3c4_b5a6_9788;
 const FIRST_CLOCK: u64 = 1;
 const FIRST_LIVE_EXPIRY: u64 = FIRST_CLOCK + 1;
+const REFERENCE_STAGES: [Stage; 4] = [
+    Stage::Session,
+    Stage::CredentialEnvelope,
+    Stage::CredentialRoot,
+    Stage::Claim,
+];
 const SESSION_FIELDS: &[&str] = &[
     "challenge",
     "audience_hash",
@@ -189,11 +195,21 @@ fn baseline_paired_acir_agrees_across_hash_lanes() -> Result<(), ClaimAcirError>
                 subject: keys.subject.clone(),
                 persona: key(47)?,
             };
+            let same_x = Keys {
+                issuer: keys.issuer.clone(),
+                subject: keys.subject.clone(),
+                persona: opposite_key(&keys.subject)?,
+            };
             for (programs, original) in [(&sha, &sha_short), (&poseidon, &poseidon_short)] {
                 let next = Reference::new(programs.lane, kind, &alternate, short, EXPIRY, BINDING)?;
                 let other_persona = programs.capture(&next)?;
                 original.compare(&other_persona, Variation::Persona)?;
                 observations::check_pair(original, &other_persona, issuer, name, short.prefix)?;
+                let alias = Reference::new(programs.lane, kind, &same_x, short, EXPIRY, BINDING)?;
+                programs.stage(Stage::Claim)?.reject(
+                    &alias.expected(kind, Stage::Claim)?,
+                    "valid link to a persona with the subject x coordinate",
+                )?;
             }
         }
     }
@@ -208,6 +224,7 @@ struct Programs {
 
 impl Programs {
     fn load(lane: HashLane, kind: Kind) -> Result<Self, ClaimAcirError> {
+        assert_eq!(Stage::ALL, &REFERENCE_STAGES);
         let programs = Stage::ALL
             .iter()
             .map(|&stage| {
@@ -251,16 +268,20 @@ impl Programs {
         })
     }
 
+    fn stage(&self, stage: Stage) -> Result<&Program, ClaimAcirError> {
+        Stage::ALL
+            .iter()
+            .zip(&self.programs)
+            .find_map(|(candidate, program)| (*candidate == stage).then_some(program))
+            .ok_or_else(fixture_error)
+    }
+
     fn check_subject_session_domains(
         &self,
         keys: &Keys,
         claim: &Claim<'_>,
     ) -> Result<(), ClaimAcirError> {
-        let session = Stage::ALL
-            .iter()
-            .zip(&self.programs)
-            .find_map(|(stage, program)| (*stage == Stage::Session).then_some(program))
-            .ok_or_else(fixture_error)?;
+        let session = self.stage(Stage::Session)?;
         let reference = Reference::new(self.lane, self.kind, keys, claim, EXPIRY, BINDING)?;
         let expected = reference.expected(self.kind, Stage::Session)?;
         let [x, y] = coordinates(&keys.subject)?;

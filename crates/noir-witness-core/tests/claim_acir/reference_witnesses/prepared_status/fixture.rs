@@ -29,7 +29,7 @@ use super::{hash, value, Case, ClaimAcirError, DigestBytes, HashLane, Interval, 
 
 const ENVELOPE: DigestBytes = [0x81; DIGEST_BYTES];
 const CLAIM_ROOT: DigestBytes = [0x82; DIGEST_BYTES];
-const TOKEN_NONCE: DigestBytes = [0x83; DIGEST_BYTES];
+pub(super) const TOKEN_NONCE: DigestBytes = [0x83; DIGEST_BYTES];
 const LIST_ID: DigestBytes = [0x84; DIGEST_BYTES];
 const LIST_URL: DigestBytes = [0x85; DIGEST_BYTES];
 
@@ -91,7 +91,7 @@ impl IssuerFixture {
             root: &CLAIM_ROOT,
             subject: &self.subject_key,
             holder: &self.holder_key,
-            nonce: &TOKEN_NONCE,
+            nonce: &case.token_nonce,
             window: [case.prepared.from, case.prepared.until],
         };
         signed_validity(

@@ -17,7 +17,7 @@ use reallyme_zk_api::{
 use reallyme_zk_backend_bb::BarretenbergPublicInputCodec;
 use zeroize::Zeroizing;
 
-use super::{algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, Stage};
+use super::{algorithm, api_error, ClaimAcirError, DigestBytes, Presentation, REFERENCE_STAGES};
 
 pub(super) fn reject_request(
     presentation: &Presentation,
@@ -134,7 +134,7 @@ pub(super) fn verify_at(
     assert_eq!(verified.bundle_kind(), presentation.kind);
     assert_eq!(
         usize::from(verified.verified_stage_count()),
-        Stage::ALL.len()
+        REFERENCE_STAGES.len()
     );
     assert_eq!(verified.proof_suite(), ZkProofSuite::PRODUCTION);
     let statement = verified.statement();
@@ -212,10 +212,12 @@ impl ZkPresentationBoundClaimBundleVerifier for CapturedWitnessVerifier<'_> {
         assert_eq!(request.verification_time_unix(), self.now);
 
         let stages = request.bundle().stage_proofs();
-        assert_eq!(stages.len(), Stage::ALL.len());
+        assert_eq!(stages.len(), REFERENCE_STAGES.len());
         assert_eq!(stages.len(), self.presentation.stages.len());
-        for ((&stage, proof), witness) in
-            Stage::ALL.iter().zip(stages).zip(&self.presentation.stages)
+        for ((&stage, proof), witness) in REFERENCE_STAGES
+            .iter()
+            .zip(stages)
+            .zip(&self.presentation.stages)
         {
             let reference = self
                 .presentation
