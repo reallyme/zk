@@ -45,6 +45,8 @@ use super::{
 
 #[path = "verification_exchange/active_set_snapshots.rs"]
 mod active_set_snapshots;
+#[path = "verification_exchange/expiry_substitutions.rs"]
+pub(super) mod expiry_substitutions;
 
 type Streams<'a> = [&'a PublicWitness; COMMON_CREDENTIAL_ROOT_V1_PROOF_COUNT];
 const EXPECTED_PROOF_COUNT: u8 = 9;

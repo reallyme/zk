@@ -1742,6 +1742,29 @@ rejects at that boundary, even with a permissive maximum age.
 The rotated-salt and fresh-request fixtures solve only the status witnesses
 used in their exchange checks.
 
+#### Presentation expiry across common-root slots
+
+In each hash lane and persona mode the reference builder solves a second
+presentation with an expiry one tick earlier. It keeps the request,
+attestation identity, ordered credentials, and trusted status roots fixed. The
+compiled public fields agree outside the expiry and its dependent session
+and credential bindings. The root-status stream is byte-identical.
+
+The production join checker evaluates all 256 ways to select the original
+or earlier expiry for the eight expiry-bearing slots. It accepts the two
+coherent presentations and rejects every mixed selection with
+`BindingMismatch`. The canonical exchange checks both coherent selections,
+each one-slot substitution in both directions, and a complete
+lineage, claim, and status substitution for either credential role. Its
+backend accepts the exact solved input streams for all nine slots.
+With a verifier status-age policy that leaves both sets of status proofs
+current, both presentations pass one tick before the earlier expiry.
+The earlier presentation returns `PresentationExpired` at its boundary
+while the later presentation still verifies. Both expire at the later
+boundary. These checks exhaust the substitutions for the two compiled
+witness sets. The linked proof gate checks cryptographic verification
+under the release keys.
+
 ### Common-root presentation observations
 
 The paired sealed test solves complete nine-slot presentations in both

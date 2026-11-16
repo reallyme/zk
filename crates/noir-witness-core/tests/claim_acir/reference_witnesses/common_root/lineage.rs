@@ -76,21 +76,19 @@ pub(super) fn capture<'a>(
     subject: Coordinates,
     selected: (usize, DigestBytes),
     request: Request,
+    expiry: u64,
 ) -> Result<(Credential<'a>, ClaimPath, PublicWitness), ClaimAcirError> {
     let program = load(lane)?;
     let (lineage, tree) = Lineage::build(lane, issuer, subject, RESERVED, Some(selected))?;
     lineage.credential.compare_binding(
         lane,
-        BASE_EXPIRY,
+        expiry,
         request,
-        lineage.credential.binding(lane, BASE_EXPIRY, request)?,
+        lineage.credential.binding(lane, expiry, request)?,
     )?;
     let observed = program.capture(
-        generate(
-            program.json()?,
-            &lineage.inputs(lane, BASE_EXPIRY, request)?,
-        ),
-        &lineage.table(lane, BASE_EXPIRY, request)?,
+        generate(program.json()?, &lineage.inputs(lane, expiry, request)?),
+        &lineage.table(lane, expiry, request)?,
         u64::from(lineage.index),
     )?;
     Ok((lineage.credential, tree.path(selected.0)?, observed))

@@ -76,9 +76,14 @@ pub(super) fn capture(
     lane: HashLane,
     authority: &SigningKey,
     request: Request,
+    presentation_expiry: u64,
 ) -> Result<(PublicWitness, DigestBytes), ClaimAcirError> {
     let program = load(lane)?;
-    let attestation = Attestation::new(authority, BASE, POLICY, 1)?;
+    let times = Times {
+        presentation_expiry,
+        ..BASE
+    };
+    let attestation = Attestation::new(authority, times, POLICY, 1)?;
     attestation.compare_derivations()?;
     let observed = program.capture(
         generate(program.json()?, &attestation.inputs(request)?),

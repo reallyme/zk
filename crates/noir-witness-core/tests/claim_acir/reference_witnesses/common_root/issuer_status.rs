@@ -63,6 +63,12 @@ pub(super) enum StatusCoverage {
     SnapshotAndTimeBoundaries,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct CaptureTiming {
+    pub(super) expiry: u64,
+    pub(super) coverage: StatusCoverage,
+}
+
 pub(super) struct StatusWitnesses {
     pub(super) at_request: PublicWitness,
     pub(super) comparisons: Option<StatusComparisons>,
@@ -153,7 +159,7 @@ pub(super) fn capture(
     index: u64,
     purpose: ZkIssuerStatusPurpose,
     request: Request,
-    coverage: StatusCoverage,
+    timing: CaptureTiming,
 ) -> Result<StatusWitnesses, ClaimAcirError> {
     let program = load(lane)?;
     let source = Source {
@@ -166,6 +172,7 @@ pub(super) fn capture(
     let capture_at = |verifier_now, opening| {
         let session = Session {
             verifier_now,
+            expiry: timing.expiry,
             // The issuer interval must still authorize the comparison
             // against a proof checked before the request.
             valid_from: BASE.valid_from.min(verifier_now),
@@ -180,7 +187,7 @@ pub(super) fn capture(
         )
     };
     let at_request = capture_at(attestation::REQUEST_TIME, &opening)?;
-    let comparisons = match coverage {
+    let comparisons = match timing.coverage {
         StatusCoverage::AtRequest => None,
         StatusCoverage::SnapshotAndTimeBoundaries => {
             let before_request = attestation::REQUEST_TIME
@@ -190,7 +197,7 @@ pub(super) fn capture(
             Some(StatusComparisons {
                 before_request: capture_at(before_request, &opening)?,
                 refreshed: capture_at(REFRESH_TIME, &opening)?,
-                at_expiry: capture_at(BASE_EXPIRY, &opening)?,
+                at_expiry: capture_at(timing.expiry, &opening)?,
                 alternate_snapshot: capture_at(attestation::REQUEST_TIME, &alternate)?,
                 alternate_root: alternate.root,
             })
