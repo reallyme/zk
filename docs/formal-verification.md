@@ -571,6 +571,14 @@ diagnostic checks, as well as all four linked vector sets.
 The report contains digests of the synthetic proofs and public inputs.
 The witness remains in memory.
 
+The retained `0.3.2` candidate passed local qualification with index SHA-256
+`fe284c6e0b1095bb50bf3113a99e8035136c906ad9ceb3f544b16cf853ab422b`.
+The report reconciled 66 compiled records across eight scopes, 42 linked
+circuit records, and four vector sets with 72 cases. With the pinned tools
+already installed, compiled checking took 14 minutes 39 seconds and the
+overlapping linked run took 4 minutes 15 seconds on macOS arm64. These
+measurements cover local execution with warm build artifacts.
+
 The uncredentialed attestation job runs qualification against the same-run
 sealed candidate. The protected job rechecks the index and report digests and
 attests both. See [sealed release attestation](sealed-release-attestation.md).
@@ -2432,6 +2440,12 @@ readable and writable after rejecting an incorrect descriptor. The seven
 ABI tests passed under Miri with strict provenance. The concurrency argument
 uses the mutex contract and requires callers to end all access to the bytes
 before destruction.
+
+Ten native platform ABI integration tests and the full linked `0.3.2`
+qualification phase passed with Rust AddressSanitizer on macOS arm64. The
+sanitized linked records reconciled with the same compiled report. The Rust
+build linked the pinned Barretenberg archive as shipped. The Swift and Kotlin
+facades still require their own native sanitizer runs.
 
 ### Claim-bundle policy admission
 
