@@ -173,4 +173,5 @@ fn invalid() -> Error {
 }
 
 #[cfg(kani)]
+#[path = "transcript/tests/proofs.rs"]
 mod proofs;

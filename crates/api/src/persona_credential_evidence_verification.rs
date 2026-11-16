@@ -399,7 +399,7 @@ fn verify_current_status(
 }
 
 #[cfg(kani)]
-#[path = "persona_credential_evidence_verification/proofs.rs"]
+#[path = "persona_credential_evidence_verification/tests/proofs/mod.rs"]
 mod proofs;
 
 #[cfg(test)]

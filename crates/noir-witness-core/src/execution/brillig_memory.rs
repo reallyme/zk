@@ -228,4 +228,5 @@ fn resolve(address: MemoryAddress, stack_pointer: u32) -> Result<usize, WitnessE
 }
 
 #[cfg(kani)]
+#[path = "brillig_memory/tests/proofs.rs"]
 mod proofs;

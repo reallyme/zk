@@ -111,5 +111,5 @@ pub(crate) fn require_anchor_match(
 }
 
 #[cfg(kani)]
-#[path = "anchor_proofs.rs"]
+#[path = "tests/anchor_proofs.rs"]
 mod proofs;

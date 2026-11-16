@@ -89,5 +89,5 @@ fn hash_preimage(preimage: &[u8]) -> Hash {
 }
 
 #[cfg(kani)]
-#[path = "common_credential_root_status_hash/proofs.rs"]
+#[path = "common_credential_root_status_hash/tests/proofs.rs"]
 mod proofs;

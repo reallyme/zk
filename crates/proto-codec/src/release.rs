@@ -49,6 +49,7 @@ const PERSONA_CREDENTIAL_EVIDENCE_STAGES: [ZkCircuitStage; 6] = [
 ];
 
 #[cfg(kani)]
+#[path = "release/tests/identity_proofs.rs"]
 mod identity_proofs;
 
 /// Signed source and binary digests for one persona-credential-evidence program.

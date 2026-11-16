@@ -5,6 +5,7 @@
 use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 
 #[cfg(kani)]
+#[path = "pack/tests/proofs.rs"]
 mod proofs;
 
 use crate::{

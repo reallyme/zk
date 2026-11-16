@@ -72,6 +72,7 @@ fn equal_bytes(prefix: &[u8], generated: &[u8]) -> bool {
 }
 
 #[cfg(kani)]
+#[path = "matching/tests/proofs/mod.rs"]
 mod proofs;
 #[cfg(test)]
 mod tests;

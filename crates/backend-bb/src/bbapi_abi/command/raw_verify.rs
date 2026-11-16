@@ -29,6 +29,7 @@ use crate::{
 };
 
 #[cfg(kani)]
+#[path = "raw_verify/tests/proofs.rs"]
 mod proofs;
 
 impl BbapiCircuitVerifyCommand {

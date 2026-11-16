@@ -107,6 +107,7 @@ fn abi_length(length: u32) -> Result<usize, WitnessError> {
 }
 
 #[cfg(kani)]
+#[path = "initial_witness/tests/proofs.rs"]
 mod proofs;
 #[cfg(test)]
 mod tests;

@@ -205,4 +205,5 @@ fn validate_field_high_zeros(field: &[u8], high_len: usize) -> Result<(), ZkErro
 }
 
 #[cfg(kani)]
+#[path = "validation/tests/proofs.rs"]
 mod proofs;

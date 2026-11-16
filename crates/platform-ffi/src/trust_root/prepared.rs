@@ -13,6 +13,7 @@ use reallyme_zk_proto_codec::release::ReleasePersonaCredentialEvidenceArtifactPi
 use super::{common_root::verify_pinned_key, select_exact_pin, AdmittedReleaseIndex};
 
 #[cfg(kani)]
+#[path = "prepared/tests/proofs.rs"]
 mod proofs;
 
 /// The exact prepared program and VK authorized by the admitted index.

@@ -195,7 +195,7 @@ fn operation_decode_options() -> DecodeOptions {
 }
 
 #[cfg(kani)]
-#[path = "operation/resource_proofs.rs"]
+#[path = "operation/tests/resource_proofs.rs"]
 mod resource_proofs;
 
 /// Decodes and converts an untrusted ProtoJSON canonical operation request.

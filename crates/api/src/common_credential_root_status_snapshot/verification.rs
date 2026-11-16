@@ -187,7 +187,7 @@ const fn error(reason: ZkRootStatusVerificationReason) -> ZkRootStatusVerificati
 }
 
 #[cfg(all(kani, any(feature = "native", feature = "wasm")))]
-#[path = "verification_proofs.rs"]
+#[path = "tests/verification_proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

@@ -3062,6 +3062,11 @@ durable commit, including receipt lookup after the client misses a reply.
 
 Run the same suites as CI with Kani 0.68.0 and locked dependencies.
 
+Kani-only modules use Rust test paths for release-readiness source checks.
+The relocation audit compiled both layouts with the workflow feature sets.
+All 230 harnesses across seven crates matched by module-qualified name,
+proof body, and verification attributes.
+
 ```sh
 cargo install --locked kani-verifier@0.68.0
 cargo kani setup
@@ -3069,6 +3074,7 @@ cargo fetch --locked
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-api --lib --features native --jobs 2 --harness-timeout 30m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -p reallyme-zk-artifacts --lib --jobs 2 --harness-timeout 5m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-backend-bb --lib --jobs 2 --harness-timeout 25m --output-format terse
+CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -p reallyme-zk-noir-witness-core --lib --jobs 2 --harness-timeout 5m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-platform-ffi --lib --jobs 2 --harness-timeout 25m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -Z stubbing -p reallyme-zk-proto-codec --lib --features native --jobs 2 --harness-timeout 12m --output-format terse
 CARGO_NET_OFFLINE=true cargo kani -Z unstable-options -p reallyme-zk-root-status-authority --lib --jobs 1 --harness-timeout 12m --output-format terse

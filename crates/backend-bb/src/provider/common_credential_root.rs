@@ -25,6 +25,7 @@ use reallyme_zk_api::{
 use super::{BarretenbergBundleProvider, BarretenbergCommonCredentialRootArtifactResolver};
 
 #[cfg(kani)]
+#[path = "common_credential_root/tests/proofs/mod.rs"]
 mod proofs;
 
 impl<B, R> ZkCommonCredentialRootVerifier for BarretenbergBundleProvider<B, R>

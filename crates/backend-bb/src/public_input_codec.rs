@@ -13,6 +13,7 @@ use reallyme_zk_api::{
 use crate::BbStageProveResponse;
 
 #[cfg(kani)]
+#[path = "public_input_codec/tests/proofs.rs"]
 mod proofs;
 
 /// Serialized byte width of one BN254 scalar field element.

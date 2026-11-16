@@ -287,6 +287,7 @@ fn bind_exact_proof_source(
 }
 
 #[cfg(kani)]
+#[path = "proof/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

@@ -138,4 +138,5 @@ fn next_decoded_length(
 }
 
 #[cfg(kani)]
+#[path = "compiled_program_json/tests/proofs.rs"]
 mod proofs;

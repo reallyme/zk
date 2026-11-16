@@ -23,6 +23,7 @@ pub(crate) use common_root::{verify_pinned_key, CommonRootArtifactPin, PinnedCom
 pub(crate) use prepared::PinnedPreparedArtifact;
 
 #[cfg(kani)]
+#[path = "trust_root/tests/proofs.rs"]
 mod proofs;
 
 pub(crate) const RELEASE_INDEX_SHA256_BYTES: usize = 32;

@@ -30,6 +30,7 @@ mod common_credential_root;
 #[cfg(feature = "native")]
 mod credential_status;
 #[cfg(kani)]
+#[path = "provider/tests/proofs/mod.rs"]
 mod proofs;
 mod validation;
 mod verification;

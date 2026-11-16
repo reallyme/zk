@@ -11,5 +11,5 @@ include!("common_credential_root_joins/part_04.rs");
 include!("common_credential_root_joins/part_05.rs");
 
 #[cfg(kani)]
-#[path = "common_credential_root_joins/proofs.rs"]
+#[path = "common_credential_root_joins/tests/proofs/mod.rs"]
 mod proofs;

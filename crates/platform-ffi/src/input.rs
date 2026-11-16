@@ -132,6 +132,7 @@ fn borrow_optional_slice<'a>(
 }
 
 #[cfg(kani)]
+#[path = "input/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(all(test, feature = "native"))]

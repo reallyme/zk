@@ -56,7 +56,7 @@ fn authorization_preimage(
 }
 
 #[cfg(kani)]
-#[path = "persona_credential_evidence_token_authorization/proofs.rs"]
+#[path = "persona_credential_evidence_token_authorization/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

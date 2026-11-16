@@ -237,7 +237,7 @@ const fn persona_authorization_domain(mode: ZkCommonCredentialRootPersonaMode) -
 }
 
 #[cfg(kani)]
-#[path = "common_credential_root_persona/proofs.rs"]
+#[path = "common_credential_root_persona/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

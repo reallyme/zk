@@ -281,6 +281,7 @@ impl BbapiCircuitVerifyCommand {
 mod raw_verify;
 
 #[cfg(kani)]
+#[path = "command/tests/capacity_proofs.rs"]
 mod capacity_proofs;
 
 #[cfg(kani)]

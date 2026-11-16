@@ -407,4 +407,5 @@ impl<'a> ZkVerifyRequest<'a> {
 mod tests;
 
 #[cfg(kani)]
+#[path = "proof/tests/bounds_proofs.rs"]
 mod bounds_proofs;

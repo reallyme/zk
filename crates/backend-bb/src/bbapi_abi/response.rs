@@ -38,6 +38,7 @@ const BB_CIRCUIT_VERIFY_INVALID_PROOF_MESSAGE: &[u8] = b"Proof verification fail
 #[cfg(test)]
 mod command_tests;
 #[cfg(kani)]
+#[path = "response/tests/proofs.rs"]
 mod proofs;
 
 /// Validates the exact upstream `CircuitProve` response schema.

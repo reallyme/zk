@@ -125,5 +125,5 @@ fn write_field(
 mod tests;
 
 #[cfg(kani)]
-#[path = "common_credential_root_credential_binding/proofs.rs"]
+#[path = "common_credential_root_credential_binding/tests/proofs.rs"]
 mod proofs;

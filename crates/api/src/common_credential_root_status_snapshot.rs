@@ -250,6 +250,7 @@ fn signing_preimage(
 }
 
 #[cfg(kani)]
+#[path = "common_credential_root_status_snapshot/tests/framing_proofs.rs"]
 mod framing_proofs;
 
 #[cfg(test)]

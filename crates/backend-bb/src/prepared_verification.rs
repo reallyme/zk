@@ -10,6 +10,7 @@ use reallyme_zk_api::{
 use crate::{proof_lengths::validate_expected_proof_len, BbExactCircuitArtifacts};
 
 #[cfg(kani)]
+#[path = "prepared_verification/tests/proofs.rs"]
 mod proofs;
 
 pub(crate) fn validate_stage_proof_length(

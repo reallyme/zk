@@ -151,6 +151,7 @@ fn skip_bytes(reader: &mut impl BufRead, bytes: u32) -> Result<(), WitnessError>
 }
 
 #[cfg(kani)]
+#[path = "message_pack/tests/proofs.rs"]
 mod proofs;
 #[cfg(test)]
 mod tests;

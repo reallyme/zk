@@ -75,4 +75,5 @@ impl WitnessStorageBudget {
 }
 
 #[cfg(kani)]
+#[path = "witness_storage/tests/proofs.rs"]
 mod proofs;

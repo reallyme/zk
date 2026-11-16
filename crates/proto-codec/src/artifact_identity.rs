@@ -120,4 +120,5 @@ pub(crate) fn common_root_identity_from_proto(
 mod tests;
 
 #[cfg(kani)]
+#[path = "artifact_identity/tests/proofs.rs"]
 mod proofs;

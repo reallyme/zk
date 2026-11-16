@@ -111,6 +111,7 @@ fn admit_expanded_length(expanded: u64, limit: u64) -> Result<(), WitnessError> 
 }
 
 #[cfg(kani)]
+#[path = "artifact/tests/proofs.rs"]
 mod proofs;
 #[cfg(test)]
 mod tests;

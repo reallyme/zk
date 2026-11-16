@@ -354,4 +354,5 @@ pub(crate) fn common_credential_root_slot_to_proto(
 }
 
 #[cfg(kani)]
+#[path = "common_credential_root/tests/proofs.rs"]
 mod proofs;

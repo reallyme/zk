@@ -215,11 +215,12 @@ use session_binding::{
 pub use session_binding::{ZkSessionBinding, ABSENT_TRANSACTION_DATA_HASH};
 
 #[cfg(kani)]
+#[path = "public_inputs/tests/proofs/mod.rs"]
 mod proofs;
 
 #[cfg(test)]
 mod tests;
 
 #[cfg(any(kani, test))]
-#[path = "public_inputs/layout_spec.rs"]
+#[path = "public_inputs/tests/layout_spec.rs"]
 mod layout_spec;

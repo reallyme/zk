@@ -32,4 +32,5 @@ impl CountBudget {
 }
 
 #[cfg(kani)]
+#[path = "shape/tests/proofs.rs"]
 mod proofs;

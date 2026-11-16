@@ -13,6 +13,7 @@ use crate::{
 };
 
 #[cfg(kani)]
+#[path = "verifier/tests/proofs/mod.rs"]
 mod proofs;
 
 pub(crate) fn admit_stage(

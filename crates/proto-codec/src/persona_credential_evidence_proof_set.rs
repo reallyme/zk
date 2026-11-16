@@ -282,4 +282,5 @@ pub(crate) fn canonical_credential_evidence_bytes(
 mod tests;
 
 #[cfg(kani)]
+#[path = "persona_credential_evidence_proof_set/tests/proofs.rs"]
 mod proofs;

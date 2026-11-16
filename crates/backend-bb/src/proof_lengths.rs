@@ -15,6 +15,7 @@ use reallyme_zk_api::{
 mod tests;
 
 #[cfg(kani)]
+#[path = "proof_lengths/tests/proofs.rs"]
 mod proofs;
 
 /// Checks the length of a compact proof for its exact production circuit.

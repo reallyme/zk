@@ -48,6 +48,7 @@ impl Drop for DispatchLease<'_> {
 }
 
 #[cfg(kani)]
+#[path = "dispatch_gate/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(all(feature = "native", test))]

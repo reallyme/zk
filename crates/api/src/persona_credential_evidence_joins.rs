@@ -147,7 +147,7 @@ pub fn check_persona_credential_evidence_v1_joins(
 }
 
 #[cfg(kani)]
-#[path = "persona_credential_evidence_joins/proofs.rs"]
+#[path = "persona_credential_evidence_joins/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

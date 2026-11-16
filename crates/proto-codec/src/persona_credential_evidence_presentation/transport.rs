@@ -26,6 +26,7 @@ const RECURSION_LIMIT: u32 = 10;
 type Wire = pb::ZkPersonaCredentialEvidencePresentation;
 
 #[cfg(kani)]
+#[path = "transport/tests/proofs/mod.rs"]
 mod proofs;
 
 pub(super) struct Header {

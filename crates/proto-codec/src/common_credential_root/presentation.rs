@@ -338,6 +338,7 @@ fn require_proof_count(count: usize) -> Result<(), ZkError> {
 }
 
 #[cfg(kani)]
+#[path = "presentation/tests/resource_proofs.rs"]
 mod resource_proofs;
 
 /// Converts one generated raw common-credential-root proof package into the strict owner.

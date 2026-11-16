@@ -14,6 +14,7 @@ use reallyme_zk_proto_codec::release::ReleaseCommonCredentialRootArtifactPin;
 use super::{select_exact_pin, AdmittedReleaseIndex, PinnedStageManifest};
 
 #[cfg(kani)]
+#[path = "common_root/tests/proofs.rs"]
 mod proofs;
 
 /// The private session reuses a compact-stage manifest. All other slots

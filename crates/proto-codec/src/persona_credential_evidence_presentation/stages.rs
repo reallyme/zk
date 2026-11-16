@@ -10,6 +10,7 @@ use super::{
 };
 
 #[cfg(kani)]
+#[path = "stages/tests/proofs.rs"]
 mod proofs;
 
 pub(super) struct Stages<T> {

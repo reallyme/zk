@@ -180,7 +180,7 @@ fn exact_source_artifact_preimage<'a>(
 }
 
 #[cfg(kani)]
-#[path = "identity/proofs.rs"]
+#[path = "identity/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

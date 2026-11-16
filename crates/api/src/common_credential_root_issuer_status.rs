@@ -306,7 +306,7 @@ const fn error(
 }
 
 #[cfg(kani)]
-#[path = "common_credential_root_issuer_status/proofs.rs"]
+#[path = "common_credential_root_issuer_status/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

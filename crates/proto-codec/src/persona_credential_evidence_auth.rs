@@ -27,15 +27,15 @@ pub(crate) const RECURSION_LIMIT: u32 = 4;
 const SIGNING_PREIMAGE_CAPACITY: usize = SIGNING_DOMAIN_BYTES + REQUEST_WIRE_LIMIT;
 
 #[cfg(kani)]
-#[path = "persona_credential_evidence_auth/framing_proofs.rs"]
+#[path = "persona_credential_evidence_auth/tests/framing_proofs/mod.rs"]
 mod framing_proofs;
 
 #[cfg(kani)]
-#[path = "persona_credential_evidence_auth/wire_proofs.rs"]
+#[path = "persona_credential_evidence_auth/tests/wire_proofs/mod.rs"]
 mod wire_proofs;
 
 #[cfg(all(kani, any(feature = "native", feature = "wasm")))]
-#[path = "persona_credential_evidence_auth/signature_proofs.rs"]
+#[path = "persona_credential_evidence_auth/tests/signature_proofs.rs"]
 mod signature_proofs;
 
 /// A supported source protocol for the authenticated verifier request.

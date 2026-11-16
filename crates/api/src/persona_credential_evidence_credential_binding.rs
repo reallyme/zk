@@ -175,7 +175,7 @@ fn write<const N: usize>(
 }
 
 #[cfg(kani)]
-#[path = "persona_credential_evidence_credential_binding/proofs.rs"]
+#[path = "persona_credential_evidence_credential_binding/tests/proofs.rs"]
 mod proofs;
 
 #[cfg(test)]

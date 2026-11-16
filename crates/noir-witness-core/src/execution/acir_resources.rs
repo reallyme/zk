@@ -208,4 +208,5 @@ fn check_black_box(operation: &BlackBoxFuncCall<FieldElement>) -> Result<usize, 
 }
 
 #[cfg(kani)]
+#[path = "acir_resources/tests/proofs.rs"]
 mod proofs;

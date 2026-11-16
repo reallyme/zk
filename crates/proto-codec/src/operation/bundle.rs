@@ -27,7 +27,7 @@ use super::secret_cleanup::{
 use super::{stage_witness_handle_from_proto, witness_from_proto, ZkProviderOperation};
 
 #[cfg(kani)]
-#[path = "bundle/admission_proofs.rs"]
+#[path = "bundle/tests/admission_proofs.rs"]
 mod admission_proofs;
 
 pub(super) fn prove_retained_claim_proof_bundle_from_proto(

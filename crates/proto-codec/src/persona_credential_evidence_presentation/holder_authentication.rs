@@ -21,6 +21,7 @@ use super::{
 const HOLDER_SIGNATURE_BYTES: usize = 64;
 
 #[cfg(kani)]
+#[path = "holder_authentication/tests/proofs.rs"]
 mod proofs;
 
 /// Canonical bytes for the exact packages already checked by the verifier.

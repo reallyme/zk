@@ -161,4 +161,5 @@ impl Write for CapacityWriter<'_> {
 mod tests;
 
 #[cfg(kani)]
+#[path = "witness_serialization/tests/proofs.rs"]
 mod proofs;

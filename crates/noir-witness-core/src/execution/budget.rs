@@ -66,4 +66,5 @@ pub(super) fn bounded_sum(
 }
 
 #[cfg(kani)]
+#[path = "budget/tests/proofs.rs"]
 mod proofs;

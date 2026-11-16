@@ -256,4 +256,5 @@ pub(crate) fn persona_credential_evidence_stage_verification_from_proto(
 mod tests;
 
 #[cfg(kani)]
+#[path = "persona_credential_evidence_stage_proof/tests/proofs.rs"]
 mod proofs;
