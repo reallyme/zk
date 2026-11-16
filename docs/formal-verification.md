@@ -3163,6 +3163,24 @@ verifier's `bn254_g1.dat` (64 bytes) and `bn254_g2.dat` (128 bytes).
 Use the checkout's Swift XCFramework and Kotlin JNI library. Require
 `linkedVerifierPreservesCommonRootResults` to execute in both suites.
 
+#### Wallet conformance response admission
+
+The Identity wallet product uses the ZK API for common-root policy. The
+conformance wallet host builds and decodes provider operations in the
+adapter. Its response check binds the result to the digest of the original
+request bytes, the selected persona mode and hash lane, the production
+proof suite, the active session, both selected claim disclosures, and the
+issuer receipts in role order.
+
+The Identity adapter test covers both hash lanes and both persona modes.
+Each accepted result preserves the session and the complete ordered proof
+slots. A substituted digest, mode, lane, session, claim, or credential
+returns a binding mismatch. A missing or reordered slot returns an invalid
+response. An encoded provider error or a transport failure returns a
+provider failure. The test uses synthetic proof packages to exercise
+wallet-side response admission. The verifier establishes proof validity
+using the release-approved key for each stage.
+
 ### JavaScript and WebAssembly release vectors
 
 The optional `bb.js` adapter verified all 42 linked `0.3.2` circuit fixtures
