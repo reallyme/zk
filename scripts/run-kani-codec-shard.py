@@ -15,7 +15,7 @@ CODEC_CRATE = "reallyme_zk_proto_codec"
 AUTH_PREFIX = "persona_credential_evidence_auth::"
 DECODER_PREFIXES = tuple(
     f"{AUTH_PREFIX}wire_proofs::{module}::"
-    for module in ("composition", "decoder", "merge_step", "parse_primitives")
+    for module in ("composition", "decoder", "holder_frame", "merge_step", "parse_primitives")
 )
 GROUPS = ("holder-auth", "holder-decoder", "other")
 

@@ -5,6 +5,7 @@
 use buffa::{EncodeSink, Message, MessageField, SizeCache};
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
     ZkPersonaCredentialEvidencePresentation,
+    ZkPersonaCredentialEvidencePresentationAuthV1 as AuthWire,
     ZkPersonaCredentialEvidenceVerifierRequestV1 as RequestWire,
 };
 
@@ -23,6 +24,9 @@ mod decoder;
 
 #[path = "wire_proofs/composition.rs"]
 mod composition;
+
+#[path = "wire_proofs/holder_frame.rs"]
+mod holder_frame;
 
 #[path = "wire_proofs/parse_primitives.rs"]
 mod parse_primitives;
@@ -253,7 +257,9 @@ fn assert_request_writer<const NESTED: bool>() {
 }
 
 #[kani::proof]
-#[kani::unwind(38)]
+#[kani::unwind(14)]
+#[kani::stub(<Auth as core::ops::Drop>::drop, drop_holder_after_observation)]
+#[kani::stub(<AuthWire as core::ops::Drop>::drop, drop_holder_wire_after_write)]
 fn generated_authentication_writer_emits_exact_canonical_fields() {
     let private: bool = kani::any();
     let digests: [[u8; 32]; 3] = kani::any();
@@ -279,6 +285,18 @@ fn generated_authentication_writer_emits_exact_canonical_fields() {
     kani::cover!(private && position == 1);
     kani::cover!(!private && position == 103);
 }
+
+#[allow(
+    dead_code,
+    reason = "Erasure after the assertions is outside their scope"
+)]
+fn drop_holder_after_observation(_: &mut Auth) {}
+
+#[allow(
+    dead_code,
+    reason = "Erasure after the writer assertions is outside their scope"
+)]
+fn drop_holder_wire_after_write(_: &mut AuthWire) {}
 
 fn varint_len(value: u64) -> usize {
     let used_bits = (u64::BITS - value.leading_zeros()).max(1);

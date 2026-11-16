@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use core::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
+use core::{
+    ptr,
+    sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed},
+};
 
 use buffa::MessageField;
 use crypto_p256::P256Sha256Digest;
@@ -54,74 +57,74 @@ fn nested_holder_writer_preserves_the_payload() {
     kani::cover!(!private && position == ENCODED_BYTES - 1);
 }
 
-const MODEL_BYTES: usize = 4;
 const HOLDER_X: [u8; DIGEST_BYTES] = [11; DIGEST_BYTES];
 const HOLDER_Y: [u8; DIGEST_BYTES] = [12; DIGEST_BYTES];
 const SIGNATURE: [u8; 64] = [0xd9; 64];
 const DER: [u8; 2] = [0x30, 0xd9];
-static POSITION: AtomicU8 = AtomicU8::new(0);
-static ORIGINAL_BYTE: AtomicU8 = AtomicU8::new(0);
+static ORIGINAL_START: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
+static PREHASH_BYTE: AtomicU8 = AtomicU8::new(0);
 static CHECKS: AtomicU8 = AtomicU8::new(0);
+static ACCEPT_FRAME: AtomicBool = AtomicBool::new(false);
 static ACCEPT_SIGNATURE: AtomicBool = AtomicBool::new(false);
 
 #[kani::proof]
-#[kani::unwind(38)]
+#[kani::unwind(5)]
 #[kani::stub(
     super::super::decode_persona_credential_evidence_presentation_auth,
-    model_decode
+    model_frame_admission
 )]
 #[kani::stub(super::super::holder_signature_der, model_der)]
 #[kani::stub(super::super::signing_digest, model_framed_hash)]
 #[kani::stub(super::super::verify_holder_prehash, model_verify)]
-#[kani::stub(<Auth as core::ops::Drop>::drop, drop_auth)]
+#[kani::stub(<Auth as core::ops::Drop>::drop, super::drop_holder_after_observation)]
+#[kani::stub(<P256Sha256Digest as core::ops::Drop>::drop, drop_prehash_after_observation)]
 fn holder_wire_drives_prehash() {
-    let payload: [u8; MODEL_BYTES] = kani::any();
-    let position: u8 = kani::any();
-    kani::assume(usize::from(position) < payload.len());
-    POSITION.store(position, Relaxed);
-    ORIGINAL_BYTE.store(payload[usize::from(position)], Relaxed);
+    let payload: [u8; AUTH_WIRE_BYTES] = kani::any();
+    let accepted: bool = kani::any();
+    ACCEPT_FRAME.store(accepted, Relaxed);
+    ORIGINAL_START.store(payload.as_ptr().cast_mut(), Relaxed);
+    PREHASH_BYTE.store(kani::any(), Relaxed);
     CHECKS.store(0, Relaxed);
     let signature_succeeds: bool = kani::any();
     ACCEPT_SIGNATURE.store(signature_succeeds, Relaxed);
     let admitted = AdmittedHolderAuthentication::decode(&payload);
+    assert_eq!(admitted.is_ok(), accepted);
     if let Ok(auth) = &admitted {
         assert!(core::ptr::eq(auth.encoded, payload.as_slice()));
     }
-    let rejected = payload[0] == 0;
     let result =
         admitted.and_then(|auth| auth.verify_holder_signature(&HOLDER_X, &HOLDER_Y, &SIGNATURE));
-    assert_eq!(
-        result.err().map(Error::reason),
-        if rejected {
-            Some(Reason::InvalidEncoding)
-        } else if !signature_succeeds {
+    assert_eq!(result.is_ok(), accepted && signature_succeeds);
+    if accepted && !signature_succeeds {
+        assert_eq!(
+            result.err().map(Error::reason),
             Some(Reason::InvalidSignature)
-        } else {
-            None
-        }
-    );
-    assert_eq!(CHECKS.load(Relaxed), if rejected { 1 } else { 4 });
-    kani::cover!(rejected);
-    kani::cover!(!rejected && signature_succeeds);
-    kani::cover!(!rejected && !signature_succeeds);
+        );
+    }
+    assert_eq!(CHECKS.load(Relaxed), if accepted { 4 } else { 1 });
+    kani::cover!(!accepted);
+    kani::cover!(accepted && signature_succeeds);
+    kani::cover!(accepted && !signature_succeeds);
 }
 
+// The frame proof checks which bytes the decoder accepts and projects.
+// The signing adapter must keep the original bytes for every decoder outcome.
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
-fn model_decode(input: &[u8]) -> Result<Auth, Error> {
+fn model_frame_admission(encoded: &[u8]) -> Result<Auth, Error> {
     assert_eq!(CHECKS.swap(1, Relaxed), 0);
-    assert_eq!(input.len(), MODEL_BYTES);
-    assert_eq!(
-        input[usize::from(POSITION.load(Relaxed))],
-        ORIGINAL_BYTE.load(Relaxed)
-    );
-    if input[0] == 0 {
-        return Err(Error::modeled(Reason::InvalidEncoding));
+    assert_original_frame(encoded);
+    if !ACCEPT_FRAME.load(Relaxed) {
+        return Err(super::holder_frame::model_rejection_diagnostics(encoded));
     }
     Ok(Auth {
-        mode: Mode::PrivatePersonaOneTimeV1,
-        evidence_proof_set_sha256: [1; DIGEST_BYTES],
-        current_state_sha256: [2; DIGEST_BYTES],
-        verifier_request_sha256: [3; DIGEST_BYTES],
+        mode: if kani::any() {
+            Mode::PublicPersonaV1
+        } else {
+            Mode::PrivatePersonaOneTimeV1
+        },
+        evidence_proof_set_sha256: kani::any(),
+        current_state_sha256: kani::any(),
+        verifier_request_sha256: kani::any(),
     })
 }
 
@@ -135,18 +138,21 @@ fn model_der(raw: &[u8; 64]) -> Result<Vec<u8>, Error> {
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
 fn model_framed_hash(domain: &[u8; 8], encoded: &[u8]) -> Result<Digest32, Error> {
     assert_eq!(CHECKS.swap(3, Relaxed), 2);
-    assert_eq!(domain, b"RMPAUTH1");
-    assert_eq!(encoded.len(), MODEL_BYTES);
-    let byte = encoded[usize::from(POSITION.load(Relaxed))];
-    assert_eq!(byte, ORIGINAL_BYTE.load(Relaxed));
-    Ok(Digest32::from_bytes([byte; DIGEST_BYTES]))
+    assert_eq!(
+        u64::from_ne_bytes(*domain),
+        u64::from_ne_bytes(*b"RMPAUTH1")
+    );
+    assert_original_frame(encoded);
+    Ok(Digest32::from_bytes(
+        [PREHASH_BYTE.load(Relaxed); DIGEST_BYTES],
+    ))
 }
 
 #[allow(dead_code, reason = "Resolved by the Kani stub attribute")]
 fn model_verify(signature: &[u8], prehash: &P256Sha256Digest, key: &[u8]) -> Result<(), Error> {
     assert_eq!(CHECKS.swap(4, Relaxed), 3);
     assert_eq!(signature, DER);
-    assert_eq!(prehash.as_bytes()[0], ORIGINAL_BYTE.load(Relaxed));
+    assert_eq!(prehash.as_bytes()[0], PREHASH_BYTE.load(Relaxed));
     assert_eq!(key.len(), 65);
     assert_eq!([key[0], key[1], key[33]], [0x04, HOLDER_X[0], HOLDER_Y[0]]);
     if ACCEPT_SIGNATURE.load(Relaxed) {
@@ -156,5 +162,16 @@ fn model_verify(signature: &[u8], prehash: &P256Sha256Digest, key: &[u8]) -> Res
     }
 }
 
-#[allow(dead_code, reason = "Erasure happens after the modeled assertions")]
-fn drop_auth(_: &mut Auth) {}
+fn assert_original_frame(encoded: &[u8]) {
+    assert_eq!(encoded.len(), AUTH_WIRE_BYTES);
+    assert!(ptr::eq(
+        encoded.as_ptr(),
+        ORIGINAL_START.load(Relaxed).cast_const()
+    ));
+}
+
+#[allow(
+    dead_code,
+    reason = "Erasure after prehash observation is outside the proof scope"
+)]
+fn drop_prehash_after_observation(_: &mut P256Sha256Digest) {}

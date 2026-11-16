@@ -14,6 +14,14 @@ use super::{
     ZkPersonaCredentialEvidenceVerifierRequest, DIGEST_BYTES,
 };
 
+const HOLDER_FIELD_HEADER_BYTES: usize = 2;
+const HOLDER_MODE_TAG: u8 = 0x08;
+const HOLDER_EVIDENCE_TAG: u8 = 0x12;
+const HOLDER_STATUS_TAG: u8 = 0x1a;
+const HOLDER_REQUEST_TAG: u8 = 0x22;
+const HOLDER_FRAME_BYTES: usize =
+    HOLDER_FIELD_HEADER_BYTES + 3 * (HOLDER_FIELD_HEADER_BYTES + DIGEST_BYTES);
+
 impl ZkPersonaCredentialEvidenceVerifierRequest {
     pub(super) fn to_wire(&self) -> pb::ZkPersonaCredentialEvidenceVerifierRequestV1 {
         let mut wire = pb::ZkPersonaCredentialEvidenceVerifierRequestV1::default();
@@ -58,6 +66,7 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
         wire
     }
 
+    #[cfg(any(kani, test))]
     pub(super) fn from_wire(
         wire: &pb::ZkPersonaCredentialEvidencePresentationAuthV1,
     ) -> Result<Self, ZkPersonaCredentialEvidenceAuthError> {
@@ -68,6 +77,37 @@ impl ZkPersonaCredentialEvidencePresentationAuth {
             verifier_request_sha256: exact_digest(&wire.verifier_request_sha256)?,
         })
     }
+
+    pub(super) fn from_canonical_frame(encoded: &[u8]) -> Option<Self> {
+        // The signed v1 representation has four fields in canonical order.
+        // A supported mode and every length prefix occupy exactly one byte.
+        let frame = <&[u8; HOLDER_FRAME_BYTES]>::try_from(encoded).ok()?;
+        let ([HOLDER_MODE_TAG, mode], remaining) =
+            frame.split_first_chunk::<HOLDER_FIELD_HEADER_BYTES>()?
+        else {
+            return None;
+        };
+        let mode = profile_from_proto(&EnumValue::from(i32::from(*mode))).ok()?;
+        let (evidence, remaining) = holder_digest(remaining, HOLDER_EVIDENCE_TAG)?;
+        let (status, remaining) = holder_digest(remaining, HOLDER_STATUS_TAG)?;
+        let (request, []) = holder_digest(remaining, HOLDER_REQUEST_TAG)? else {
+            return None;
+        };
+        Some(Self {
+            mode,
+            evidence_proof_set_sha256: *evidence,
+            current_state_sha256: *status,
+            verifier_request_sha256: *request,
+        })
+    }
+}
+
+fn holder_digest(bytes: &[u8], expected_tag: u8) -> Option<(&[u8; DIGEST_BYTES], &[u8])> {
+    let ([tag, length], remaining) = bytes.split_first_chunk::<HOLDER_FIELD_HEADER_BYTES>()?;
+    if *tag != expected_tag || usize::from(*length) != DIGEST_BYTES {
+        return None;
+    }
+    remaining.split_first_chunk::<DIGEST_BYTES>()
 }
 
 fn exact_digest(bytes: &[u8]) -> Result<[u8; DIGEST_BYTES], ZkPersonaCredentialEvidenceAuthError> {

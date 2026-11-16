@@ -158,6 +158,7 @@ test("codec proof partitions cover the compiled inventory with exact names", () 
     "persona_credential_evidence_auth::proofs::verified_holders",
     "persona_credential_evidence_auth::wire_proofs::composition::holder_parser",
     "persona_credential_evidence_auth::wire_proofs::decoder::holder_field",
+    "persona_credential_evidence_auth::wire_proofs::holder_frame::holder_decoder_accepts_exactly_the_canonical_frame_and_preserves_fields",
     "persona_credential_evidence_auth::wire_proofs::merge_step::canonical_field",
     "persona_credential_evidence_auth::wire_proofs::parse_primitives::wire_type",
     "operation::proofs::strict_wire",
@@ -207,8 +208,8 @@ if (args.includes("--only-codegen")) {
       assert.equal(result.stdout, readFileSync(join(directory, `kani-reallyme-zk-proto-codec-${group}.log`), "utf8"));
       return [...result.stdout.matchAll(/^verified (.+)$/gmu)].map((match) => match[1]);
     });
-    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2, 6), names.slice(6)]);
-    const missingDecoder = runPartition("holder-auth", [...names.slice(0, 2), ...names.slice(6)]);
+    assert.deepEqual(selections, [names.slice(0, 2), names.slice(2, 7), names.slice(7)]);
+    const missingDecoder = runPartition("holder-auth", [...names.slice(0, 2), ...names.slice(7)]);
     assert.ifError(missingDecoder.error);
     assert.equal(missingDecoder.status, 1);
     assert.match(missingDecoder.stdout, /each codec proof partition must contain harnesses/u);

@@ -247,6 +247,79 @@ fn request_and_authentication_reject_equivalent_noncanonical_wire_bytes() {
 }
 
 #[test]
+fn fixed_holder_decoder_matches_generated_parser_on_wire_and_typed_errors() {
+    // A signed v1 transcript uses one mode byte followed by three 32-byte fields.
+    // Exercise every possible value at each framing byte, including the mode.
+    const FRAMING_POSITIONS: [usize; 8] = [0, 1, 2, 3, 36, 37, 70, 71];
+    for mode in [
+        ZkPersonaCredentialEvidenceMode::PublicPersonaV1,
+        ZkPersonaCredentialEvidenceMode::PrivatePersonaOneTimeV1,
+    ] {
+        let auth = ZkPersonaCredentialEvidencePresentationAuth {
+            mode,
+            evidence_proof_set_sha256: [1; 32],
+            current_state_sha256: [2; 32],
+            verifier_request_sha256: [3; 32],
+        };
+        let encoded = auth.encode().unwrap();
+        for end in 0..=encoded.len() {
+            assert_same_holder_decoders(&encoded[..end]);
+        }
+        for position in FRAMING_POSITIONS {
+            let mut candidate = encoded.to_vec();
+            for byte in 0..=u8::MAX {
+                candidate[position] = byte;
+                assert_same_holder_decoders(&candidate);
+            }
+        }
+        for position in (0..encoded.len()).filter(|index| !FRAMING_POSITIONS.contains(index)) {
+            let mut candidate = encoded.to_vec();
+            candidate[position] ^= u8::MAX;
+            assert_same_holder_decoders(&candidate);
+        }
+
+        let mut candidate = encoded.to_vec();
+        candidate.resize(super::AUTH_WIRE_LIMIT, 0);
+        assert_same_holder_decoders(&candidate);
+        candidate.push(0);
+        assert_same_holder_decoders(&candidate);
+
+        // Generated serialization keeps these variable-width fields canonical.
+        // The typed projection must still reject unsupported digest widths.
+        for width in [0, 31, 33] {
+            let mut wire = auth.to_wire();
+            wire.current_state_sha256 = vec![2; width];
+            assert_same_holder_decoders(&wire.try_encode_to_vec().unwrap());
+        }
+        for mode_id in [0, 3, 128, i32::MAX, i32::MIN] {
+            let mut wire = auth.to_wire();
+            wire.mode_id = mode_id.into();
+            assert_same_holder_decoders(&wire.try_encode_to_vec().unwrap());
+        }
+    }
+}
+
+fn assert_same_holder_decoders(encoded: &[u8]) {
+    let owned = super::decode_canonical::<pb::ZkPersonaCredentialEvidencePresentationAuthV1>(
+        encoded,
+        super::AUTH_WIRE_LIMIT,
+    )
+    .and_then(|wire| {
+        let auth = ZkPersonaCredentialEvidencePresentationAuth::from_wire(&wire)?;
+        auth.validate()?;
+        Ok(auth)
+    });
+    let fixed = decode_persona_credential_evidence_presentation_auth(encoded);
+    assert_eq!(
+        owned.as_ref().err().map(|error| error.reason()),
+        fixed.as_ref().err().map(|error| error.reason())
+    );
+    if let (Ok(owned), Ok(fixed)) = (owned, fixed) {
+        fixed.require_same_transcript(&owned).unwrap();
+    }
+}
+
+#[test]
 fn canonical_zero_digests_fail_typed_admission() {
     // Buffa still writes the full field when the digest bytes are all zero.
     // The application must reject those canonical bytes at the typed boundary.

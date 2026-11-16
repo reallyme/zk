@@ -442,13 +442,22 @@ fn verify_holder_prehash(
 pub fn decode_persona_credential_evidence_presentation_auth(
     encoded: &[u8],
 ) -> Result<ZkPersonaCredentialEvidencePresentationAuth, ZkPersonaCredentialEvidenceAuthError> {
-    let wire = decode_canonical::<pb::ZkPersonaCredentialEvidencePresentationAuthV1>(
-        encoded,
-        AUTH_WIRE_LIMIT,
-    )?;
-    let auth = ZkPersonaCredentialEvidencePresentationAuth::from_wire(&wire)?;
+    let auth = ZkPersonaCredentialEvidencePresentationAuth::from_canonical_frame(encoded)
+        .ok_or_else(|| rejected_holder_encoding(encoded))?;
     auth.validate()?;
     Ok(auth)
+}
+
+fn rejected_holder_encoding(encoded: &[u8]) -> ZkPersonaCredentialEvidenceAuthError {
+    // Preserve the public distinction between bad protobuf and canonical
+    // protobuf with invalid fields. The diagnostic path cannot admit bytes.
+    match decode_canonical::<pb::ZkPersonaCredentialEvidencePresentationAuthV1>(
+        encoded,
+        AUTH_WIRE_LIMIT,
+    ) {
+        Ok(_) => error(ZkPersonaCredentialEvidenceAuthReason::InvalidField),
+        Err(error) => error,
+    }
 }
 
 fn encode_wire(

@@ -1794,6 +1794,28 @@ envelope's original payload bytes. The request comparison, holder
 authentication digest under `RMPAUTH1`, and signature check also use
 slices of the original presentation.
 
+The standalone holder authentication decoder admits the fixed 104-byte v1
+frame. It checks the mode tag, supported mode, and three digest tag and
+length pairs in order. The typed result copies the original digest spans
+and requires each digest to be nonzero. The bounded generated decoder
+classifies rejected layouts as malformed protobuf or invalid fields. Its
+return type permits only a rejection on that path. A differential
+regression compares the fixed-frame and generated decoders in both persona
+modes, including every substitution of a framing byte, truncations,
+invalid digest widths, unsupported enum values, and the wire size boundary.
+
+Kani checks the production decoder on arbitrary bytes in a 104-byte frame
+and separately checks every other length through 129 bytes. Admission
+requires the advertised mode, framing bytes, and nonzero digests. Every
+returned digest byte is compared with its original position. A separate
+proof checks the nonzero model against the production check for every
+32-byte digest. The exact-frame proof models error classification and
+destruction after the assertions. The generated writer proof checks that
+its output occupies the same positions and has the same size. It models
+only erasure after the writer assertions. An isolated mutation returned
+the evidence digest in the status slot. Kani rejected the mutant on a
+canonical frame whose status byte differs from the evidence byte.
+
 The transport harnesses check the byte limit for arbitrary lengths and
 the mode, lane, and suite for arbitrary protobuf enum values. With modeled
 decoding and matching, the canonicality harness requires a current
@@ -1866,14 +1888,16 @@ modeled transcoding, digest, and low-S verification failures propagate. The
 harnesses model digest computation and the cryptographic adapters. A
 separate store proof covers durable one-time consumption.
 
-A separate holder signing harness models the nested decoder and the
-domain hash with a four-byte symbolic transcript. It follows an arbitrary
-byte through the admitted buffer into the hash, and requires the returned
-prehash at the signature adapter. It also checks that a decoder rejection
-skips signing and that a signature failure rejects the presentation. The
-framer and P-256 adapter proofs cover the full bounded inputs independently.
-An isolated mutation routed hashing through a modeled typed re-encoding.
-The harness rejected the resulting transcript at its input-length assertion.
+A separate holder signing harness supplies arbitrary 104-byte inputs and
+models the decoder's result independently of the input. It checks that the
+decoder and domain hash receive the original buffer address and full
+length, and that the modeled prehash reaches the signature adapter. A
+decoder rejection skips signing, and a signature failure rejects the
+presentation. The harness models domain hashing, DER conversion,
+signature verification, and erasure after observation. The exact-frame
+proof supplies the real decoder's acceptance and projection contract.
+The framer and P-256 adapter proofs cover the full bounded inputs
+independently.
 
 Native regressions use real protobuf and holder signatures in both persona
 modes and both hash lanes. They reject a duplicate encoding of a canonical
@@ -2742,8 +2766,9 @@ proof discovery. The fixed-prefix and timestamp proofs took about 42 and
 5 seconds in the targeted run. The previous combined request loop took
 328 seconds in the unpartitioned run. The exact-byte equality proof still
 executes the full production comparison through the maximum request length.
-Both partition layouts passed all 100 harnesses with Kani 0.68.0 and
-Crypto 0.4.2. The three current job logs cover the same names exactly once.
+Both measured partition layouts passed their 100-harness inventory with
+Kani 0.68.0 and Crypto 0.4.2. The three job logs cover that inventory exactly
+once.
 Splitting the 39 holder-authentication harnesses into two jobs allowed
 both to finish in 16 minutes 6 seconds in the local concurrent run. The
 previous single job took 22 minutes 18 seconds. The other codec job took
@@ -2842,8 +2867,16 @@ in 24 seconds, the nested generated writer in 95 seconds, and the replay
 handoff in 189 seconds. A combined generated holder decoder and
 canonicality harness hit the six-minute local cap, even when varying one
 digest byte. The generated field checks, merge-loop model, outer writer,
-and signing handoff have separate results. A proof of their full decoder
-composition remains open.
+and signing handoff have separate results. Experiments with the generated
+borrowed view also timed out at 150 seconds for the combined decoder and
+120 seconds for each separate reader and writer. The fixed holder frame
+makes the successful admission path independent of the protobuf merge
+loop. The generated decoder remains in the rejection diagnostics. The
+104-byte admission proof took 28 seconds, the other-length proof took
+27 seconds, and the nonzero check took 3.5 seconds. The generated writer
+took 37 seconds with erasure modeled after the assertions. A combined
+decoder and signing harness also reached the 150-second limit. The
+separate signing handoff proof took 18 seconds.
 
 Separate attempts to instantiate the complete request and holder parsers
 with generated owners also hit the five-minute local cap. The field-step
