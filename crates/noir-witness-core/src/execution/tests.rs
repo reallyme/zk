@@ -39,12 +39,15 @@ const EXPECTED_ALL_CIRCUITS_V1_FIXTURE_COUNT: usize = 20;
 #[derive(Default)]
 struct ResourcePeaks {
     brillig_slots: usize,
+    brillig_call_depth: usize,
     witness_storage_units: usize,
 }
 
 impl ExecutionObserver for &mut ResourcePeaks {
-    fn observe_brillig_slots(&mut self, slots: impl FnOnce() -> usize) {
-        self.brillig_slots = self.brillig_slots.max(slots());
+    fn observe_brillig_storage(&mut self, usage: impl FnOnce() -> (usize, usize)) {
+        let (slots, call_depth) = usage();
+        self.brillig_slots = self.brillig_slots.max(slots);
+        self.brillig_call_depth = self.brillig_call_depth.max(call_depth);
     }
 
     fn observe_witness_storage(&mut self, units: usize) {

@@ -20,8 +20,11 @@ pub(super) struct FrameStorage {
 
 #[must_use = "release the temporary storage after the ACVM frame is dropped"]
 pub(super) struct FrameReservation {
-    temporary: usize,
+    temporary: TemporaryStorage,
 }
+
+#[must_use = "release the reservation after the temporary storage is dropped"]
+pub(super) struct TemporaryStorage(usize);
 
 pub(super) struct WitnessStorageBudget {
     limit: usize,
@@ -45,14 +48,23 @@ impl WitnessStorageBudget {
         let used = bounded_sum(used, frame.insertions, self.limit)?;
         self.used = bounded_sum(used, frame.temporary, self.limit)?;
         Ok(FrameReservation {
-            temporary: frame.temporary,
+            temporary: TemporaryStorage(frame.temporary),
         })
     }
 
     pub(super) fn leave(&mut self, reservation: FrameReservation) -> Result<(), WitnessError> {
+        self.release(reservation.temporary)
+    }
+
+    pub(super) fn reserve(&mut self, units: usize) -> Result<TemporaryStorage, WitnessError> {
+        self.used = bounded_sum(self.used, units, self.limit)?;
+        Ok(TemporaryStorage(units))
+    }
+
+    pub(super) fn release(&mut self, reservation: TemporaryStorage) -> Result<(), WitnessError> {
         self.used = self
             .used
-            .checked_sub(reservation.temporary)
+            .checked_sub(reservation.0)
             .ok_or(STORAGE_EXCEEDED)?;
         Ok(())
     }

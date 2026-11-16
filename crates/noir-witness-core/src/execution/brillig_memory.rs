@@ -12,11 +12,19 @@ use super::budget::bounded_sum;
 // The pinned witness fixtures use 42 slots at peak. Reserve room for
 // other witness-dependent paths while bounding each copy and memory write.
 pub(super) const MAX_BRILLIG_SLOTS: usize = 512;
+// This stack contains return addresses, separate from Brillig field memory.
+pub(super) const MAX_BRILLIG_CALL_DEPTH: usize = 64;
+// In addition to the VM stack, a failed step can hold three traces with the
+// current instruction appended: the VM status, its clone, and ACVM locations.
+// CalldataCopy materializes one slice alongside calldata and VM memory.
+pub(super) const BRILLIG_STORAGE_UNITS: usize =
+    3 * MAX_BRILLIG_SLOTS + MAX_BRILLIG_CALL_DEPTH + 3 * (MAX_BRILLIG_CALL_DEPTH + 1);
 const STACK_POINTER: MemoryAddress = MemoryAddress::Direct(0);
 
 #[derive(Default)]
 pub(super) struct BrilligMemory {
     stack_pointer: u32,
+    call_depth: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,9 +33,15 @@ pub(super) enum StackPointerWrite {
     Direct,
 }
 
+#[derive(Clone, Copy)]
+enum CallStackChange {
+    Push,
+    Pop,
+}
+
 impl BrilligMemory {
     pub(super) fn preflight(
-        &self,
+        &mut self,
         opcode: &Opcode<FieldElement>,
         initialized_slots: usize,
         read_u32: impl Fn(usize) -> Option<u32>,
@@ -117,9 +131,9 @@ impl BrilligMemory {
                 self.slots(&[*condition])?;
                 return Ok(StackPointerWrite::Unchanged);
             }
-            Opcode::Jump { .. } | Opcode::Call { .. } | Opcode::Return => {
-                return Ok(StackPointerWrite::Unchanged);
-            }
+            Opcode::Jump { .. } => return Ok(StackPointerWrite::Unchanged),
+            Opcode::Call { .. } => return self.change_call_depth(CallStackChange::Push),
+            Opcode::Return => return self.change_call_depth(CallStackChange::Pop),
             Opcode::ForeignCall { .. } => {
                 // The VM copies the input arrays before reporting a pending
                 // call. Decline the operation before that work can occur.
@@ -139,6 +153,23 @@ impl BrilligMemory {
         } else {
             StackPointerWrite::Unchanged
         })
+    }
+
+    fn change_call_depth(
+        &mut self,
+        change: CallStackChange,
+    ) -> Result<StackPointerWrite, WitnessError> {
+        self.call_depth = match change {
+            CallStackChange::Push => bounded_sum(self.call_depth, 1, MAX_BRILLIG_CALL_DEPTH)?,
+            CallStackChange::Pop => self.call_depth.checked_sub(1).ok_or(WitnessError::new(
+                WitnessErrorReason::CircuitExecutionFailed,
+            ))?,
+        };
+        Ok(StackPointerWrite::Unchanged)
+    }
+
+    pub(super) const fn call_depth(&self) -> usize {
+        self.call_depth
     }
 
     pub(super) fn observe_write(

@@ -24,8 +24,8 @@ use reallyme_zk_api::circuits::{ZkCircuitFamily, ZkCircuitRef, ZkCircuitStage};
 use zeroize::Zeroizing;
 
 use super::super::{
-    acir_resources::admit_program, parse_program_artifact, AdmittedAbi, ExecutionBudget,
-    ProgramExecutor,
+    acir_resources::admit_program, brillig_memory::MAX_BRILLIG_CALL_DEPTH, parse_program_artifact,
+    AdmittedAbi, ExecutionBudget, ProgramExecutor,
 };
 use super::{
     all_circuits_v1_fixture_root_from_env, calling_circuit, empty_returning_circuit,
@@ -87,6 +87,7 @@ fn brillig_budget_spans_calls_and_includes_finalizing_each_stop() -> Result<(), 
         .execute(initial_witness(7))?;
     assert_eq!(stack.length(), 1);
     assert_eq!(exact.remaining(), (0, 0));
+    assert_eq!(exact.storage.used(), 2);
 
     let mut short = ExecutionBudget::new(4, 5);
     let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short, ())
@@ -109,6 +110,65 @@ fn brillig_budget_stops_a_repeated_jump() {
         Some(WitnessErrorReason::ExecutionBudgetExceeded)
     );
     assert_eq!(budget.remaining(), (0, 0));
+}
+
+#[test]
+fn brillig_call_depth_limit_admits_exactly_the_bounded_stack() -> Result<(), WitnessError> {
+    for depth in [MAX_BRILLIG_CALL_DEPTH, MAX_BRILLIG_CALL_DEPTH + 1] {
+        let length = MemoryAddress::direct(0);
+        let mut code = vec![
+            BrilligOpcode::Const {
+                destination: length,
+                bit_size: BitSize::Integer(IntegerBitSize::U32),
+                value: FieldElement::from(0_u128),
+            },
+            BrilligOpcode::Call { location: 3 },
+            BrilligOpcode::Stop {
+                return_data: HeapVector {
+                    pointer: length,
+                    size: length,
+                },
+            },
+        ];
+        // Each nested function calls the next and then returns to its
+        // caller. The innermost return restores every saved address.
+        for _ in 1..depth {
+            let location = code.len().checked_add(2).ok_or_else(test_failure)?;
+            code.extend([BrilligOpcode::Call { location }, BrilligOpcode::Return]);
+        }
+        code.push(BrilligOpcode::Return);
+        let program = brillig_program(code);
+        let mut peaks = ResourcePeaks::default();
+        let mut budget = ExecutionBudget::new(2, 256);
+        let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, &mut peaks)
+            .execute(initial_witness(7));
+        assert_eq!(peaks.brillig_call_depth, MAX_BRILLIG_CALL_DEPTH);
+        assert_eq!(budget.storage.used(), 2);
+        if depth == MAX_BRILLIG_CALL_DEPTH {
+            assert_eq!(result?.length(), 1);
+        } else {
+            assert_eq!(
+                result.err().map(|error| error.reason),
+                Some(WitnessErrorReason::ExecutionMemoryLimitExceeded)
+            );
+            assert!(budget.remaining().1 > 0);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn brillig_return_with_no_caller_is_rejected_without_resuming_acir() {
+    let program = brillig_program(vec![BrilligOpcode::Return]);
+    let mut budget = ExecutionBudget::new(2, 2);
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut budget, ())
+        .execute(initial_witness(7));
+    assert_eq!(
+        result.err().map(|error| error.reason),
+        Some(WitnessErrorReason::CircuitExecutionFailed)
+    );
+    assert_eq!(budget.remaining(), (1, 1));
+    assert_eq!(budget.storage.used(), 2);
 }
 
 #[test]
@@ -265,8 +325,13 @@ fn measure_fixture(
     }
     assert!(retained_units <= peaks.witness_storage_units);
     let remaining = budget.remaining();
-    writeln!(io::stdout(), "Peak Brillig slots: {}", peaks.brillig_slots)
-        .map_err(|_| test_failure())?;
+    writeln!(
+        io::stdout(),
+        "Peak Brillig slots: {}, peak Brillig call depth: {}",
+        peaks.brillig_slots,
+        peaks.brillig_call_depth
+    )
+    .map_err(|_| test_failure())?;
     writeln!(
         io::stdout(),
         "Initial ABI fields: {initial_fields}, final retained ACVM units: {retained_units}, peak reserved ACVM storage units: {}",

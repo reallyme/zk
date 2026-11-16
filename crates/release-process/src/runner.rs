@@ -12,11 +12,13 @@
 
 use std::{
     ffi::OsStr,
-    io::Read,
-    process::{Command, Stdio},
-    thread,
+    io,
+    process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::os::unix::process::CommandExt;
 
 use crate::process::crs_identity::require_modern_crs_identity;
 use crate::{ReleaseCommand, ReleaseProcessError, ReleaseProcessErrorReason, ReleaseTool};
@@ -25,7 +27,15 @@ use crate::{ReleaseCommand, ReleaseProcessError, ReleaseProcessErrorReason, Rele
 pub const MAX_RELEASE_TOOL_VERSION_OUTPUT_BYTES: usize = 4 * 1024;
 const RELEASE_PROCESS_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const RELEASE_PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const VERSION_OUTPUT_PROBE_BYTES: usize = MAX_RELEASE_TOOL_VERSION_OUTPUT_BYTES + 1;
 const ALLOWED_ENVIRONMENT: &[&str] = &["PATH", "TMPDIR"];
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[path = "runner/process_group.rs"]
+mod process;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[path = "runner/direct_child.rs"]
+mod process;
 
 /// Non-debuggable bounded output returned by a process runner.
 pub struct ReleaseProcessOutput {
@@ -66,86 +76,9 @@ impl ReleaseProcessRunner for SystemReleaseProcessRunner {
             process.current_dir(directory);
         }
         process.stdin(Stdio::null()).stderr(Stdio::null());
-        process.stdout(if command.capture_stdout {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        });
-
-        let mut child = process
-            .spawn()
-            .map_err(|error| process_io(command, error))?;
-        let stdout_reader = if command.capture_stdout {
-            let limit = u64::try_from(MAX_RELEASE_TOOL_VERSION_OUTPUT_BYTES)
-                .map_err(|_| {
-                    ReleaseProcessError::new(ReleaseProcessErrorReason::VersionOutputTooLarge(
-                        command.tool,
-                    ))
-                })?
-                .checked_add(1)
-                .ok_or(ReleaseProcessError::new(
-                    ReleaseProcessErrorReason::VersionOutputTooLarge(command.tool),
-                ))?;
-            let pipe = child.stdout.take().ok_or(ReleaseProcessError::new(
-                ReleaseProcessErrorReason::ProcessIo {
-                    tool: command.tool,
-                    operation: command.operation,
-                    kind: std::io::ErrorKind::BrokenPipe,
-                },
-            ))?;
-            Some(thread::spawn(move || {
-                let mut stdout = Vec::new();
-                stdout
-                    .try_reserve_exact(MAX_RELEASE_TOOL_VERSION_OUTPUT_BYTES)
-                    .map_err(|_| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
-                pipe.take(limit).read_to_end(&mut stdout)?;
-                Ok::<Vec<u8>, std::io::Error>(stdout)
-            }))
-        } else {
-            None
-        };
-
-        let deadline =
-            Instant::now()
-                .checked_add(RELEASE_PROCESS_TIMEOUT)
-                .ok_or(ReleaseProcessError::new(
-                    ReleaseProcessErrorReason::ProcessTimedOut {
-                        tool: command.tool,
-                        operation: command.operation,
-                    },
-                ))?;
-        let status = loop {
-            if let Some(status) = child
-                .try_wait()
-                .map_err(|error| process_io(command, error))?
-            {
-                break status;
-            }
-            if Instant::now() >= deadline {
-                child.kill().map_err(|error| process_io(command, error))?;
-                let _status = child.wait().map_err(|error| process_io(command, error))?;
-                return Err(ReleaseProcessError::new(
-                    ReleaseProcessErrorReason::ProcessTimedOut {
-                        tool: command.tool,
-                        operation: command.operation,
-                    },
-                ));
-            }
-            thread::sleep(RELEASE_PROCESS_POLL_INTERVAL);
-        };
-        let stdout = match stdout_reader {
-            Some(reader) => reader
-                .join()
-                .map_err(|_| {
-                    ReleaseProcessError::new(ReleaseProcessErrorReason::ProcessIo {
-                        tool: command.tool,
-                        operation: command.operation,
-                        kind: std::io::ErrorKind::Other,
-                    })
-                })?
-                .map_err(|error| process_io(command, error))?,
-            None => Vec::new(),
-        };
+        let (status, stdout) =
+            process::run(process, command.capture_stdout, RELEASE_PROCESS_TIMEOUT)
+                .map_err(|error| process_io(command, error))?;
         if stdout.len() > MAX_RELEASE_TOOL_VERSION_OUTPUT_BYTES {
             return Err(ReleaseProcessError::new(
                 ReleaseProcessErrorReason::VersionOutputTooLarge(command.tool),
@@ -163,7 +96,28 @@ impl ReleaseProcessRunner for SystemReleaseProcessRunner {
     }
 }
 
+fn spawn(mut process: Command) -> io::Result<Child> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    process.process_group(0);
+    // Consume Command so it cannot retain a copy of the child's stdout.
+    process.spawn()
+}
+
+fn time_left(deadline: Instant) -> io::Result<Duration> {
+    let now = Instant::now();
+    if now >= deadline {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(deadline.duration_since(now))
+}
+
 fn process_io(command: &ReleaseCommand, error: std::io::Error) -> ReleaseProcessError {
+    if error.kind() == std::io::ErrorKind::TimedOut {
+        return ReleaseProcessError::new(ReleaseProcessErrorReason::ProcessTimedOut {
+            tool: command.tool,
+            operation: command.operation,
+        });
+    }
     ReleaseProcessError::new(ReleaseProcessErrorReason::ProcessIo {
         tool: command.tool,
         operation: command.operation,

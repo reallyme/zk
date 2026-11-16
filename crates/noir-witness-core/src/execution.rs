@@ -27,7 +27,7 @@ mod initial_witness;
 mod witness_storage;
 
 use self::artifact::parse_program_artifact;
-use self::brillig_memory::BrilligMemory;
+use self::brillig_memory::{BrilligMemory, BRILLIG_STORAGE_UNITS};
 use self::budget::ExecutionBudget;
 use self::initial_witness::{AdmittedAbi, InitialWitness};
 use self::witness_storage::FrameStorage;
@@ -83,14 +83,14 @@ fn execute_pinned_program(
 }
 
 trait ExecutionObserver {
-    fn observe_brillig_slots(&mut self, slots: impl FnOnce() -> usize);
+    fn observe_brillig_storage(&mut self, usage: impl FnOnce() -> (usize, usize));
     fn observe_witness_storage(&mut self, units: usize);
 }
 
 // Production uses a zero-sized observer. The Brillig measurement is lazy so
 // the executor only reads the post-step memory length when it is requested.
 impl ExecutionObserver for () {
-    fn observe_brillig_slots(&mut self, _: impl FnOnce() -> usize) {}
+    fn observe_brillig_storage(&mut self, _: impl FnOnce() -> (usize, usize)) {}
 
     fn observe_witness_storage(&mut self, _: usize) {}
 }
@@ -250,19 +250,35 @@ impl<'a, Observer: ExecutionObserver> ProgramExecutor<'a, Observer> {
             .opcodes()
             .get(acvm.instruction_pointer())
             .ok_or(execution_failed)?;
-        let bytecode = match opcode {
-            Opcode::BrilligCall { id, .. } => self
-                .program
-                .unconstrained_functions
-                .get(id.as_usize())
-                .map(|function| function.bytecode.as_slice()),
-            _ => None,
+        let Opcode::BrilligCall { id, .. } = opcode else {
+            return self.budget.acir.run(|| acvm.solve_opcode());
         };
+        let bytecode = &self
+            .program
+            .unconstrained_functions
+            .get(id.as_usize())
+            .ok_or(execution_failed)?
+            .bytecode;
+        // step_into_brillig constructs calldata. Reserve before dispatch,
+        // including when the VM later discovers the predicate skips the call.
+        let reservation = self.budget.storage.reserve(BRILLIG_STORAGE_UNITS)?;
+        self.observer
+            .observe_witness_storage(self.budget.storage.used());
+        let result = self.solve_brillig_call(acvm, bytecode);
+        self.budget.storage.release(reservation)?;
+        result
+    }
+
+    fn solve_brillig_call(
+        &mut self,
+        acvm: &mut WitnessVm<'a>,
+        bytecode: &[BrilligOpcode<FieldElement>],
+    ) -> Result<ACVMStatus<FieldElement>, WitnessError> {
+        let execution_failed = WitnessError::new(WitnessErrorReason::CircuitExecutionFailed);
         let mut solver = match self.budget.acir.run(|| acvm.step_into_brillig())? {
             StepResult::Status(status) => return Ok(status),
             StepResult::IntoBrillig(solver) => solver,
         };
-        let bytecode = bytecode.ok_or(execution_failed)?;
         let mut memory = BrilligMemory::default();
         loop {
             let program_counter = solver.program_counter();
@@ -271,12 +287,17 @@ impl<'a, Observer: ExecutionObserver> ProgramExecutor<'a, Observer> {
                 let write = memory.preflight(opcode, solver.get_memory().len(), |index| {
                     read_brillig_u32(&solver, index)
                 })?;
+                // This boundary returns a payload-free error. Executing Trap
+                // would ask ACVM to decode private data we immediately discard.
+                if matches!(opcode, BrilligOpcode::Trap { .. }) {
+                    return Err(execution_failed);
+                }
                 let status = solver.step().map_err(|_| execution_failed)?;
                 memory.observe_write(write, || read_brillig_u32(&solver, 0));
                 Ok::<_, WitnessError>(status)
             })??;
             self.observer
-                .observe_brillig_slots(|| solver.get_memory().len());
+                .observe_brillig_storage(|| (solver.get_memory().len(), memory.call_depth()));
             match status {
                 BrilligSolverStatus::InProgress => {}
                 BrilligSolverStatus::ForeignCallWait(_) => {

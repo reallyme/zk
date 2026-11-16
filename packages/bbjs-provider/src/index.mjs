@@ -229,7 +229,13 @@ class ReallyMeZkBbjsUltraHonkBackend {
     this.#artifactPin = artifactPin;
     this.#apiOptions = apiOptions;
     this.#limits = limits;
-    this.#state = { api: undefined, opening: undefined, destroyed: false };
+    this.#state = {
+      api: undefined,
+      opening: undefined,
+      closing: undefined,
+      cleanupFailure: undefined,
+      destroyed: false,
+    };
     Object.freeze(this);
   }
 
@@ -257,6 +263,9 @@ class ReallyMeZkBbjsUltraHonkBackend {
     if (digest.value !== this.#artifactPin.acirBytecodeSha256) {
       return errorResult(ReallyMeZkBbjsErrorReason.ArtifactMismatch);
     }
+    if (state.destroyed) {
+      return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
+    }
     let api;
     try {
       api = await this.#Barretenberg.new(this.#apiOptions);
@@ -264,13 +273,24 @@ class ReallyMeZkBbjsUltraHonkBackend {
       state.opening = undefined;
       return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
     }
+    if (state.destroyed) {
+      // The shared close operation waits for opening and owns this instance.
+      state.api = api;
+      return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
+    }
     try {
       const backend = new this.#UltraHonkBackend(this.#acirBytecode, api);
       state.api = api;
       return successResult(backend);
     } catch {
+      // Keep opening in flight until cleanup finishes so a retry cannot
+      // create a second instance while the first is still being destroyed.
+      const cleanup = await destroyApi(api);
+      if (!cleanup.success) {
+        state.cleanupFailure = cleanup;
+        state.destroyed = true;
+      }
       state.opening = undefined;
-      await destroyApi(api);
       return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
     }
   }
@@ -291,10 +311,16 @@ class ReallyMeZkBbjsUltraHonkBackend {
       if (!backend.success) {
         return backend;
       }
+      if (this.#state.destroyed) {
+        return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
+      }
       const proofData = await backend.value.generateProof(
         witnessForBackend,
         PRODUCTION_BACKEND_OPTIONS,
       );
+      if (this.#state.destroyed) {
+        return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
+      }
       return validateProofData(
         proofData,
         this.#limits.maxProofBytes,
@@ -323,6 +349,9 @@ class ReallyMeZkBbjsUltraHonkBackend {
       if (!backend.success) {
         return backend;
       }
+      if (this.#state.destroyed) {
+        return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
+      }
       const verified = await backend.value.verifyProof(
         Object.freeze({
           proof: proofForBackend,
@@ -330,6 +359,9 @@ class ReallyMeZkBbjsUltraHonkBackend {
         }),
         PRODUCTION_BACKEND_OPTIONS,
       );
+      if (this.#state.destroyed) {
+        return errorResult(ReallyMeZkBbjsErrorReason.BackendFailure);
+      }
       // Rejection is a typed failure, so `success` alone never admits a proof.
       if (verified !== true) {
         return errorResult(ReallyMeZkBbjsErrorReason.InvalidProof);
@@ -344,7 +376,17 @@ class ReallyMeZkBbjsUltraHonkBackend {
 
   async destroy() {
     const state = this.#state;
-    state.destroyed = true;
+    if (state.closing === undefined) {
+      state.destroyed = true;
+      // Publish the close operation before entering the peer's destroy code.
+      // All callers must observe the same completion or typed failure.
+      state.closing = Promise.resolve().then(() => this.#close());
+    }
+    return await state.closing;
+  }
+
+  async #close() {
+    const state = this.#state;
     if (state.opening !== undefined) {
       await state.opening;
     }
@@ -352,18 +394,19 @@ class ReallyMeZkBbjsUltraHonkBackend {
     state.api = undefined;
     state.opening = undefined;
     if (api === undefined) {
-      return successResult(undefined);
+      return state.cleanupFailure ?? successResult(undefined);
     }
     return await destroyApi(api);
   }
 }
 
 async function destroyApi(api) {
-  if (!isObject(api) || typeof api.destroy !== "function") {
-    return errorResult(ReallyMeZkBbjsErrorReason.DestroyFailed);
-  }
   try {
-    await api.destroy();
+    const destroy = isObject(api) ? api.destroy : undefined;
+    if (typeof destroy !== "function") {
+      return errorResult(ReallyMeZkBbjsErrorReason.DestroyFailed);
+    }
+    await Reflect.apply(destroy, api, []);
     return successResult(undefined);
   } catch {
     return errorResult(ReallyMeZkBbjsErrorReason.DestroyFailed);

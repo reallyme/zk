@@ -4,13 +4,60 @@
 
 use acir::brillig::{HeapVector, MemoryAddress, Opcode};
 
-use super::{BrilligMemory, StackPointerWrite, WitnessErrorReason as Reason, MAX_BRILLIG_SLOTS};
+use super::{
+    BrilligMemory, CallStackChange, StackPointerWrite, WitnessErrorReason as Reason,
+    MAX_BRILLIG_CALL_DEPTH, MAX_BRILLIG_SLOTS,
+};
+
+#[kani::proof]
+fn call_and_return_preserve_the_stack_bound_before_dispatch() {
+    let depth: usize = kani::any();
+    let call: bool = kani::any();
+    kani::assume(depth <= MAX_BRILLIG_CALL_DEPTH);
+    let mut memory = BrilligMemory {
+        call_depth: depth,
+        ..BrilligMemory::default()
+    };
+    let change = if call {
+        CallStackChange::Push
+    } else {
+        CallStackChange::Pop
+    };
+    let decision = memory.change_call_depth(change);
+    match decision {
+        Ok(_) if call => {
+            assert!(depth < MAX_BRILLIG_CALL_DEPTH);
+            assert_eq!(memory.call_depth(), depth + 1);
+        }
+        Ok(_) => {
+            assert!(depth > 0);
+            assert_eq!(memory.call_depth(), depth - 1);
+        }
+        Err(error) if call => {
+            assert_eq!(depth, MAX_BRILLIG_CALL_DEPTH);
+            assert_eq!(error.reason, Reason::ExecutionMemoryLimitExceeded);
+            assert_eq!(memory.call_depth(), depth);
+        }
+        Err(error) => {
+            assert_eq!(depth, 0);
+            assert_eq!(error.reason, Reason::CircuitExecutionFailed);
+            assert_eq!(memory.call_depth(), depth);
+        }
+    }
+    assert!(memory.call_depth() <= MAX_BRILLIG_CALL_DEPTH);
+    kani::cover!(call && depth == MAX_BRILLIG_CALL_DEPTH && decision.is_err());
+    kani::cover!(!call && depth == MAX_BRILLIG_CALL_DEPTH && decision.is_ok());
+    kani::cover!(!call && depth == 0 && decision.is_err());
+}
 
 #[kani::proof]
 fn calldata_copy_requires_both_complete_spans_to_fit() {
     let (stack_pointer, destination, offset, count): (u32, u32, u32, u32) = kani::any();
     let relative: bool = kani::any();
-    let memory = BrilligMemory { stack_pointer };
+    let mut memory = BrilligMemory {
+        stack_pointer,
+        ..BrilligMemory::default()
+    };
     let opcode = Opcode::CalldataCopy {
         destination_address: if relative {
             MemoryAddress::Relative(destination)
@@ -45,7 +92,7 @@ fn calldata_copy_requires_both_complete_spans_to_fit() {
 fn indirect_store_checks_the_pointed_to_slot_before_dispatch() {
     let pointer: u32 = kani::any();
     let typed: bool = kani::any();
-    let memory = BrilligMemory::default();
+    let mut memory = BrilligMemory::default();
     let result = memory
         .preflight(
             &Opcode::Store {
@@ -85,6 +132,7 @@ fn stack_pointer_cache_changes_only_on_a_direct_typed_write() {
     };
     let mut memory = BrilligMemory {
         stack_pointer: starting,
+        ..BrilligMemory::default()
     };
     let mut observed = false;
     memory.observe_write(write, || {

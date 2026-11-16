@@ -15,7 +15,7 @@ both guarantees and an authenticated verification key.
 | P0 | Release evidence | Qualify a reviewed release in the hosted workflow. Require constraint evidence, regenerated verification keys, cross-verified linked proofs, and replay of every shipped verification case for the same index. Compare phase timings, harness durations, and suite wall times from cold hosted runs with the configured limits. |
 | P1 | Encodings and domain separation | Extend the parser and metadata proofs to the remaining exported protobuf codecs. Requalify the [checked wire routes](#canonical-exact-protobuf-admission) when the generator or primitive contracts change. For new transcript versions, check distinct frames and identify intentional reuse against each consumer's compiled constraints. |
 | P1 | Privacy boundaries | Extend the [baseline](#baseline-presentation-observations), [status-qualified](#status-qualified-presentation-observations), [prepared](#prepared-presentation-observations), and [common-root](#common-root-presentation-observations) comparisons across the remaining managed SDK exports. Compare typed error outcomes and diagnostics for every supported disclosure mode. Check one-time key freshness, role separation, and shared-status policy. Model repeated presentations with explicit issuer, verifier, and status observations and state which observers may share records. Relate the symbolic observations to actual exports before making an unlinkability claim. |
-| P1 | Verification resource bounds and deadlines | Extend the [witness storage reservations](#acvm-witness-storage-across-frames) and [compiled artifact limits](#compiled-artifact-expansion-limits) with bounds on aggregate upstream heap use. Characterize Brillig costs across valid witness-dependent paths. Bound linked prover execution. Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
+| P1 | Verification resource bounds and deadlines | Establish an allocator-byte bound for the pinned upstream witness and artifact implementations. Extend the Brillig cost measurements to additional witness-dependent paths. Isolate linked prover calls for [hard deadlines](#release-process-and-linked-prover-deadlines). Measure queueing, asset access, decoding, linked verification, and commit with cold assets and deployment concurrency. Exercise cancellation at each boundary and check capacity recovery, commit uniqueness, and authenticated receipt lookup under the configured expiry and retry policy. |
 | P2 | FFI and SDK contracts | Extend the [native handoff and ownership checks](#native-response-buffer-ownership) to remaining SDK result and partial-failure paths. Extend [WebAssembly vector checks](#javascript-and-webassembly-release-vectors) to remaining SDK exports. Check erasure at destruction for buffers whose allocator and lifetime are under the repository's control. |
 
 When closing a statement obligation, record the exact verifier decision
@@ -3359,6 +3359,12 @@ The JavaScript adapter tests observe the caller's witness and the backend's
 copies when the injected prover or verifier throws after receiving input.
 The adapter clears the consumed witness and both backend copies and returns
 only the typed backend failure. The caller retains its original proof.
+Concurrent teardown waits for the same destruction outcome, including when
+the underlying instance opens after teardown begins. A failed cleanup
+during construction closes the adapter and preserves the typed destruction
+failure. In-flight operations that settle after teardown return a typed
+backend failure and clear their input copies. These tests cover buffers
+owned by the adapter and operations whose peer promise settles.
 
 The optional `bb.js` adapter verified all 42 linked `0.3.2` circuit fixtures
 using the pinned `6.0.0` WebAssembly runtime in Node. The same checks passed
@@ -3705,12 +3711,21 @@ memory write, initialization, or range check adds none. The reviewed
 black boxes use their declared outputs. Brillig and ACIR calls use the
 declared destination widths, including the skipped-call zero writes.
 The reservation charges these potential writes even when they reuse an
-existing witness. Brillig's active memory has its own operand limits.
+existing witness. Before dispatching a Brillig call, the executor reserves
+1,795 temporary units from the same budget. The reservation covers 512 VM
+slots, 512 calldata fields, 512 temporary copy values, 64 return addresses,
+and three error traces of at most 65 entries. The trace count accounts for
+the pinned VM's status, its clone, and the locations created by ACVM.
+The trace limit follows from checking each push and pop before upstream
+dispatch. The memory guard returns a typed error before a 65th push or an
+unmatched return. The executor checks trap spans and returns its typed
+execution error before the VM can materialize a private trap payload.
+Brillig's reservation is released after the solver is dropped, including
+when dispatch skips the call or returns a failure.
 
-Executor tests observe reserved storage after each admitted frame and Brillig
-memory after each successful step. The tests accumulate the peaks. Production
-uses a zero-sized observer that leaves the post-step Brillig memory probe
-unevaluated.
+Executor tests record peak shared reservations, initialized Brillig slots,
+and Brillig call depth. Production uses a zero-sized observer that leaves
+the post-step Brillig probes unevaluated.
 
 Kani checks admission over symbolic 16-bit storage costs, preservation of
 the budget on rejection, and reclamation after a frame exits. An 8-bit
@@ -3719,13 +3734,19 @@ checked-sum proof covers every `usize` value. An isolated mutation that
 released a retained stack entry failed the sibling proof. Separate harnesses
 check initial ABI array widths and the value count for arrays of empty
 structures. Native tests compare declared ABI widths with real encoding
-and exercise the exact shared budget and first excess through the ACVM. The corpus gate
-compares the final Nargo witness stacks and checks that all retained
-fields and frame records fit the reservation. The 46 canonical artifacts
-used at most 1,806 initial fields, retained at most 90,408 fields and one
-frame record, and reserved at most 106,658 units. These are logical counts.
-Allocator capacities, raw TOML parsing, and erasure of upstream data
-require separate evidence.
+and exercise the exact shared budget and first excess through the ACVM.
+Two further Kani harnesses check the Brillig call/return transition and
+shared storage admission with a live caller and retained child. Native
+tests exercise 64 nested calls followed by returns, the rejected 65th
+call, an unmatched return, and shared-budget exhaustion before the VM is
+constructed. Across all 46 canonical fixtures, the final stacks match
+Nargo, peak Brillig memory is 42 slots, and no Brillig instruction pushes
+a return address. The fixtures use at most 1,806 initial fields, retain
+at most 90,408 fields and one frame record, and reserve at most 108,453
+units. The alternate status and lineage fixtures also match Nargo in both
+lanes. Logical counts cover the named execution structures. Allocator
+capacity and transient reallocation, artifact and TOML decoding, opaque
+primitive scratch space, and upstream erasure require separate evidence.
 
 ### Compiled artifact expansion limits
 
@@ -3848,6 +3869,31 @@ Four contexts doubled p95 dispatch time compared with two and sustained
 similar throughput. The measurements cover the warmed common-root workload
 in one process. A deployment deadline also depends on its worker pool,
 request mix, cold artifact access, and competing proof work.
+
+### Release process and linked prover deadlines
+
+On Linux and macOS, the release runner starts each pinned tool in a
+separate process group. The same monotonic deadline covers waiting for
+the tool and draining its bounded version output. The runner rechecks
+the deadline before returning a tool result. On timeout, it signals the
+group with `SIGKILL` and reaps the direct child. Keeping the group leader
+waitable until signaling prevents reuse of its process ID during cleanup.
+Native regressions exercise a live child, an exited child whose descendant
+still holds stdout open, and the exact version output size boundary. A
+proof-cycle regression checks that a timeout disqualifies even a full
+set of emitted files and that a fresh cycle requires an empty directory.
+The guarantee assumes the kernel schedules the supervisor and the pinned
+tools keep their descendants in the original group. Other targets use
+direct-child termination and bounded waiting for the version reader.
+
+The linked proving backend enters one synchronous Barretenberg call while
+holding process-global CRS state. The pinned ABI has no cancellation
+operation. A hard production deadline requires a separately supervised
+process linked against the same ABI. That boundary needs bounded private
+request transfer, deadline enforcement before accepting a result, process
+cleanup before reusing a worker slot, and cross-verification under the
+original artifact pins. The release process supervision does not enclose
+the linked call used by native SDKs.
 
 ## Kani execution limits
 

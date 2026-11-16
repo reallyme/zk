@@ -3,6 +3,46 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use super::{FrameStorage, WitnessStorageBudget, STORAGE_EXCEEDED};
+use crate::execution::brillig_memory::BRILLIG_STORAGE_UNITS;
+
+#[kani::proof]
+fn brillig_reservation_shares_live_and_retained_acir_storage() {
+    let (limit, scratch, retained): (u16, u16, u16) = kani::any();
+    let limit = usize::from(limit);
+    let scratch = usize::from(scratch);
+    let retained = usize::from(retained);
+    let overlap = 2 + scratch + retained;
+    kani::assume(overlap <= limit);
+    let mut budget = WitnessStorageBudget::new(limit);
+    let parent = budget
+        .enter(
+            0,
+            FrameStorage {
+                insertions: 0,
+                temporary: scratch,
+            },
+        )
+        .unwrap();
+    let finished_child = budget.enter(retained, FrameStorage::default()).unwrap();
+    budget.leave(finished_child).unwrap();
+    let reservation = budget.reserve(BRILLIG_STORAGE_UNITS);
+    assert_eq!(
+        reservation.is_ok(),
+        overlap + BRILLIG_STORAGE_UNITS <= limit
+    );
+    match reservation {
+        Ok(token) => {
+            assert_eq!(budget.used(), overlap + BRILLIG_STORAGE_UNITS);
+            budget.release(token).unwrap();
+        }
+        Err(error) => assert_eq!(error, STORAGE_EXCEEDED),
+    }
+    assert_eq!(budget.used(), overlap);
+    budget.leave(parent).unwrap();
+    assert_eq!(budget.used(), 2 + retained);
+    kani::cover!(scratch > 0 && retained > 0 && overlap + BRILLIG_STORAGE_UNITS == limit);
+    kani::cover!(scratch > 0 && retained > 0 && overlap + BRILLIG_STORAGE_UNITS == limit + 1);
+}
 
 #[kani::proof]
 fn admission_charges_existing_storage_and_releases_only_the_temporary_part() {

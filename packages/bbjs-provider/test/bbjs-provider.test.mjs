@@ -387,6 +387,129 @@ test("destroy releases the Barretenberg instance and ends backend use", async ()
   assert.equal(FakeBarretenberg.instances.length, 1);
 });
 
+test("concurrent destroy waits for a partially opened instance and shares its error", {
+  timeout: 5000,
+}, async () => {
+  resetFakes();
+  const opening = Promise.withResolvers();
+  const initialized = Promise.withResolvers();
+  const closing = Promise.withResolvers();
+  const closed = Promise.withResolvers();
+  let destroyCount = 0;
+  class PendingBarretenberg extends FakeBarretenberg {
+    static async new(options) {
+      opening.resolve();
+      await initialized.promise;
+      return new PendingBarretenberg(options);
+    }
+
+    async destroy() {
+      destroyCount += 1;
+      closing.resolve();
+      await closed.promise;
+    }
+  }
+
+  const runtime = await loadReallyMeZkBbjsRuntime({
+    loadBbjs: fakeModule(FakeUltraHonkBackend, PendingBarretenberg),
+  });
+  assert.equal(runtime.success, true);
+  const backend = runtime.value.createUltraHonkBackend(ACIR_BYTECODE, ARTIFACT_PIN);
+  assert.equal(backend.success, true);
+  const witness = new Uint8Array([9]);
+  const proof = backend.value.generateProof(witness);
+  await opening.promise;
+  const firstDestroy = backend.value.destroy();
+  initialized.resolve();
+  await closing.promise;
+  const secondDestroy = backend.value.destroy();
+  closed.reject(new globalThis.Error("destroy failed"));
+  const failure = { success: false, reason: ReallyMeZkBbjsErrorReason.DestroyFailed };
+  assert.deepEqual(await Promise.all([firstDestroy, secondDestroy]), [failure, failure]);
+  assert.deepEqual(await backend.value.destroy(), failure);
+  assert.deepEqual(await proof, {
+    success: false,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+  });
+  assert.deepEqual([...witness], [0]);
+  assert.equal(destroyCount, 1);
+  assert.equal(FakeUltraHonkBackend.instances.length, 0);
+});
+
+test("a prover or verifier result settling after destroy is discarded", {
+  timeout: 5000,
+}, async () => {
+  resetFakes();
+  const proving = Promise.withResolvers();
+  const verifying = Promise.withResolvers();
+  const completion = Promise.withResolvers();
+  class PendingProofBackend extends FakeUltraHonkBackend {
+    async generateProof(witness) {
+      proving.resolve(witness);
+      await completion.promise;
+      return validProofData();
+    }
+
+    async verifyProof(proofData) {
+      verifying.resolve(proofData.proof);
+      await completion.promise;
+      return true;
+    }
+  }
+  const runtime = await loadReallyMeZkBbjsRuntime({ loadBbjs: fakeModule(PendingProofBackend) });
+  assert.equal(runtime.success, true);
+  const backend = runtime.value.createUltraHonkBackend(ACIR_BYTECODE, ARTIFACT_PIN);
+  assert.equal(backend.success, true);
+  const callerWitness = new Uint8Array([9]);
+  const callerProof = validProofData();
+  const prove = backend.value.generateProof(callerWitness);
+  const verify = backend.value.verifyProof(callerProof);
+  const [borrowedWitness, borrowedProof] = await Promise.all([proving.promise, verifying.promise]);
+  assert.deepEqual(await backend.value.destroy(), { success: true, value: undefined });
+  completion.resolve();
+  const closed = { success: false, reason: ReallyMeZkBbjsErrorReason.BackendFailure };
+  assert.deepEqual(await Promise.all([prove, verify]), [closed, closed]);
+  assert.deepEqual([...callerWitness], [0]);
+  assert.deepEqual([...borrowedWitness], [0]);
+  assert.equal(borrowedProof.every((byte) => byte === 0), true);
+  assert.equal(callerProof.proof.every((byte) => byte === 7), true);
+});
+
+test("failed partial construction prevents reopening when its cleanup fails", async () => {
+  resetFakes();
+  class FailingBackend extends FakeUltraHonkBackend {
+    constructor(bytecode, api) {
+      super(bytecode, api);
+      throw new globalThis.Error("backend construction failed");
+    }
+  }
+  let opens = 0;
+  class UndestroyableBarretenberg extends FakeBarretenberg {
+    static async new(options) {
+      opens += 1;
+      return new UndestroyableBarretenberg(options);
+    }
+
+    async destroy() {
+      throw new globalThis.Error("destroy failed");
+    }
+  }
+  const runtime = await loadReallyMeZkBbjsRuntime({
+    loadBbjs: fakeModule(FailingBackend, UndestroyableBarretenberg),
+  });
+  assert.equal(runtime.success, true);
+  const backend = runtime.value.createUltraHonkBackend(ACIR_BYTECODE, ARTIFACT_PIN);
+  assert.equal(backend.success, true);
+  const unavailable = { success: false, reason: ReallyMeZkBbjsErrorReason.BackendFailure };
+  assert.deepEqual(await backend.value.verifyProof(validProofData()), unavailable);
+  assert.deepEqual(await backend.value.verifyProof(validProofData()), unavailable);
+  assert.deepEqual(await backend.value.destroy(), {
+    success: false,
+    reason: ReallyMeZkBbjsErrorReason.DestroyFailed,
+  });
+  assert.equal(opens, 1);
+});
+
 test("createReallyMeZkBbjsVerifier exposes a verifier-shaped SDK facade", async () => {
   resetFakes();
   const verifier = await createReallyMeZkBbjsVerifier({

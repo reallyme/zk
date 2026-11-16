@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use acir::{
+    brillig::Opcode as BrilligOpcode,
     circuit::{
         opcodes::{BlockId, BlockType},
         Opcode, Program,
@@ -12,13 +13,41 @@ use acir::{
 use bn254_blackbox_solver::Bn254BlackBoxSolver;
 
 use super::super::{
+    brillig_memory::BRILLIG_STORAGE_UNITS,
     witness_storage::{WitnessStorageBudget, STORAGE_EXCEEDED},
     ExecutionBudget, InitialWitness, ProgramExecutor,
 };
 use super::{
-    calling_circuit, empty_returning_circuit, initial_witness, ResourcePeaks, WitnessError,
-    WitnessErrorReason,
+    budget::brillig_program, calling_circuit, empty_returning_circuit, initial_witness,
+    ResourcePeaks, WitnessError, WitnessErrorReason,
 };
+
+#[test]
+fn brillig_reserves_storage_before_the_vm_can_be_constructed() {
+    let program = brillig_program(vec![BrilligOpcode::Jump { location: 0 }]);
+    // The initial field and its witness stack entry are still charged
+    // when ACVM reaches the Brillig opcode.
+    let mut short = ExecutionBudget::new(1, 1);
+    short.storage = WitnessStorageBudget::new(BRILLIG_STORAGE_UNITS + 1);
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut short, ())
+        .execute(initial_witness(7));
+    assert_eq!(result.err(), Some(STORAGE_EXCEEDED));
+    assert_eq!(short.remaining(), (1, 1));
+    assert_eq!(short.storage.used(), 2);
+
+    let mut exact = ExecutionBudget::new(1, 1);
+    exact.storage = WitnessStorageBudget::new(BRILLIG_STORAGE_UNITS + 2);
+    let mut peaks = ResourcePeaks::default();
+    let result = ProgramExecutor::new(&program, &Bn254BlackBoxSolver, &mut exact, &mut peaks)
+        .execute(initial_witness(7));
+    assert_eq!(
+        result.err().map(|error| error.reason),
+        Some(WitnessErrorReason::ExecutionBudgetExceeded)
+    );
+    assert_eq!(peaks.witness_storage_units, BRILLIG_STORAGE_UNITS + 2);
+    assert_eq!(exact.remaining(), (0, 0));
+    assert_eq!(exact.storage.used(), 2);
+}
 
 #[test]
 fn a_sibling_reuses_scratch_but_cannot_reuse_retained_witness_storage() -> Result<(), WitnessError>

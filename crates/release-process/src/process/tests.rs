@@ -104,6 +104,7 @@ impl ReleaseProcessRunner for RecordingRunner {
 struct MaterializingRunner {
     recording: RecordingRunner,
     output: PathBuf,
+    time_out_after_proof_write: bool,
 }
 
 impl MaterializingRunner {
@@ -111,6 +112,7 @@ impl MaterializingRunner {
         Self {
             recording: RecordingRunner::matching(),
             output,
+            time_out_after_proof_write: false,
         }
     }
 }
@@ -141,6 +143,14 @@ impl ReleaseProcessRunner for MaterializingRunner {
                     directory.join("public_inputs"),
                     vec![0_u8; public_input_len],
                 )?;
+                if self.time_out_after_proof_write {
+                    return Err(ReleaseProcessError::new(
+                        ReleaseProcessErrorReason::ProcessTimedOut {
+                            tool: command.tool(),
+                            operation: command.operation(),
+                        },
+                    ));
+                }
             }
             ReleaseToolOperation::Version
             | ReleaseToolOperation::Compile
@@ -532,6 +542,47 @@ fn proof_cycle_returns_only_outputs_accepted_by_the_pinned_verifier(
         ]
     );
     drop(completed);
+    fixture.cleanup()
+}
+
+#[test]
+fn a_prover_timeout_disqualifies_existing_output_from_the_cycle() -> Result<(), ReleaseProcessError>
+{
+    let fixture = Fixture::create()?;
+    let mut runner = MaterializingRunner::new(fixture.proof_cycle_output.clone());
+    runner.time_out_after_proof_write = true;
+    let process = PinnedReleaseProcess::try_new(runner, fixture.paths()?)?;
+    let paths = || {
+        ReleaseProofCyclePaths::try_new(
+            test_circuit_ref(),
+            &fixture.crs,
+            &fixture.bytecode,
+            &fixture.witness,
+            &fixture.proof_cycle_output,
+        )
+    };
+    assert_eq!(
+        process
+            .prove_and_verify(paths()?)
+            .err()
+            .map(|error| error.reason()),
+        Some(ReleaseProcessErrorReason::ProcessTimedOut {
+            tool: ReleaseTool::Barretenberg,
+            operation: ReleaseToolOperation::Prove,
+        })
+    );
+    assert!(fixture.proof_cycle_output.join("proof/proof").is_file());
+    assert!(process
+        .runner
+        .recording
+        .commands
+        .borrow()
+        .iter()
+        .all(|command| command.operation != ReleaseToolOperation::Verify));
+    assert_eq!(
+        paths().err().map(|error| error.reason()),
+        Some(ReleaseProcessErrorReason::InvalidPath)
+    );
     fixture.cleanup()
 }
 
