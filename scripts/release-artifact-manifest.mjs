@@ -12,8 +12,8 @@ export const mirrorRoot = resolve(process.env.REALLYME_ZK_R2_MIRROR_ROOT ?? join
 export const artifacts = [
   {
     path: "swiftpm/ReallyMeZKPlatformFFI.xcframework.zip",
-    remotePath: "swift/4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99/ReallyMeZKPlatformFFI.xcframework.zip",
-    sha256: "4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99",
+    remotePath: "swift/a32ef8ab17ccc6ef2b8f37a02922e5ae0f7609cbb50cb5ba97d33167f2768001/ReallyMeZKPlatformFFI.xcframework.zip",
+    sha256: "a32ef8ab17ccc6ef2b8f37a02922e5ae0f7609cbb50cb5ba97d33167f2768001",
     distribution: true,
     label: "SwiftPM binary target XCFramework",
   },
@@ -47,7 +47,7 @@ export const artifacts = [
   },
   {
     path: "android-platform-jni/arm64-v8a/libreallyme_zk_platform_jni.so",
-    sha256: "9f64dd7c05e2d1b13ec9c4a7a35a43fa54c0876f4510866b6d4da36bc41a9b80",
+    sha256: "6c0118c4593d9f87a389f7478e9196f0cdabffb62ba5516bd4cb108fee5742ce",
     distribution: false,
     label: "Android JNI library before AAR packaging",
   },
@@ -74,6 +74,13 @@ export const publishedArtifacts = [
     sha256: "60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341",
     distribution: true,
     label: "Published Swift 0.3.1 XCFramework",
+  },
+  {
+    path: "swiftpm/0.4.0/ReallyMeZKPlatformFFI.xcframework.zip",
+    remotePath: "swift/4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99/ReallyMeZKPlatformFFI.xcframework.zip",
+    sha256: "4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99",
+    distribution: true,
+    label: "Published Swift 0.4.0 XCFramework",
   },
 ];
 

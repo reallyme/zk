@@ -134,7 +134,7 @@ GPG signing key and sign the prepared files:
 ```
 
 The signing step verifies the prepared files and writes
-`build/maven/out/reallyme-maven-central-0.4.0.zip` for manual
+`build/maven/out/reallyme-maven-central-<version>.zip` for manual
 upload in the Central Portal.
 
 ### Local output layout and R2 upload

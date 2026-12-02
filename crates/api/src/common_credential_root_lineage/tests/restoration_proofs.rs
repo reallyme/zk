@@ -93,7 +93,7 @@ fn lineage_uses_original_inputs_and_only_first_opening() {
             assert!(ptr::eq(observed_root, material.root()));
             assert_eq!(observed_issuer, issuer);
             assert!(ptr::eq(observed_did, material.relationship_did()));
-            assert_eq!(observed_subject, subject);
+            assert!(observed_subject == subject);
             assert!(ptr::eq(observed_nonce, material.nonce()));
             if derivation_fails {
                 return Err(ZkCommonCredentialRootLineageError {

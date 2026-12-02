@@ -30,7 +30,7 @@ reviewed validator before dispatching untrusted operations.
 `reallyme-zk-api` and `reallyme-zk-proto` are independent leaf packages.
 `reallyme-zk-artifacts` is released only after the matching
 `reallyme-zk-api` version is visible from crates.io. All five approved packages
-share version `0.4.0`. Automated preflight and release require all five manifests
+share version `0.4.1`. Automated preflight and release require all five manifests
 to agree.
 
 ## Public API compatibility policy
@@ -294,12 +294,12 @@ mobile targets, and SDK packages remain additional ZK-specific gates.
 
 ## Candidate versions and previously published waves
 
-The next public Rust candidate is `0.4.0`. All five `0.3.2` packages are already
+The next public Rust candidate is `0.4.1`. All five `0.4.0` packages are
 published and immutable. The candidate requires fresh package archives and
-preflight evidence; a changed archive cannot reuse a published version or a
+preflight evidence. A changed archive cannot reuse a published version or a
 historical publication ledger.
 
-The Swift and Kotlin SDK version declarations also use `0.4.0`. Native archives
+The Swift and Kotlin SDK version declarations also use `0.4.1`. Native archives
 require matching source receipts, verified checksums and SDK preflight evidence
 on the reviewed source commit. Rust API compatibility alone does not qualify
 native SDK binaries.

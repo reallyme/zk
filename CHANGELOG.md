@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Fix compilation of the lineage restoration proof harness by checking subject
+  public key equality without requiring `Debug`.
+- Align the five public Rust crates and Swift/Kotlin SDK versions at `0.4.1`.
+
 ## 0.4.0
 
 - Migrate the shared sample fixture inventories to a protobuf contract with

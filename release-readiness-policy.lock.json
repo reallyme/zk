@@ -175,7 +175,7 @@
     {
       "path": "scripts/release-artifact-cache.test.mjs",
       "role": "artifact admission and authenticated transport tests",
-      "sha256": "e51d19cedc374ee3a2b858393ed69d1b74ce824ded9f7d6f0f19aa248e85ae00"
+      "sha256": "5a1ed4652fb75af7a8298d9ec2e4d2f8466afcabb49be877ddcfb15912d7421a"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
@@ -255,12 +255,12 @@
     {
       "path": "scripts/release-artifact-manifest.mjs",
       "role": "runtime artifact identities and canonical build paths",
-      "sha256": "81b48658a2b2d8a84ae2d759d8b2de54d741f1496b7e9828e801cba455bd5d39"
+      "sha256": "ac700d8d7b84cf1118c670f263ea679fa1855bc81fa9f5f65664e9fa6e9c65df"
     },
     {
       "path": "scripts/release-artifact-manifest.test.mjs",
       "role": "canonical artifact key and output path regressions",
-      "sha256": "51e6a4366f236e95f2e8edf1979af4c762500af68243e09f5ecf5fd636b6128f"
+      "sha256": "f28dca1d207c9ffeb4bad56b189bd410dc369a4382b556308ab1d11c14ac892d"
     },
     {
       "path": "scripts/build_apple_platform_ffi_xcframework.sh",
@@ -775,12 +775,12 @@
     {
       "path": "packages/kotlin/android-native/build.gradle.kts",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "dff7d7b6b3f248ed256e2709bf086231c73c782a1cf09920329b21710edfe4b1"
+      "sha256": "7135f7c57d48e2831023750dcc109be3109e3c96e5033e726a6d99522b74726d"
     },
     {
       "path": "packages/kotlin/demo-android/build.gradle.kts",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "4df4006bcdd6f7a140bd961ee72480dc9839f17cfb3ce25b18cb7efb32be3b95"
+      "sha256": "9ca792666fe0768f128fbabf9e7b413e9de49416a0a2fa02ffdf19aebfbcad15"
     },
     {
       "path": "packages/kotlin/demo-android/src/main/kotlin/me/really/zk/demo/android/AndroidDemoCommonCredentialRootAssets.kt",
@@ -950,7 +950,7 @@
     {
       "path": "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
       "role": "current Apple native build receipt",
-      "sha256": "7ec3d997d845db49fcbd77dc351229d9ff430e37dfe4813f26f2d95965731139"
+      "sha256": "faadfaedf4d39db81a250c04e98c41c474ab5c7ec031ff890d8608649bfa33e2"
     },
     {
       "path": "scripts/check-provider-manifest.mjs",
@@ -1115,7 +1115,7 @@
     {
       "path": "packages/kotlin/build.gradle.kts",
       "role": "canonical platform contract implementation",
-      "sha256": "74cd7d75f8a7a80143d56265c46ea948905823ad08b5d80461b66794606304ce"
+      "sha256": "367b721b53d9ab5a7351e5511191ec7d68bf6966a6456f4d0b3f055b979a48b7"
     },
     {
       "path": "crates/proto-codec/src/platform_abi.rs",

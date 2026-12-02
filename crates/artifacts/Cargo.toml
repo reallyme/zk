@@ -4,7 +4,7 @@
 
 [package]
 name = "reallyme-zk-artifacts"
-version = "0.4.0"
+version = "0.4.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -22,7 +22,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 crypto-sha2-256 = { workspace = true }
-reallyme-zk-api = { path = "../api", version = "0.4.0", default-features = false }
+reallyme-zk-api = { path = "../api", version = "0.4.1", default-features = false }
 zeroize = { workspace = true }
 
 [lints]

@@ -6,8 +6,8 @@
 import Foundation
 import PackageDescription
 
-let ffiArtifactChecksum = "4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99"
-let ffiArtifactVersion = "0.4.0"
+let ffiArtifactChecksum = "a32ef8ab17ccc6ef2b8f37a02922e5ae0f7609cbb50cb5ba97d33167f2768001"
+let ffiArtifactVersion = "0.4.1"
 let ffiArtifactLocalPathOverride = ""
 
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path

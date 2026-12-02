@@ -168,7 +168,7 @@ for Rust, Swift, and Kotlin API names and acceptance requirements.
 
 ## Compatibility
 
-ReallyMe ZK is pre-1.0. All five public Rust crates share version `0.4.0`.
+ReallyMe ZK is pre-1.0. All five public Rust crates share version `0.4.1`.
 Circuit semantics, protobuf contracts, artifact identities, and conformance vectors
 form one compatibility set. Swift and Kotlin SDKs use the coordinated release version.
 

@@ -161,7 +161,7 @@ test("R2 inventory contains current runtime objects and only published historica
     "crs/<sha256>/bn254_g2.dat",
     ...["androidArm64", "androidX86_64", "darwinArm64", "darwinX86_64", "iosArm64", "iosSimulatorArm64", "linuxAmd64"]
       .map((target) => `native/${target}/<sha256>/barretenberg-native.tar.gz`),
-    ...Array(3).fill("swift/<sha256>/ReallyMeZKPlatformFFI.xcframework.zip"),
+    ...Array(4).fill("swift/<sha256>/ReallyMeZKPlatformFFI.xcframework.zip"),
   ].sort());
 });
 

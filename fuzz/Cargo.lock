@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-api"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "reallyme-crypto-core",
  "reallyme-crypto-csprng",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-artifacts"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "reallyme-crypto-sha2-256",
  "reallyme-zk-api",
@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-backend-bb"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64",
  "cc",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-proto"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64",
  "reallyme-buffa",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-proto-codec"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "reallyme-buffa",
  "reallyme-crypto-csprng",

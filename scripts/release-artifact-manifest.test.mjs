@@ -26,7 +26,7 @@ test("built candidates use the same key scheme with their computed checksum", ()
 });
 
 test("every mirror object preserves its remote key and fixed payload identity", () => {
-  assert.equal(mirrorArtifacts.length, 14);
+  assert.equal(mirrorArtifacts.length, 15);
   assert.equal(nativeArtifacts.length, 7);
   for (const artifact of mirrorArtifacts) {
     assert.equal(localPath(artifact.path), join(mirrorRoot, "zk", artifact.remotePath));
@@ -35,6 +35,7 @@ test("every mirror object preserves its remote key and fixed payload identity", 
   assert.deepEqual(publishedArtifacts.map(({ path, sha256 }) => [path, sha256]), [
     ["swiftpm/0.3.0/ReallyMeZKPlatformFFI.xcframework.zip", "da09e0d12c29c9173867374a74af93edf7ce1c16037e34ca6efd43aa9a42471b"],
     ["swiftpm/0.3.1/ReallyMeZKPlatformFFI.xcframework.zip", "60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341"],
+    ["swiftpm/0.4.0/ReallyMeZKPlatformFFI.xcframework.zip", "4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99"],
   ]);
   assert.ok(Object.isFrozen(publishedArtifacts));
   assert.ok(Object.isFrozen(artifacts));
