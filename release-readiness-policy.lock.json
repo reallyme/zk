@@ -85,7 +85,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "59c13dcfaec28c953495b432e3c856fda2f88c393e76ea40eb60e1a4c4d52f57"
+      "sha256": "15b95c54fbbff881839d3582cc9c829eab0e2a59dff00bf333ab89fceca50af6"
     },
     {
       "path": ".github/workflows/fuzz.yml",
@@ -100,7 +100,7 @@
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "d1767c77847ecc5414059d78e124537a6e7aa6fb30d7e98612447033d988c267"
+      "sha256": "81a585ddaf25ac6569cae3b1eff4fc7bf9dc62952202b8a0721c8f707a1bf3e3"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
@@ -110,7 +110,7 @@
     {
       "path": ".github/workflows/swift-package-preflight.yml",
       "role": "Swift binary package preflight workflow",
-      "sha256": "0d1d28679f2572402a5b384d96c612b17a55804bc9eed087c5d01ad90eb5aff8"
+      "sha256": "23bc4d4aba9814eb0fd61a37794304182dd02f6c65b5070de996ac6fa240f024"
     },
     {
       "path": ".github/workflows/swift-package-release.yml",
