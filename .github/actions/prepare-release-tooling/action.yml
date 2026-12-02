@@ -23,6 +23,9 @@ runs:
         # the producer's path across root and nested checkout layouts.
         path: build/r2
         key: zk-public-inputs-v2-${{ hashFiles(format('{0}/circuits/toolchain-lock.json', inputs.workspace), format('{0}/scripts/release-artifact-manifest.mjs', inputs.workspace)) }}
+        # SDK archive changes can leave these public inputs unchanged. Admit
+        # the complete restored tree against the current inventory below.
+        restore-keys: zk-public-inputs-v2-
         fail-on-cache-miss: true
     - name: Stage public inputs under the checkout
       shell: bash
@@ -34,3 +37,7 @@ runs:
           mkdir -p "$ZK_WORKSPACE/build/r2"
           cp -R build/r2/. "$ZK_WORKSPACE/build/r2/"
         fi
+    - name: Verify exact restored public input inventory
+      shell: bash
+      working-directory: ${{ inputs.workspace }}
+      run: node scripts/release-artifact-cache.mjs --check --ci-inputs-only

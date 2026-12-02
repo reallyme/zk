@@ -35,7 +35,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "733e45c939758f6bd64875e786764e708bf8d060e267b7d2315fdfd019a4b44b"
+      "sha256": "11e7ac92c40f9b3aefd8c010e9e19e08ac9f7e0dd3fab35df7601f5a5c004fbe"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
@@ -85,37 +85,37 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "52e2e675143b92d99f308fd566e5d88a701e667a2754fd9a1882cef94f058d0d"
+      "sha256": "9408f485deffa00dfc34c73f063290e72409f99b9eb849be6b4482838c90bb6e"
     },
     {
       "path": ".github/workflows/fuzz.yml",
       "role": "fuzz policy workflow",
-      "sha256": "219b40f69a2f6d6f13867da9e8f2c582fc59b24a8b14ecf0a865dc2fe47a56dd"
+      "sha256": "a0969555afe04803c5681a3540a5c62b1e5beeccf64675de299c3205861cb7ed"
     },
     {
       "path": ".github/workflows/sealed-release-attestation-policy.yml",
       "role": "release policy workflow",
-      "sha256": "8e18eab6b270187212ff919875bf994b0741394b4a03cc09ade5d7f2e70092d9"
+      "sha256": "49a911140d176d5d642ee5ec364c1eeaad1bf09c17e38424b2aba21a74a9d061"
     },
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "ea1c4126ef6dc2a167113cad161476750cd9656f2a84eccf94fca8bb46c13e9d"
+      "sha256": "e7fdc53adb67ed24811ed14d70aae5f9ff143ce70bfc6e1672a8a2f8214c8bd1"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
       "role": "generated-freshness workflow",
-      "sha256": "53ed45ad31e85ade403221c7dcf35e9d22a1b2b5ada510e811c46064ffd9c115"
+      "sha256": "598fa65c9069a86ecf208c17f51a7ea164e9833c427c56ce62b10221a73b10ab"
     },
     {
       "path": ".github/workflows/swift-package-preflight.yml",
       "role": "Swift binary package preflight workflow",
-      "sha256": "23bc4d4aba9814eb0fd61a37794304182dd02f6c65b5070de996ac6fa240f024"
+      "sha256": "54190be77969f2a868e9c7f3b0d8fbc1e52366f16c39d9ccb43fa697f5ff4ec5"
     },
     {
       "path": ".github/workflows/swift-package-release.yml",
       "role": "Swift binary package release workflow",
-      "sha256": "069cd37c3c4a3c09eac9a0bbaed03e955aef74334c601b7b140b3e1d1de6b7cf"
+      "sha256": "82728cab01fce20f8c44bb63ecd8acd68e76fc784f69f9154d7b778a70b8b0a2"
     },
     {
       "path": "scripts/test-modern-soundness-regressions.sh",
@@ -175,7 +175,7 @@
     {
       "path": "scripts/release-artifact-cache.test.mjs",
       "role": "artifact admission and authenticated transport tests",
-      "sha256": "ba225a889c5c753cadb9c136c2c859b7405e60d47625c088023ba0855ecda7b3"
+      "sha256": "e51d19cedc374ee3a2b858393ed69d1b74ce824ded9f7d6f0f19aa248e85ae00"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
@@ -255,7 +255,7 @@
     {
       "path": "scripts/release-artifact-manifest.mjs",
       "role": "runtime artifact identities and canonical build paths",
-      "sha256": "de53cfce9a2d6e96873d0163fb5d057f670f994f8ceb249ebc5b571623fc5ae6"
+      "sha256": "55c75a0f2112d8c1fdd9b899fed370d412d818009068d0456280179d28520cb7"
     },
     {
       "path": "scripts/release-artifact-manifest.test.mjs",
@@ -280,7 +280,7 @@
     {
       "path": ".github/workflows/crates-release.yml",
       "role": "reviewed crate publication workflow",
-      "sha256": "957c0cbe0604f2f5572b2fa8dd17e5bcc2fa09b889058d892bc9554ec832fa5f"
+      "sha256": "89ba32e157bc95f0684706fb1486622079967bbed87a3b5558174d082ce2f1fa"
     },
     {
       "path": "scripts/publish_github_release.mjs",
@@ -390,12 +390,12 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "role": "pinned release-readiness policy lane",
-      "sha256": "b3e0ce5ca14f7b478b42ec15f793405e46922b22bd50f8bb5e7411b34a5b5a2c"
+      "sha256": "e53687a1ee31ab6a36d0e6871b63ddec3b1dd60ee1bf80f98283570a641f0a0b"
     },
     {
       "path": ".github/workflows/fuzz-ci.yml",
       "role": "bounded fuzz lane and lockfile verification",
-      "sha256": "e09c41ffb674e2d68ef81c8fe15404cb5586a55e70625fd5cec1e9a1a2992532"
+      "sha256": "54d54d3709f2609c48de0216e04f5018ec094979183b7643986906d3908736d4"
     },
     {
       "path": "scripts/check-spdx-headers.mjs",
@@ -555,7 +555,7 @@
     {
       "path": ".github/workflows/sealed-release-attestation.yml",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "30942ccda906649ec7b347973cb9808bda9b50f40a8b070a2bf903ca47d7bcc8"
+      "sha256": "0cf1f5e696e8735082612a9ef6917a07f5d8f4adbc14b86436d979cef304138c"
     },
     {
       "path": "crates/proto/proto/reallyme/zk/release/v1/native_build.proto",
@@ -945,7 +945,7 @@
     {
       "path": "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
       "role": "current Apple native build receipt",
-      "sha256": "02fa3435ee1e745da58599a790cd6518deaf4562cf1c058a4c6019ad35c87591"
+      "sha256": "c1c08764b0dfd96a014dbcbda5187c5144b2f4737131326e8db614c8b6c1cf1a"
     },
     {
       "path": "scripts/check-provider-manifest.mjs",
@@ -1200,12 +1200,12 @@
     {
       "path": ".github/actions/prepare-release-tooling/action.yml",
       "role": "schema decoder preparation and read-only public artifact restoration",
-      "sha256": "d90a0fccfb29b99eac752037ea8c8275036100ca93854d771494ec7f49112f02"
+      "sha256": "49848e2b0940016a0e62f5bcd88c927293c75329b6dedd041a9c93648cf4ab1c"
     },
     {
       "path": ".github/workflows/prepare-ci-artifacts.yml",
       "role": "trusted R2 preparation of digest-pinned public CI inputs",
-      "sha256": "422a1f9058e2eb7536ae34bb292a10ec6f6b8821955920f1340529bb080112bc"
+      "sha256": "8816cbc7bd8b621943895b083f8845233c97c209ad74f4a4d2715ade9b413d29"
     },
     {
       "path": "scripts/ci-artifact-bootstrap.test.mjs",

@@ -12,15 +12,15 @@ export const mirrorRoot = resolve(process.env.REALLYME_ZK_R2_MIRROR_ROOT ?? join
 export const artifacts = [
   {
     path: "swiftpm/ReallyMeZKPlatformFFI.xcframework.zip",
-    remotePath: "swift/3fb524fc3936da5eaa99da2fe89b7c5f49aecf83c505a2d58ea1cf689a1e6273/ReallyMeZKPlatformFFI.xcframework.zip",
-    sha256: "3fb524fc3936da5eaa99da2fe89b7c5f49aecf83c505a2d58ea1cf689a1e6273",
+    remotePath: "swift/335184173fa019adbc57232245c6a5d0a0c54a5e8618d29bea2b8e1b018dfc22/ReallyMeZKPlatformFFI.xcframework.zip",
+    sha256: "335184173fa019adbc57232245c6a5d0a0c54a5e8618d29bea2b8e1b018dfc22",
     distribution: true,
     label: "SwiftPM binary target XCFramework",
   },
   {
     path: "rust-cli/darwin-arm64/reallyme-zk",
-    remotePath: "cli/macos-arm64/1d317c6fb9b6ab242f9dccb976c3988cc30b12affce324b0fbfb0b0bcf607164/reallyme-zk",
-    sha256: "1d317c6fb9b6ab242f9dccb976c3988cc30b12affce324b0fbfb0b0bcf607164",
+    remotePath: "cli/macos-arm64/250ec580ab5b1e2443801be6645a6ada983aa6550e8a11798b550b679e22966d/reallyme-zk",
+    sha256: "250ec580ab5b1e2443801be6645a6ada983aa6550e8a11798b550b679e22966d",
     distribution: true,
     label: "Rust CLI darwin arm64 binary",
   },
@@ -47,7 +47,7 @@ export const artifacts = [
   },
   {
     path: "android-platform-jni/arm64-v8a/libreallyme_zk_platform_jni.so",
-    sha256: "3130f605dbb06f842b1d6e13002defb816d03b5c97cf4fb239a3cc2093e3d01f",
+    sha256: "977419b05eb1f3da6c6b235ab9da062ffc667d1ff55968eb723a052774d3ed07",
     distribution: false,
     label: "Android JNI library before AAR packaging",
   },

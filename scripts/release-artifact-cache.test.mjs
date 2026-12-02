@@ -219,6 +219,17 @@ test("CI cache publication rejects every object outside the admitted inventory",
       assert.match(rejected.stderr, /mirror-has-extra-entries/u);
       unlinkSync(extra);
     }
+    const g2Path = mirrorPath(root, "cdn/crs/bn254_g2.dat");
+    const original = readFileSync(g2Path);
+    assert.ok(original.length > 0);
+    const corrupted = Buffer.from(original);
+    corrupted[0] ^= 1;
+    writeFileSync(g2Path, corrupted);
+    const stale = run();
+    assert.notEqual(stale.status, 0);
+    assert.match(stale.stderr, /missing or changed [^\n]*bn254_g2[.]dat/u);
+    writeFileSync(g2Path, original);
+    assert.equal(run().status, 0);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

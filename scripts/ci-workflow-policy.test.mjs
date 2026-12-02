@@ -748,7 +748,7 @@ test("Swift binary release promotes the pinned XCFramework verified by preflight
   assert.match(preflight, /runs-on: xcode-27/u);
   assert.match(
     preflight,
-    /uses: dtolnay\/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc[^\n]*\n +with:\n +toolchain: 1[.]100[.]1\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
+    /uses: dtolnay\/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8[^\n]*\n +with:\n +toolchain: 1[.]100[.]1\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
   );
   assert.doesNotMatch(preflight, /scripts\/build_swift_xcframework[.]sh/u);
   assert.match(preflight, /REALLYME_ZK_ARTIFACT_TRANSPORT: r2/u);
@@ -1127,7 +1127,7 @@ test("package preflight enforces pinned public API compatibility", () => {
   const preflight = readWorkflow("crates-package-preflight.yml");
   assert.match(
     preflight,
-    /tool: cargo-semver-checks@0[.]51[.]0/u,
+    /tool: cargo-semver-checks@0[.]52[.]0/u,
   );
   assert.match(preflight, /node scripts\/check-public-crate-baselines[.]mjs/u);
 });
