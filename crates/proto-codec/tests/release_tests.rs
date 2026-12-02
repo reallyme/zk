@@ -368,7 +368,7 @@ fn vector_pins() -> Result<Vec<ReleaseVerificationVectorPin>, ZkError> {
 fn valid_index() -> Result<ReleaseIndex, ZkError> {
     ReleaseIndex::try_new(
         ArtifactVersion::try_from_token("0.1.0")?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         ZkProofSuite::PRODUCTION,
         Digest32::from_bytes([91; 32]),
         artifact_pins()?,
@@ -400,7 +400,7 @@ fn release_index_rejects_noncanonical_manifest_order() -> Result<(), ZkError> {
     artifacts.swap(0, 1);
     let reason = ReleaseIndex::try_new(
         ArtifactVersion::try_from_token("0.1.0")?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         ZkProofSuite::PRODUCTION,
         Digest32::from_bytes([91; 32]),
         artifacts,
@@ -430,7 +430,7 @@ fn release_index_rejects_reused_manifest_identity() -> Result<(), ZkError> {
     }
     let reason = ReleaseIndex::try_new(
         ArtifactVersion::try_from_token("0.1.0")?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         ZkProofSuite::PRODUCTION,
         Digest32::from_bytes([91; 32]),
         artifacts,

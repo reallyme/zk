@@ -128,19 +128,13 @@ extension Reallyme_Zk_V1_ZkProviderOperationResponse {
     return presentation
   }
 
-  /// Accepts a stage-verification report only when it names the exact proof that was dispatched.
-  ///
-  /// A report with absent, unknown, or mismatched identity fields is a malformed provider
-  /// response, never a verification outcome.
-  func isSuccessfulStageVerification(
-    for operation: Reallyme_Zk_V1_ZkStageVerifyOperation
-  ) throws(ReallyMeZKError) -> Bool {
+  /// Projects a response after independent Rust exchange validation.
+  func isSuccessfulStageVerification() throws(ReallyMeZKError) -> Bool {
     switch outcome {
     case .result(let result):
-      guard case .stageVerification(let report)? = result.result else {
+      guard case .stageVerification? = result.result else {
         throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
       }
-      try requireStageVerificationReport(report, matches: operation)
       return true
     case .error(let error):
       let reason = providerFailureReason(from: error.reason)
@@ -171,47 +165,6 @@ extension Reallyme_Zk_V1_ZkProviderOperationResponse {
     }
   }
 }
-
-/// The circuit reference, circuit identifier, bundle kind, and proof suite must all be present
-/// and equal to the values sent in the verify operation.
-private func requireStageVerificationReport(
-  _ report: Reallyme_Zk_V1_ZkVerification,
-  matches operation: Reallyme_Zk_V1_ZkStageVerifyOperation
-) throws(ReallyMeZKError) {
-  let proof = operation.proof
-  guard proof.hasCircuitRef, report.hasCircuitRef, report.circuitRef == proof.circuitRef else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  let expectedCircuitID: Reallyme_Zk_V1_ZkCircuitId
-  let expectedBundleKind: Reallyme_Zk_V1_ZkClaimProofBundleKind
-  switch proof.circuitRef.family {
-  case .credentialSubjectClaimV1:
-    expectedCircuitID = .credentialSubjectClaimV1
-    expectedBundleKind = .credentialSubjectClaimV1
-  case .privatePersonaClaimV1:
-    expectedCircuitID = .privatePersonaClaimV1
-    expectedBundleKind = .privatePersonaClaimV1
-  default:
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  guard report.circuitID == expectedCircuitID, proof.circuitID == expectedCircuitID,
-    report.bundleKind == expectedBundleKind
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  switch report.proofSuite {
-  case .unspecified, .UNRECOGNIZED:
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  default:
-    break
-  }
-  guard report.proofSuite == operation.expectedProofSuite,
-    report.proofSuite == proof.proofSuite
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-}
-
 func providerFailureReason(
   from reason: Reallyme_Zk_V1_ZkErrorReason
 ) -> ZKProviderFailureReason {

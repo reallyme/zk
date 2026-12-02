@@ -52,7 +52,7 @@ publish = false
 
 [workspace.package]
 edition = "2021"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/reallyme/zk"
 publish = false
@@ -61,7 +61,7 @@ publish = false
 reallyme-openid4vp-runtime = { path = "../../../openid4vp/crates/runtime", default-features = false, features = ["native"] }
 reallyme-openid4vp-types = { path = "../../../openid4vp/crates/types", default-features = false }
 reallyme-openid4vp-verifier = { path = "../../../openid4vp/crates/verifier", default-features = false, features = ["native"] }
-thiserror = "2.0"
+thiserror = "2.0.21"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -93,10 +93,10 @@ openid4vci-issuer = { path = "../../../openid4vci/crates/issuer", features = ["i
 openid4vci-proto = { package = "reallyme-openid4vci-proto", path = "../../../openid4vci/crates/proto", features = ["generated"] }
 openid4vci-proto-codec = { path = "../../../openid4vci/crates/proto-codec" }
 openid4vci-types = { package = "reallyme-openid4vci-types", path = "../../../openid4vci/crates/types" }
-reallyme-credential = { version = "=0.6.2", features = ["proto"] }
-reallyme-credential-claims = { version = "=0.6.2" }
-reallyme-credential-status = { version = "=0.6.2", features = ["proto"] }
-reallyme-ssi-proto = { version = "=0.6.2" }
+reallyme-credential = { version = "=0.8.0", features = ["proto"] }
+reallyme-credential-claims = { version = "=0.8.0" }
+reallyme-credential-status = { version = "=0.8.0", features = ["proto"] }
+reallyme-ssi-proto = { version = "=0.8.0" }
 reallyme-identity = { path = "../../../identity/crates/identity" }
 reallyme-identity-openid4vp-product = { path = "../../../identity/crates/openid4vp-product" }
 reallyme-identity-openid4vp-product-store = { path = "../../../identity/crates/openid4vp-product-store" }
@@ -105,11 +105,12 @@ reallyme-openid4vp-formats = { path = "../../../openid4vp/crates/formats", defau
 reallyme-openid4vp-runtime = { path = "../../../openid4vp/crates/runtime", default-features = false, features = ["native"] }
 reallyme-openid4vp-types = { path = "../../../openid4vp/crates/types", default-features = false }
 reallyme-openid4vp-wallet = { path = "../../../openid4vp/crates/wallet", default-features = false, features = ["native", "jose"] }
-reallyme-crypto = { version = "=0.3.17", default-features = false, features = ["dispatch", "ed25519", "jwk", "p256", "native"] }
-crypto-p256 = { package = "reallyme-crypto-p256", version = "=0.3.17", default-features = false, features = ["native"] }
-crypto-csprng = { package = "reallyme-crypto-csprng", version = "=0.4.2", default-features = false, features = ["native"] }
-reallyme-jose = { version = "=0.4.6", default-features = false, features = ["jose-crypto"] }
-reallyme-sd-jwt = { version = "=0.6.2", default-features = false, features = ["native"] }
+reallyme-crypto = { version = "0.5.1", default-features = false, features = ["dispatch", "ed25519", "jwk", "p256", "native"] }
+crypto-p256 = { package = "reallyme-crypto-p256", version = "0.5.1", default-features = false, features = ["native"] }
+crypto-csprng = { package = "reallyme-crypto-csprng", version = "0.5.1", default-features = false, features = ["native"] }
+reallyme-jose = { version = "0.8.0", default-features = false, features = ["jose-crypto"] }
+reallyme-openid-oauth = { version = "=0.8.0" }
+reallyme-sd-jwt = { version = "=0.8.0", default-features = false, features = ["native"] }
 reallyme-openid4vp-verifier = { path = "../../../openid4vp/crates/verifier", default-features = false, features = ["native"] }
 reallyme-zk-api = { path = "../../crates/api" }
 reallyme-zk-artifacts = { path = "../../crates/artifacts" }
@@ -118,17 +119,16 @@ reallyme-zk-platform-ffi = { path = "../../crates/platform-ffi", features = ["na
 reallyme-zk-proto = { path = "../../crates/proto", features = ["generated"] }
 reallyme-zk-proto-codec = { path = "../../crates/proto-codec", features = ["native"] }
 reallyme-zk-noir-witness-core = { path = "../../crates/noir-witness-core", default-features = false }
-# The sibling OpenID4VCI and published SSI messages still use upstream Buffa.
-ssi-legacy-buffa = { package = "buffa", version = "=0.9.2", features = ["json"] }
-buffa = { package = "reallyme-buffa", version = "=0.1.2", features = ["json", "zeroize"] }
-libc = "0.2"
-reallyme-codec = { version = "=0.4.3" }
-secrecy = "0.10"
-serde_json = "1.0"
-sha2 = "0.10"
-thiserror = "2.0"
-toml = "1.2.1"
-zeroize = "1.9"
+buffa = { package = "reallyme-buffa", version = "=0.1.3", features = ["json", "zeroize"] }
+libc = "0.2.191"
+reallyme-codec = { version = "0.4.7" }
+secrecy = "0.10.3"
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+thiserror = "2.0.21"
+toml = "1.2.3"
+url = "2.5.8"
+zeroize = "1.9.2"
 
 [patch.crates-io]
 openid4vci-issuer = { path = "../../../openid4vci/crates/issuer" }
@@ -148,24 +148,24 @@ reallyme-openid4vp-wallet = { path = "../../../openid4vp/crates/wallet" }
 
 [patch."https://github.com/reallyme/ssi"]
 # Source-only adapters share the published public types with this harness.
-reallyme-compression-brotli = { version = "=0.6.2" }
-reallyme-credential = { version = "=0.6.2" }
-reallyme-credential-audit = { version = "=0.6.2" }
-reallyme-credential-claims = { version = "=0.6.2" }
-reallyme-credential-status = { version = "=0.6.2" }
-reallyme-did-types = { version = "=0.6.2" }
-reallyme-disclosure-policy = { version = "=0.6.2" }
-reallyme-mdoc = { version = "=0.6.2" }
-reallyme-openid-oauth = { version = "=0.6.2" }
-reallyme-openid4vc-profiles = { version = "=0.6.2" }
-reallyme-revocation = { version = "=0.6.2" }
-reallyme-sd-jwt = { version = "=0.6.2" }
-reallyme-ssi-core = { version = "=0.6.2" }
-reallyme-ssi-proto = { version = "=0.6.2" }
-reallyme-ssi-proto-codec = { version = "=0.6.2" }
-reallyme-trust-core = { version = "=0.6.2" }
-reallyme-trust-x509 = { version = "=0.6.2" }
-reallyme-vp-core = { version = "=0.6.2" }
+reallyme-compression-brotli = { version = "=0.8.0" }
+reallyme-credential = { version = "=0.8.0" }
+reallyme-credential-audit = { version = "=0.8.0" }
+reallyme-credential-claims = { version = "=0.8.0" }
+reallyme-credential-status = { version = "=0.8.0" }
+reallyme-did-types = { version = "=0.8.0" }
+reallyme-disclosure-policy = { version = "=0.8.0" }
+reallyme-mdoc = { version = "=0.8.0" }
+reallyme-openid-oauth = { version = "=0.8.0" }
+reallyme-openid4vc-profiles = { version = "=0.8.0" }
+reallyme-revocation = { version = "=0.8.0" }
+reallyme-sd-jwt = { version = "=0.8.0" }
+reallyme-ssi-core = { version = "=0.8.0" }
+reallyme-ssi-proto = { version = "=0.8.0" }
+reallyme-ssi-proto-codec = { version = "=0.8.0" }
+reallyme-trust-core = { version = "=0.8.0" }
+reallyme-trust-x509 = { version = "=0.8.0" }
+reallyme-vp-core = { version = "=0.8.0" }
 HARNESS_CARGO_TOML
 
 if [[ ! -d "$REALLYME_PRIVATE_PERSONA_TWO_CREDENTIAL_ROOT" ]]; then
@@ -199,6 +199,11 @@ fi
 cargo generate-lockfile \
   --manifest-path "$HARNESS_MANIFEST" \
   --offline
+
+cargo test \
+  --manifest-path "$HARNESS_MANIFEST" \
+  --offline \
+  --locked
 
 binding_env="$HARNESS_DIR/common-credential-root-direct-post-binding.env"
 cargo run \

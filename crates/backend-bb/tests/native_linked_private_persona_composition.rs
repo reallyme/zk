@@ -730,7 +730,7 @@ fn manifest_for(
         stage,
         evidence.circuit_ref,
         ZkProofSuite::PRODUCTION,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(evidence.circuit_ref)?,
         ArtifactDigests {
             noir_source_sha256: evidence.source_closure_sha256,

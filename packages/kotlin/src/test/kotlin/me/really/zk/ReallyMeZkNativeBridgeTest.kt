@@ -319,10 +319,7 @@ class ReallyMeZkNativeBridgeTest {
     fun nativeProviderMapsDispatchLinkageFailureToProviderUnavailable() {
         val provider = ReallyMeZkNativeProvider(contextHandle = 7L, bridge = LinkageFailingNativeBridge())
         val input =
-            Manifest.ZkStageWitnessInput
-                .newBuilder()
-                .setCredentialSubjectClaimSession(Manifest.ZkCredentialSubjectClaimSessionInput.getDefaultInstance())
-                .build()
+            NativeContractFixtures.request("witness-session").witnessStage.input
         val request =
             ZkStageRequest(
                 bundleKind = ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1,
@@ -343,10 +340,7 @@ class ReallyMeZkNativeBridgeTest {
         val bridge = FailingDispatchOutputNativeBridge()
         val provider = ReallyMeZkNativeProvider(contextHandle = 7L, bridge = bridge)
         val input =
-            Manifest.ZkStageWitnessInput
-                .newBuilder()
-                .setCredentialSubjectClaimSession(Manifest.ZkCredentialSubjectClaimSessionInput.getDefaultInstance())
-                .build()
+            NativeContractFixtures.request("witness-session").witnessStage.input
         val request =
             ZkStageRequest(
                 bundleKind = ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1,
@@ -368,10 +362,7 @@ class ReallyMeZkNativeBridgeTest {
         val bridge = SuccessfulDispatchBufferRecordingNativeBridge()
         val provider = ReallyMeZkNativeProvider(contextHandle = 7L, bridge = bridge)
         val input =
-            Manifest.ZkStageWitnessInput
-                .newBuilder()
-                .setCredentialSubjectClaimSession(Manifest.ZkCredentialSubjectClaimSessionInput.getDefaultInstance())
-                .build()
+            NativeContractFixtures.request("witness-session").witnessStage.input
         val request =
             ZkStageRequest(
                 bundleKind = ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1,
@@ -393,10 +384,7 @@ class ReallyMeZkNativeBridgeTest {
         val bridge = FailingDispatchOutputNativeBridge(NATIVE_STATUS_DISPATCH_BUSY)
         val provider = ReallyMeZkNativeProvider(contextHandle = 7L, bridge = bridge)
         val input =
-            Manifest.ZkStageWitnessInput
-                .newBuilder()
-                .setCredentialSubjectClaimSession(Manifest.ZkCredentialSubjectClaimSessionInput.getDefaultInstance())
-                .build()
+            NativeContractFixtures.request("witness-session").witnessStage.input
         val request =
             ZkStageRequest(
                 bundleKind = ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1,
@@ -591,23 +579,8 @@ class ReallyMeZkNativeBridgeTest {
                     .setCircuitRef(witnessOperation.circuitRef)
                     .setEncoding(Manifest.ZkWitnessEncoding.ZK_WITNESS_ENCODING_NOIR_WITNESS_STACK_V1)
                     .build()
-            val binding =
-                Manifest.ZkSessionBinding
-                    .newBuilder()
-                    .setNonceHash(ByteString.copyFrom(ByteArray(32) { 1 }))
-                    .setAudienceHash(ByteString.copyFrom(ByteArray(32) { 2 }))
-                    .setTransactionDataHash(ByteString.copyFrom(ByteArray(32) { 3 }))
-                    .build()
-            val stageWitness =
-                Manifest.ZkStageWitness
-                    .newBuilder()
-                    .setWitnessHandle(handle)
-                    .setPublicInputs(
-                        Manifest.ZkPublicInputs
-                            .newBuilder()
-                            .setEncoded(ByteString.copyFrom(byteArrayOf(1, 2, 3, 4))),
-                    ).setSessionBinding(binding)
-                    .build()
+            val fixture = NativeContractFixtures.response("witness-session").result.stageWitness
+            val stageWitness = fixture.toBuilder().setWitnessHandle(handle).build()
             val response =
                 Manifest.ZkProviderOperationResponse
                     .newBuilder()
@@ -754,10 +727,10 @@ class ReallyMeZkNativeBridgeTest {
             )
     }
 
-    private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
-
     private companion object {
         const val NATIVE_STATUS_INVALID_BUFFER: Int = 6
         const val NATIVE_STATUS_DISPATCH_BUSY: Int = 9
     }
 }
+
+private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)

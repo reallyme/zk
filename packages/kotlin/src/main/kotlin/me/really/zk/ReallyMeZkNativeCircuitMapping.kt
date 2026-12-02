@@ -31,20 +31,38 @@ internal fun circuitRef(
 
 private fun circuitFamily(bundleKind: ZkClaimProofBundleKind): Manifest.ZkCircuitFamily =
     when (bundleKind) {
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
             Manifest.ZkCircuitFamily.ZK_CIRCUIT_FAMILY_CREDENTIAL_SUBJECT_CLAIM_V1
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 ->
+        }
+
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
             Manifest.ZkCircuitFamily.ZK_CIRCUIT_FAMILY_PRIVATE_PERSONA_CLAIM_V1
-        else -> throw ReallyMeZkProviderException(ZkProviderFailureReason.UNSUPPORTED_CIRCUIT)
+        }
+
+        else -> {
+            throw ReallyMeZkProviderException(ZkProviderFailureReason.UNSUPPORTED_CIRCUIT)
+        }
     }
 
 private fun circuitStage(stage: ZkClaimProofBundleStage): Manifest.ZkCircuitStage =
     when (stage) {
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION -> Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_SESSION
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ENVELOPE ->
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION -> {
+            Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_SESSION
+        }
+
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ENVELOPE -> {
             Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_CREDENTIAL_ENVELOPE
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ROOT ->
+        }
+
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ROOT -> {
             Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_CREDENTIAL_ROOT
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM -> Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_CLAIM
-        else -> throw ReallyMeZkProviderException(ZkProviderFailureReason.UNSUPPORTED_CIRCUIT)
+        }
+
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM -> {
+            Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_CLAIM
+        }
+
+        else -> {
+            throw ReallyMeZkProviderException(ZkProviderFailureReason.UNSUPPORTED_CIRCUIT)
+        }
     }

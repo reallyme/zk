@@ -43,13 +43,13 @@ systems. [Ignition verification](https://github.com/AztecProtocol/ignition-verif
 provides tooling for checking ceremony contributions and the final output. The
 [Aztec Barretenberg bootstrap](https://github.com/AztecProtocol/aztec-packages/blob/49a592109ec4f18d79212b43d621891aaf36f7b6/barretenberg/crs/bootstrap.sh)
 names the `g1.dat` and `g2.dat` sources. The lock pins the source G1 prefix,
-the 1,048,577-point prover G1 package, and the G2 point by exact byte count
+the 1,179,648-point prover G1 package, and the G2 point by exact byte count
 and SHA-256. The installer records source URLs, retrieval times, byte counts,
 and verified digests.
 
 ReallyMe distributes pinned copies of the
 [G1 source prefix](https://static.reallyme.net/zk/crs/ea6069e3563ad79f186d1c0088499309cbdaeb54254346760ffec7fe15ae49cd/bn254_g1.dat),
-[prover G1 package](https://static.reallyme.net/zk/crs/0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5/bn254_g1.prover), and
+[prover G1 package](https://static.reallyme.net/zk/crs/2aefa0bc53704a61d887ff316d56b6f8bed968859b8b894c3677f11797779dac/bn254_g1.prover), and
 [G2 point](https://static.reallyme.net/zk/crs/01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f/bn254_g2.dat).
 Consumers check each file against the toolchain lock before use.
 
@@ -70,7 +70,7 @@ flows. The [release readiness runner](../../scripts/check_release_readiness.mjs)
 checks repository policy and packaging boundaries. Passing those checks does
 not replace the proof and device tests.
 
-The toolchain lock records `candidateMatchedPair.status = "promoted"` for
+The toolchain lock records `candidateMatchedPair.status = "TOOLCHAIN_ADMISSION_STATUS_PROMOTED"` for
 the approved compiler and backend pair. Release builds use those exact pins
 and run the validation gates against the source revision and distributed
 packages. The `claim_bundle_4` diagnostic is outside the production circuit

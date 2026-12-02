@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { createHash } from "node:crypto";
+import { inspectFixtureInventory } from "./release-evidence.mjs";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +16,7 @@ const proofSuite = Buffer.from("barretenberg_ultra_honk_keccak_zk_no_ipa\n");
 const sourceLockPath = join(root, "circuits/modern-circuit-source-lock.tsv");
 const exactArtifactManifest = join(root, "vectors/common-credential-root-artifact-identities-v1.tsv");
 const stageRequestRoot = join(root, "vectors/common-credential-root-stage-requests-v1");
-const stageRequestManifest = join(root, "vectors/common-credential-root-stage-requests-v1.sha256.tsv");
+const stageRequestManifest = join(root, "vectors/common-credential-root-stage-requests-v1.inventory.binpb");
 const mobileFixtureRoot = join(root, "vectors/common-credential-root-mobile-fixtures-v1");
 const mobileFixtureConsumers = Object.freeze([
   join(root, "scripts/stage-demo-mobile-assets.mjs"),
@@ -217,16 +218,13 @@ function expectedStageRequestNames() {
 }
 
 function checkStageRequests() {
-  const lines = readPlainFile(stageRequestManifest, MAX_TEXT_MANIFEST_BYTES)
-    .toString("utf8")
-    .trimEnd()
-    .split("\n");
-  if (lines.shift() !== "filename\tsha256") {
-    fail("stage request manifest header changed");
-  }
+  // Bound the local file before the generated decoder validates its contents.
+  readPlainFile(stageRequestManifest, MAX_TEXT_MANIFEST_BYTES);
+  const rows = inspectFixtureInventory(stageRequestManifest).files;
   const expectedNames = expectedStageRequestNames();
-  for (const line of lines) {
-    const [name, expectedDigest] = line.split("\t");
+  for (const row of rows) {
+    const name = row.filename;
+    const expectedDigest = Buffer.from(row.sha256, "base64").toString("hex");
     if (!expectedNames.delete(name) || !/^[a-f0-9]{64}$/u.test(expectedDigest)) {
       fail("stage request manifest row is malformed or unexpected");
     }

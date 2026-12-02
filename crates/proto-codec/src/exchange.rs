@@ -20,6 +20,9 @@ use crate::persona_credential_evidence_presentation::{
     persona_credential_evidence_signing_digest, ZkPersonaCredentialEvidenceProofSetRef,
 };
 
+mod admission;
+pub use admission::validate_operation_request;
+
 /// Discriminant for one validated canonical provider operation.
 ///
 /// This closed enum is derived from the canonical protobuf oneof after strict

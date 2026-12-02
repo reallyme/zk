@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+syntax = "proto3";
+package reallyme.zk.fixture.v1;
+
+// Public integrity metadata for checked-in synthetic fixture requests.
+// Filenames must be unique, restricted relative names selected by the consumer;
+// every digest is an exact, nonzero SHA-256 value. No witness bytes belong here.
+message FixtureFile {
+  string filename = 1;
+  bytes sha256 = 2;
+}
+
+// A bounded inventory requires the consumer's complete reviewed filename set.
+// Entries are strictly sorted by filename with no duplicates.
+// Each entry authenticates an existing protobuf request without re-encoding it.
+message FixtureInventory {
+  uint32 format_version = 1;
+  repeated FixtureFile files = 2;
+}
+
+// Fixed, privacy-safe failures shared by fixture inventory adapters.
+enum FixtureInventoryErrorReason {
+  FIXTURE_INVENTORY_ERROR_REASON_UNSPECIFIED = 0;
+  FIXTURE_INVENTORY_ERROR_REASON_MALFORMED = 1;
+  FIXTURE_INVENTORY_ERROR_REASON_UNSUPPORTED_FORMAT = 2;
+  FIXTURE_INVENTORY_ERROR_REASON_INVALID_SELECTION = 3;
+  FIXTURE_INVENTORY_ERROR_REASON_INCOMPLETE = 4;
+}

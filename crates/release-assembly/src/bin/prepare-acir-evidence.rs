@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Prepare normalized artifacts and staged provenance rows for one checker run.
+//! Prepare normalized artifacts and protobuf provenance for one checker run.
 
 use std::{ffi::OsString, io, path::PathBuf};
 
@@ -76,7 +76,7 @@ fn linked(values: &mut impl Iterator<Item = OsString>) -> Result<(), Error> {
     }
     // Native Barretenberg emits progress text. Keep it out of the report
     // regardless of where the linked build directs its diagnostic stream.
-    let mut report = File::create_new(scratch_root.join("linked.tsv"))?;
+    let mut report = File::create_new(scratch_root.join("linked.binpb"))?;
     qualify_linked_release(
         &LinkedEvidenceRun {
             repository_root: &repository_root,

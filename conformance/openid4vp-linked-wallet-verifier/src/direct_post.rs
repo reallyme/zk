@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,8 +11,7 @@ use reallyme_identity_openid4vp_product::{
 use reallyme_openid4vp_dcql::{CredentialFormat, CredentialQuery, DcqlQuery, QueryId};
 use reallyme_openid4vp_runtime::{RuntimeHttpMethod, RuntimeHttpRequest};
 use reallyme_openid4vp_types::{
-    AuthorizationRequestObject, AuthorizationResponse, ClientIdentifier, PresentationValue,
-    ResponseMode, ResponseType,
+    AuthorizationRequestObject, ClientIdentifier, PresentationValue, ResponseMode, ResponseType,
 };
 use reallyme_openid4vp_verifier::{
     diagnose_authorization_response_with_options, HolderBindingVerifier, RequestBinding,
@@ -27,14 +24,17 @@ use reallyme_openid4vp_wallet::{
     WalletInvocationContext,
 };
 use reallyme_zk_api::proofs::ZkSessionBinding;
-use serde_json::{json, Map as JsonMap, Value as JsonValue};
+use serde_json::{json, Value as JsonValue};
 
 use crate::constants::{QUERY_A, QUERY_B, REQUEST_NONCE};
 use crate::error::HarnessError;
 use crate::fixture::lower_hex;
 use crate::runtime::{FixedClock, InMemorySessionStore, SESSION_KEY};
 
+mod encoding;
 mod store;
+
+pub(crate) use encoding::{authorization_response, direct_post_body};
 
 pub(crate) use store::{product_store, status_floor_store};
 
@@ -177,19 +177,6 @@ pub(crate) fn identity_runtime(
         .with_holder_binding_verifier(verifier)
         .with_max_direct_post_body_bytes(max_body_bytes),
     )?)
-}
-
-pub(crate) fn authorization_response<const N: usize>(
-    presentations: [(&str, PresentationValue); N],
-) -> Result<AuthorizationResponse, HarnessError> {
-    let mut vp_token = BTreeMap::new();
-    for (query_id, value) in presentations {
-        vp_token.insert(QueryId::parse(query_id)?, vec![value]);
-    }
-    Ok(AuthorizationResponse {
-        vp_token,
-        state: None,
-    })
 }
 
 pub(crate) fn verified_request(
@@ -359,31 +346,6 @@ fn current_unix() -> Result<u64, HarnessError> {
         .map_err(|_| HarnessError::InvalidLength)
 }
 
-pub(crate) fn direct_post_body<const N: usize>(
-    presentations: [(&str, PresentationValue); N],
-) -> Result<Vec<u8>, HarnessError> {
-    let mut vp_token = JsonMap::new();
-    for (query_id, value) in presentations {
-        let encoded = match &value {
-            PresentationValue::Json(value) => value.clone(),
-            PresentationValue::Compact(value) => JsonValue::String(value.clone()),
-        };
-        vp_token.insert(query_id.to_owned(), JsonValue::Array(vec![encoded]));
-    }
-    let encoded = serde_json::to_string(&JsonValue::Object(vp_token))?;
-    let mut body = String::new();
-    let capacity = encoded
-        .len()
-        .checked_mul(3)
-        .and_then(|length| length.checked_add("vp_token=".len()))
-        .ok_or(HarnessError::InvalidLength)?;
-    body.try_reserve_exact(capacity)
-        .map_err(|_| HarnessError::InvalidLength)?;
-    body.push_str("vp_token=");
-    append_form_component(&mut body, encoded.as_bytes())?;
-    Ok(body.into_bytes())
-}
-
 fn tamper_first_stage_proof(
     mut value: PresentationValue,
 ) -> Result<PresentationValue, HarnessError> {
@@ -410,17 +372,6 @@ pub(crate) fn request_from_body(body: Vec<u8>) -> RuntimeHttpRequest {
         content_type: Some("application/x-www-form-urlencoded".to_owned()),
         body,
     }
-}
-
-fn append_form_component(out: &mut String, bytes: &[u8]) -> Result<(), HarnessError> {
-    for byte in bytes {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(*byte));
-        } else {
-            write!(out, "%{byte:02X}").map_err(|_| HarnessError::InvalidLength)?;
-        }
-    }
-    Ok(())
 }
 
 fn zk_claim_pair(

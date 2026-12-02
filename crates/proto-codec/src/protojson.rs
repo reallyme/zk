@@ -25,6 +25,11 @@ pub const MAX_ZK_PROTO_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_JSON_NESTING_DEPTH: usize = 64;
 const MAX_JSON_CONTAINER_ELEMENTS: usize = 4 * 1024;
 const MAX_JSON_TOTAL_VALUES: usize = 64 * 1024;
+const MAX_JSON_OPERATION_NAME_BYTES: usize = 128;
+const JSON_OPERATION_PROJECTION_PREFIX: &[u8] = b"{\"";
+const JSON_OPERATION_PROJECTION_SUFFIX: &[u8] = b"\":{}}";
+// A bounded 128-byte field name plus the seven bytes of the empty JSON owner.
+const JSON_OPERATION_PROJECTION_BYTES: usize = 135;
 
 mod budget;
 use budget::preflight_json_budget;
@@ -101,34 +106,11 @@ impl private::Sealed for pb::ZkProviderOperationRequest {
     }
 
     fn validate_json_output(&self) -> Result<(), ZkProtoJsonError> {
-        use pb::zk_provider_operation_request::Operation;
-
-        match self.operation.as_ref() {
-            Some(
-                Operation::ProveClaimProofBundle(_)
-                | Operation::ProveRetainedClaimProofBundle(_)
-                | Operation::ProveStage(_)
-                | Operation::WitnessStage(_)
-                | Operation::ProveCommonCredentialRootStage(_)
-                | Operation::ProveCommonCredentialRootPresentation(_)
-                | Operation::ProvePersonaCredentialEvidenceStage(_)
-                | Operation::ProvePersonaCredentialEvidenceCurrentState(_)
-                | Operation::ProvePersonaCredentialEvidenceIssuerEnvelope(_)
-                | Operation::ProvePersonaCredentialEvidenceClaimRoot(_)
-                | Operation::ProvePersonaCredentialEvidenceSignedValidity(_)
-                | Operation::ProvePersonaCredentialEvidenceSelectedClaim(_)
-                | Operation::PreparePersonaCredentialEvidencePresentationSigning(_)
-                | Operation::AssemblePersonaCredentialEvidencePresentation(_),
-            ) => Err(ZkProtoJsonError::SecretOperationUnsupported),
-            Some(
-                Operation::VerifyClaimProofBundle(_)
-                | Operation::VerifyStatusQualifiedClaimProofBundle(_)
-                | Operation::VerifyStage(_)
-                | Operation::GetArtifactManifest(_)
-                | Operation::ReleaseStageWitness(_)
-                | Operation::VerifyCommonCredentialRoot(_)
-                | Operation::VerifyPersonaCredentialEvidenceStage(_),
-            ) => Ok(()),
+        match self.operation.as_ref().map(operation_json_policy) {
+            Some(JsonOperationPolicy::SecretBearing) => {
+                Err(ZkProtoJsonError::SecretOperationUnsupported)
+            }
+            Some(JsonOperationPolicy::Allowed) => Ok(()),
             None => Err(ZkProtoJsonError::JsonSerialize),
         }
     }
@@ -371,24 +353,61 @@ fn ensure_single_top_level_member(bytes: &[u8], mut cursor: usize) -> Result<(),
 }
 
 fn classify_json_operation(key: &[u8]) -> Option<JsonOperationPolicy> {
-    match key {
-        b"verifyClaimProofBundle"
-        | b"verifyStage"
-        | b"getArtifactManifest"
-        | b"releaseStageWitness" => Some(JsonOperationPolicy::Allowed),
-        b"proveClaimProofBundle"
-        | b"proveRetainedClaimProofBundle"
-        | b"proveStage"
-        | b"witnessStage"
-        | b"proveCommonCredentialRootStage"
-        | b"proveCommonCredentialRootPresentation"
-        | b"provePersonaCredentialEvidenceStage"
-        | b"provePersonaCredentialEvidenceCurrentState"
-        | b"preparePersonaCredentialEvidencePresentationSigning"
-        | b"assemblePersonaCredentialEvidencePresentation" => {
-            Some(JsonOperationPolicy::SecretBearing)
+    if key.len() > MAX_JSON_OPERATION_NAME_BYTES {
+        return None;
+    }
+    // Only the field name reaches this schema-owned projection. The private
+    // input value is never decoded or copied before its transport policy is
+    // known. Generated bindings own JSON spellings; an exhaustive typed match
+    // below owns the policy for both encoding and decoding.
+    let key_end = JSON_OPERATION_PROJECTION_PREFIX
+        .len()
+        .checked_add(key.len())?;
+    let end = key_end.checked_add(JSON_OPERATION_PROJECTION_SUFFIX.len())?;
+    let mut projection = Zeroizing::new([0_u8; JSON_OPERATION_PROJECTION_BYTES]);
+    projection
+        .get_mut(..JSON_OPERATION_PROJECTION_PREFIX.len())?
+        .copy_from_slice(JSON_OPERATION_PROJECTION_PREFIX);
+    projection
+        .get_mut(JSON_OPERATION_PROJECTION_PREFIX.len()..key_end)?
+        .copy_from_slice(key);
+    projection
+        .get_mut(key_end..end)?
+        .copy_from_slice(JSON_OPERATION_PROJECTION_SUFFIX);
+    let request: pb::ZkProviderOperationRequest =
+        serde_json::from_slice(projection.get(..end)?).ok()?;
+    request.operation.as_ref().map(operation_json_policy)
+}
+
+fn operation_json_policy(
+    operation: &pb::zk_provider_operation_request::Operation,
+) -> JsonOperationPolicy {
+    use pb::zk_provider_operation_request::Operation;
+
+    match operation {
+        Operation::ProveClaimProofBundle(_)
+        | Operation::ProveRetainedClaimProofBundle(_)
+        | Operation::ProveStage(_)
+        | Operation::WitnessStage(_)
+        | Operation::ProveCommonCredentialRootStage(_)
+        | Operation::ProveCommonCredentialRootPresentation(_)
+        | Operation::ProvePersonaCredentialEvidenceStage(_)
+        | Operation::ProvePersonaCredentialEvidenceCurrentState(_)
+        | Operation::ProvePersonaCredentialEvidenceIssuerEnvelope(_)
+        | Operation::ProvePersonaCredentialEvidenceClaimRoot(_)
+        | Operation::ProvePersonaCredentialEvidenceSignedValidity(_)
+        | Operation::ProvePersonaCredentialEvidenceSelectedClaim(_)
+        | Operation::PreparePersonaCredentialEvidencePresentationSigning(_)
+        | Operation::AssemblePersonaCredentialEvidencePresentation(_) => {
+            JsonOperationPolicy::SecretBearing
         }
-        _ => None,
+        Operation::VerifyClaimProofBundle(_)
+        | Operation::VerifyStatusQualifiedClaimProofBundle(_)
+        | Operation::VerifyStage(_)
+        | Operation::GetArtifactManifest(_)
+        | Operation::ReleaseStageWitness(_)
+        | Operation::VerifyCommonCredentialRoot(_)
+        | Operation::VerifyPersonaCredentialEvidenceStage(_) => JsonOperationPolicy::Allowed,
     }
 }
 

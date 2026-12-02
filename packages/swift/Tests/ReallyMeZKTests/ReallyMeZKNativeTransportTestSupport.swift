@@ -19,6 +19,7 @@ enum RecordingStageVerificationReport: Sendable {
   case wrongProofSuite
   case unspecifiedProofSuite
   case unsupportedTransport
+  case proofRejected
   case malformedProof
 }
 
@@ -100,40 +101,39 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
       nextHandleID += 1
       handle.circuitRef = witnessOperation.circuitRef
       handle.encoding = .noirWitnessStackV1
-      var publicInputs = Reallyme_Zk_V1_ZkPublicInputs()
-      publicInputs.encoded = Data([1, 2, 3, 4])
+      let publicInputs = try NativeContractFixtures.witnessResponse(
+        witnessOperation.circuitRef.stage
+      ).result.stageWitness.publicInputs
       var binding = Reallyme_Zk_V1_ZkSessionBinding()
       binding.nonceHash = witnessNonceHash
       binding.audienceHash = Data(repeating: 2, count: 32)
-      binding.transactionDataHash = Data(repeating: 3, count: 32)
+      binding.transactionDataHash = Data()
       var witness = Reallyme_Zk_V1_ZkStageWitness()
       witness.witnessHandle = handle
       witness.publicInputs = publicInputs
       witness.sessionBinding = binding
       result.stageWitness = witness
     case .proveStage(let proveOperation):
-      var digest = Reallyme_Zk_V1_ZkArtifactManifestDigest()
-      digest.value = Data(repeating: 4, count: 32)
-      var proof = Reallyme_Zk_V1_ZkProofPackage()
-      proof.circuitID = recordingCircuitID(for: proveOperation.circuitRef.family)
-      proof.circuitRef = proveOperation.circuitRef
-      proof.proofSuite = proveOperation.proofSuite
+      guard
+        var proof = try NativeContractFixtures.request("claim").verifyClaimProofBundle
+          .claimProofBundle.stages.first(where: { $0.proof.circuitRef == proveOperation.circuitRef }
+          )?.proof
+      else { throw ReallyMeZKError.invalidProviderResponse(.malformedProof) }
       proof.publicInputs = proveOperation.publicInputs
       proof.proof = Data(repeating: 5, count: 96)
-      proof.artifactManifestSha256 = digest
       result.stageProof = proof
     case .verifyStage(let verifyOperation):
       verifyExpectedBindings.append(verifyOperation.expectedBinding)
       let failure: Reallyme_Zk_V1_ZkErrorReason? =
         switch stageVerificationReport {
         case .unsupportedTransport: .unsupportedTransport
+        case .proofRejected: .invalidProof
         case .malformedProof: .invalidProofEncoding
         default:
           verifyOperation.expectedBinding.transactionDataHash.isEmpty ? nil : .bindingMismatch
         }
       if let failure {
-        var error = Reallyme_Zk_V1_ZkError()
-        error.reason = failure
+        let error = try NativeContractFixtures.error(failure)
         var response = Reallyme_Zk_V1_ZkProviderOperationResponse()
         response.requestSha256 = Data(SHA256.hash(data: request))
         response.error = error
@@ -143,35 +143,27 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
         for: verifyOperation.proof,
         report: stageVerificationReport
       )
-    case .releaseStageWitness:
-      result.stageWitnessRelease = Reallyme_Zk_V1_ZkStageWitnessRelease()
+    case .releaseStageWitness(let operation):
+      var release = Reallyme_Zk_V1_ZkStageWitnessRelease()
+      release.circuitRef = operation.witnessHandle.circuitRef
+      result.stageWitnessRelease = release
     case .proveRetainedClaimProofBundle(let proveOperation):
-      var bundle = Reallyme_Zk_V1_ZkClaimProofBundle()
-      bundle.formatVersion = 1
-      bundle.bundleKind = proveOperation.bundleKind
-      bundle.formatVersion = 1
+      let fixtureName: String
+      switch bundlePresentationExpiryUnix {
+      case 99, 100: fixtureName = "claim-expired"
+      case 401: fixtureName = "claim-too-far"
+      default: fixtureName = "claim"
+      }
+      var bundle = try NativeContractFixtures.request(fixtureName).verifyClaimProofBundle
+        .claimProofBundle
       bundle.sessionBinding = proveOperation.sessionBinding
-      bundle.credentialHashAlgorithm = proveOperation.credentialHashAlgorithm
-      bundle.proofSuite = proveOperation.proofSuite
-      bundle.stages = proveOperation.witnessBundle.stageWitnessHandles.map { handle in
-        var digest = Reallyme_Zk_V1_ZkArtifactManifestDigest()
-        digest.value = Data(repeating: 4, count: 32)
-        var proof = Reallyme_Zk_V1_ZkProofPackage()
-        proof.circuitRef = handle.circuitRef
-        proof.proofSuite = proveOperation.proofSuite
-        proof.proof = Data(repeating: 5, count: 96)
-        proof.artifactManifestSha256 = digest
-        var stage = Reallyme_Zk_V1_ZkClaimProofBundleStageProofPackage()
-        stage.bundleKind = proveOperation.bundleKind
-        stage.stage = productionStage(for: handle.circuitRef.stage)
-        stage.proof = proof
-        return stage
+      for index in bundle.stages.indices {
+        bundle.stages[index].proof.proof = Data(repeating: 5, count: 96)
       }
       result.claimProofBundle = bundle
     case .verifyClaimProofBundle(let verifyOperation):
       guard verifyOperation.trustedIssuers.contains(trustedIssuer()) else {
-        var error = Reallyme_Zk_V1_ZkError()
-        error.reason = .untrustedIssuer
+        let error = try NativeContractFixtures.error(.untrustedIssuer)
         var response = Reallyme_Zk_V1_ZkProviderOperationResponse()
         response.requestSha256 = Data(SHA256.hash(data: request))
         response.error = error
@@ -194,8 +186,7 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
     case .verifyStatusQualifiedClaimProofBundle(let verifyOperation):
       statusQualifiedVerifyOperations.append(verifyOperation)
       guard verifyOperation.trustedIssuers.contains(trustedIssuer()) else {
-        var error = Reallyme_Zk_V1_ZkError()
-        error.reason = .untrustedIssuer
+        let error = try NativeContractFixtures.error(.untrustedIssuer)
         var response = Reallyme_Zk_V1_ZkProviderOperationResponse()
         response.requestSha256 = Data(SHA256.hash(data: request))
         response.error = error
@@ -275,35 +266,14 @@ actor RecordingNativeTransport: ReallyMeZKNativeTransport {
       verification.proofSuite = verifyOperation.proof.proofSuite
       result.personaCredentialEvidenceStageVerification = verification
     case .provePersonaCredentialEvidenceStage(let proveOperation):
-      var digest = Reallyme_Zk_V1_ZkArtifactSetIdentity()
-      digest.value = Data(repeating: 2, count: 32)
-      var inputs = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceRawPublicInputs()
-      inputs.mode = proveOperation.mode
-      if proveOperation.circuitRef.stage == .evidenceCurrentState {
-        inputs.proofSlot = .currentState
-      } else {
-        inputs.proofSlot = .selectedClaim
-      }
-      inputs.circuitRef = proveOperation.circuitRef
-      inputs.rawFields = Data(repeating: 1, count: 32)
-      var proof = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof()
-      proof.mode = proveOperation.mode
-      proof.proofSlot = evidenceStageResponseMatches ? inputs.proofSlot : .unspecified
-      proof.circuitRef = proveOperation.circuitRef
-      proof.proofSuite = proveOperation.proofSuite
-      proof.proof = Data(repeating: 3, count: 96)
-      proof.publicInputs = inputs
-      proof.artifactSetIdentitySha256 = digest
+      var proof = try NativeContractFixtures.evidenceProof(
+        proveOperation.mode, proveOperation.circuitRef.credentialHashAlgorithm)
+      if !evidenceStageResponseMatches { proof.proofSlot = .unspecified }
       result.personaCredentialEvidenceStageProof = proof
     case .preparePersonaCredentialEvidencePresentationSigning:
-      var challenge = Reallyme_Zk_V1_ZkPersonaCredentialEvidencePresentationSigningChallenge()
-      challenge.digestSha256 = Data(repeating: 7, count: 32)
-      result.personaCredentialEvidencePresentationSigningChallenge = challenge
-    case .assemblePersonaCredentialEvidencePresentation(let assembly):
-      var presentation = Reallyme_Zk_V1_ZkPersonaCredentialEvidencePresentation()
-      presentation.verifierRequest = assembly.verifierRequest
-      presentation.holderSignatureP256Raw = assembly.holderSignatureP256Raw
-      result.personaCredentialEvidencePresentation = presentation
+      result = try NativeContractFixtures.response("evidence-signing").result
+    case .assemblePersonaCredentialEvidencePresentation:
+      result = try NativeContractFixtures.response("evidence-assembly").result
     default:
       throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
     }
@@ -406,7 +376,7 @@ private func recordingStageVerification(
   verification.bundleKind = recordingBundleKind(for: proof.circuitRef.family)
   verification.proofSuite = proof.proofSuite
   switch report {
-  case .matching, .empty, .unsupportedTransport, .malformedProof:
+  case .matching, .empty, .unsupportedTransport, .malformedProof, .proofRejected:
     break
   case .wrongCircuitRef:
     verification.circuitRef.stage = .credentialEnvelope

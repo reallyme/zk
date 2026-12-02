@@ -16,6 +16,7 @@ const canonicalProtoInventory = [
   "LICENSE-MIT",
   "LICENSE-APACHE",
   "proto/reallyme/zk/v1/capabilities.proto",
+  "proto/reallyme/zk/v1/adapter.proto",
   "proto/reallyme/zk/v1/manifest.proto",
   "proto/reallyme/zk/v1/zk_service.proto",
   "tests/fixtures/protobuf/artifact-operation.pb.hex",
@@ -31,7 +32,7 @@ const hasCode = (code) => (error) =>
 
 test("canonical proto schemas and fixtures are admitted", () => {
   const files = validatePackageInventory("reallyme-zk-proto", canonicalProtoInventory);
-  assert.equal(files.length, 12);
+  assert.equal(files.length, 13);
   assert.ok(Object.isFrozen(files));
 });
 

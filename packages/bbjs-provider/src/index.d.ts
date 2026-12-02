@@ -4,32 +4,12 @@
 
 export declare const REALLYME_ZK_BBJS_PROVIDER_VERSION: "0.1.0";
 
-export declare const ReallyMeZkBbjsErrorReason: Readonly<{
-  ArtifactMismatch: "artifact_mismatch";
-  BackendFailure: "backend_failure";
-  DestroyFailed: "destroy_failed";
-  InvalidAcirBytecode: "invalid_acir_bytecode";
-  InvalidArtifactPin: "invalid_artifact_pin";
-  InvalidBackendOptions: "invalid_backend_options";
-  InvalidLimit: "invalid_limit";
-  InvalidLoader: "invalid_loader";
-  InvalidProof: "invalid_proof";
-  InvalidProofData: "invalid_proof_data";
-  InvalidThreadCount: "invalid_thread_count";
-  InvalidWitness: "invalid_witness";
-  ModuleUnavailable: "module_unavailable";
-  OversizedAcirBytecode: "oversized_acir_bytecode";
-  OversizedProof: "oversized_proof";
-  OversizedWitness: "oversized_witness";
-  UnsupportedModule: "unsupported_module";
-}>;
-
-export type ReallyMeZkBbjsErrorReason =
-  (typeof ReallyMeZkBbjsErrorReason)[keyof typeof ReallyMeZkBbjsErrorReason];
+import type { ReallyMeZkBbjsErrorReason, ZkCanonicalErrorReason } from "./generated/failures.mjs";
+export { ReallyMeZkBbjsErrorReason } from "./generated/failures.mjs";
 
 export type ReallyMeZkBbjsResult<T> =
   | Readonly<{ success: true; value: T }>
-  | Readonly<{ success: false; reason: ReallyMeZkBbjsErrorReason }>;
+  | Readonly<{ success: false; reason: ReallyMeZkBbjsErrorReason; errorReason: ZkCanonicalErrorReason }>;
 
 /**
  * `proof` is a whole number of 32-byte field elements. Each public input is

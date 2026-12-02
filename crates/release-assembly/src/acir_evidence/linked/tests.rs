@@ -101,13 +101,16 @@ fn linked_cycles_cover_every_runtime_artifact_without_admitting_an_incomplete_re
     assert!(report.is_empty());
     let backend = NativeBarretenbergBackend::try_new()?;
     initialize_backend(&backend, &toolchain.join("crs"))?;
-    qualify_index(&run, &index, &backend, &mut report)?;
-    let report = core::str::from_utf8(&report)
-        .map_err(|_| Error::new(Reason::ConstraintEvidenceMismatch))?;
-    assert_eq!(report.lines().count(), 42);
-    assert!(report
-        .lines()
-        .all(|line| line.starts_with("linked-v1\t") && line.split('\t').count() == 10));
+    let records = qualify_index(&run, &index, &backend)?;
+    assert_eq!(records.len(), 42);
+    assert_eq!(
+        records
+            .iter()
+            .map(|r| r.circuit)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        42
+    );
     Ok(())
 }
 

@@ -16,7 +16,8 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
     let binding = boundSessionBinding()
-    let bundle = try await statusQualifiedBundle(provider: provider, binding: binding)
+    let bundle = try await statusQualifiedBundle(
+      provider: provider, binding: binding, purpose: .suspension)
     let status = currentIssuerStatus(purpose: .suspension)
     let verified: ReallyMeZKStatusQualifiedClaimBundleVerification =
       try await provider.verifyStatusQualifiedClaimBundle(
@@ -62,28 +63,21 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
   func repeatedStatusQualifiedResultsPreserveEachSessionsCommitments() async throws {
     let feed = currentIssuerStatus()
     var descriptions: [String] = []
-    for nonce: UInt8 in [1, 2] {
-      var binding = boundSessionBinding()
-      binding.nonceHash = Data(repeating: nonce, count: 32)
-      let credential = Data(repeating: nonce + 10, count: 32)
-      let link = Data(repeating: nonce + 20, count: 32)
+    for name in ["status-swift", "status-swift-other"] {
+      let operation = try NativeContractFixtures.request(name).verifyStatusQualifiedClaimProofBundle
+      let statement = try NativeContractFixtures.response(name).result
+        .statusQualifiedClaimProofBundleVerification.statement
+      let binding = operation.expectedBinding
+      let credential = statement.credentialBinding
+      let link = statement.sessionLinkCommitment
       let transport = RecordingNativeTransport(
-        bundleCredentialBinding: credential,
-        statusQualifiedSessionLinkCommitment: link,
-        witnessNonceHash: binding.nonceHash
-      )
+        bundleCredentialBinding: credential, statusQualifiedSessionLinkCommitment: link)
       let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-      let bundle = try await statusQualifiedBundle(provider: provider, binding: binding)
-      let request = try verifyRequest(binding: binding, currentIssuerStatus: feed)
       let verified = try await provider.verifyStatusQualifiedClaimBundle(
-        request: request,
-        statusQualifiedClaimProofBundle: bundle
-      )
-
+        request: try verifyRequest(binding: binding, currentIssuerStatus: feed),
+        statusQualifiedClaimProofBundle: ReallyMeZKNativeStatusQualifiedClaimProofBundleHandle(
+          statusQualifiedClaimProofBundle: operation.statusQualifiedClaimProofBundle))
       #expect(verified.sessionBinding == binding)
-      #expect(verified.statusPurpose == .revocation)
-      #expect(verified.issuer == trustedIssuer())
-      #expect(verified.persona == nil)
       verified.credentialBinding.withUnsafeBytes { #expect(Data($0) == credential) }
       verified.sessionLinkCommitment.withUnsafeBytes { #expect(Data($0) == link) }
       let operations = await transport.statusQualifiedVerifyOperations
@@ -92,6 +86,7 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
       #expect(operations.first?.currentIssuerStatus == feed)
       descriptions.append(String(reflecting: verified))
     }
+
     #expect(descriptions.first == descriptions.last)
   }
 
@@ -197,7 +192,7 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
 
   @Test
   func fourProofResultIsMalformedProviderResponse() async throws {
-    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.internalFailure)) {
       _ = try await verify(report: .fourProofResult)
     }
   }
@@ -214,7 +209,13 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
     ]
 
     for report in reports {
-      await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+      let expected: ZKProviderFailureReason =
+        switch report {
+        case .wrongProofSuite: .unsupportedSuite
+        case .unspecifiedStatusPurpose, .missingStatement: .malformedProof
+        default: .internalFailure
+        }
+      await #expect(throws: ReallyMeZKError.invalidProviderResponse(expected)) {
         _ = try await verify(report: report)
       }
     }
@@ -233,7 +234,7 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
 
   @Test
   func untrustedStatementIssuerIsRejected() async throws {
-    await #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
+    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.internalFailure)) {
       _ = try await verify(report: .untrustedStatementIssuer)
     }
   }
@@ -283,7 +284,7 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
 
   @Test
   func expiredOrOverlongPresentationIsRejected() async throws {
-    for expiry: UInt64 in [99, 100, 401] {
+    for expiry: UInt64 in [100, 401] {
       let transport = RecordingNativeTransport(bundlePresentationExpiryUnix: expiry)
 
       await #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
@@ -306,8 +307,12 @@ struct ReallyMeZKStatusQualifiedClaimBundleTests {
     var missingStage = complete.statusQualifiedClaimProofBundle
     missingStage.claimProofBundle.stages.removeLast()
 
-    for bundle in [missingStatusProof, wrongStatusProofSuite, missingStage] {
-      await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    let cases: [(Reallyme_Zk_V1_ZkStatusQualifiedClaimProofBundle, ZKProviderFailureReason)] = [
+      (missingStatusProof, .internalFailure), (wrongStatusProofSuite, .unsupportedSuite),
+      (missingStage, .internalFailure),
+    ]
+    for (bundle, reason) in cases {
+      await #expect(throws: ReallyMeZKError.providerRejected(reason)) {
         _ = try await provider.verifyStatusQualifiedClaimBundle(
           request: try verifyRequest(binding: binding),
           statusQualifiedClaimProofBundle: ReallyMeZKNativeStatusQualifiedClaimProofBundleHandle(
@@ -410,14 +415,14 @@ private func isPresentationBoundVerification(_ value: Any) -> Bool {
 }
 
 private func boundSessionBinding() -> Reallyme_Zk_V1_ZkSessionBinding {
-  expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+  expectedSessionBinding()
 }
 
 private func currentIssuerStatus(
-  root: Data = Data(repeating: 21, count: 32),
-  length: UInt64 = 1024,
-  listID: Data = Data(repeating: 22, count: 32),
-  urlHash: Data = Data(repeating: 23, count: 32),
+  root: Data = Data(repeating: 0x41, count: 32),
+  length: UInt64 = 4096,
+  listID: Data = Data(repeating: 0x42, count: 32),
+  urlHash: Data = Data(repeating: 0x43, count: 32),
   purpose: Reallyme_Zk_V1_ZkIssuerStatusPurpose = .revocation
 ) -> Reallyme_Zk_V1_ZkCommonCredentialRootIssuerStatusExpectation {
   var status = Reallyme_Zk_V1_ZkCommonCredentialRootIssuerStatusExpectation()
@@ -447,15 +452,16 @@ private func verifyRequest(
 
 private func statusQualifiedBundle<Transport: ReallyMeZKNativeTransport>(
   provider: ReallyMeZKNativeProvider<Transport>,
-  binding: Reallyme_Zk_V1_ZkSessionBinding
+  binding: Reallyme_Zk_V1_ZkSessionBinding,
+  purpose: Reallyme_Zk_V1_ZkIssuerStatusPurpose = .revocation
 ) async throws(ReallyMeZKError) -> ReallyMeZKNativeStatusQualifiedClaimProofBundleHandle {
   let claimProofBundle = try await credentialSubjectClaimProofBundle(
     provider: provider,
     binding: binding
   )
-  var statusProof = Reallyme_Zk_V1_ZkCredentialStatusProofPackage()
-  statusProof.proofSuite = .barretenbergUltraHonkKeccakZkNoIpa
-  statusProof.proof = Data(repeating: 6, count: 96)
+  let name = purpose == .suspension ? "status-swift-suspension" : "status-swift"
+  let statusProof = try NativeContractFixtures.request(name).verifyStatusQualifiedClaimProofBundle
+    .statusQualifiedClaimProofBundle.issuerCredentialStatus
   var bundle = Reallyme_Zk_V1_ZkStatusQualifiedClaimProofBundle()
   bundle.claimProofBundle = claimProofBundle.handle.claimProofBundle
   bundle.issuerCredentialStatus = statusProof

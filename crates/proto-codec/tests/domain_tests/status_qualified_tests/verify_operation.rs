@@ -503,7 +503,7 @@ fn status_qualified_report_must_be_complete_and_bound_to_the_request() -> Result
 
     // A response for a different request is rejected.
     let mut other = operation()?;
-    other.verification_time_unix = VERIFICATION_TIME_UNIX + 1;
+    other.verification_time_unix = VERIFICATION_TIME_UNIX - 1;
     let error = validate_operation_exchange(&request_bytes(other)?, &response)
         .err()
         .ok_or(ZkError::new(ZkErrorReason::BackendFailure))?;

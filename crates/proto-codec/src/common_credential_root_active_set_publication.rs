@@ -47,6 +47,11 @@ use crate::{
     },
 };
 
+mod encoding;
+#[cfg(any(feature = "native", feature = "wasm"))]
+use encoding::canonical_ids;
+use encoding::canonical_publication_bytes;
+
 const FORMAT_VERSION: u32 = 1;
 const ID_BYTES: usize = 32;
 const MAX_IDS: usize = 1_usize << COMMON_CREDENTIAL_ROOT_V1_STATUS_DEPTH;
@@ -453,55 +458,12 @@ fn admit_next_identifier<'a>(
     Ok(Some(current))
 }
 
-/// Encode a publication with a bounded, fallible allocation.
-fn canonical_publication_bytes(
-    wire: &pb::ZkRootActiveSetPublication,
-) -> Result<Zeroizing<Vec<u8>>, ZkRootActiveSetPublicationError> {
-    let maximum = u32::try_from(MAX_ROOT_ACTIVE_SET_PUBLICATION_BYTES)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::Capacity))?;
-    let encoded_len = wire
-        .try_encoded_len()
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::Capacity))?;
-    if encoded_len > maximum {
-        return Err(error(ZkRootActiveSetPublicationReason::Capacity));
-    }
-    let encoded_len = usize::try_from(encoded_len)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::Capacity))?;
-    let mut encoded = Zeroizing::new(Vec::new());
-    encoded
-        .try_reserve_exact(encoded_len)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::Capacity))?;
-    wire.try_encode_bounded(maximum, &mut *encoded)
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::Capacity))?;
-    Ok(encoded)
-}
-
-#[cfg(any(feature = "native", feature = "wasm"))]
-fn canonical_ids(
-    ids: &[[u8; ID_BYTES]],
-) -> Result<Zeroizing<Vec<[u8; ID_BYTES]>>, ZkRootActiveSetPublicationError> {
-    let mut copied = Zeroizing::new(Vec::new());
-    copied
-        .try_reserve_exact(ids.len())
-        .map_err(|_| error(ZkRootActiveSetPublicationReason::Capacity))?;
-    copied.extend_from_slice(ids);
-    copied.sort();
-    if copied.iter().any(|id| id.iter().all(|byte| *byte == 0))
-        || copied.windows(2).any(|pair| pair[0] == pair[1])
-    {
-        return Err(error(
-            ZkRootActiveSetPublicationReason::InvalidAuthorityInput,
-        ));
-    }
-    Ok(copied)
-}
-
 const fn error(reason: ZkRootActiveSetPublicationReason) -> ZkRootActiveSetPublicationError {
     ZkRootActiveSetPublicationError { reason }
 }
 
 #[cfg(kani)]
-#[path = "common_credential_root_active_set_publication/proofs.rs"]
+#[path = "common_credential_root_active_set_publication/proof_tests.rs"]
 mod proofs;
 
 #[cfg(test)]

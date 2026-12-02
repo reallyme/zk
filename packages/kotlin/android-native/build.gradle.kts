@@ -46,13 +46,13 @@ val androidJniDirectory =
     )
 val androidJniLibrary = androidJniDirectory.file("arm64-v8a/libreallyme_zk_platform_jni.so")
 val androidCppSharedLibrary = androidJniDirectory.file("arm64-v8a/libc++_shared.so")
-val androidJniMetadata = androidJniDirectory.file("ReallyMeZKPlatformJNI.build.tsv")
+val androidJniMetadata = androidJniDirectory.file("ReallyMeZKPlatformJNI.build.binpb")
 val androidPlatformFfiMetadata =
     localArtifactRoot.file(
         if (diagnosticExactSourceMode.get()) {
-            "android-platform-ffi-diagnostic/arm64-v8a/ReallyMeZKPlatformFFI.build.tsv"
+            "android-platform-ffi-diagnostic/arm64-v8a/ReallyMeZKPlatformFFI.build.binpb"
         } else {
-            "android-platform-ffi/arm64-v8a/ReallyMeZKPlatformFFI.build.tsv"
+            "android-platform-ffi/arm64-v8a/ReallyMeZKPlatformFFI.build.binpb"
         },
     )
 val androidReleaseAar = layout.buildDirectory.file("outputs/aar/android-native-release.aar")
@@ -66,14 +66,25 @@ val publishedAndroidReleaseAar =
     }
 val symbolCheckScript = rootProject.layout.projectDirectory.file("../../scripts/check-platform-ffi-symbols.sh")
 val freshnessCheckScript = rootProject.layout.projectDirectory.file("../../scripts/check-android-platform-jni-freshness.sh")
-val expectedAndroidJniSha256 = "b7f7069cf1a859c5cb9ff27b29bb5dc5b5d04164fc00e8dcbf9dbf255f1c716b"
+val expectedAndroidJniSha256 = "3130f605dbb06f842b1d6e13002defb816d03b5c97cf4fb239a3cc2093e3d01f"
 val expectedAndroidCppSha256 = "7466ed097631a564ed6bff0b47768caa76bf03270d2047b5a65c03f497b824df"
-val expectedAndroidAarJniSha256 = "b7f7069cf1a859c5cb9ff27b29bb5dc5b5d04164fc00e8dcbf9dbf255f1c716b"
+val expectedAndroidAarJniSha256 = "3130f605dbb06f842b1d6e13002defb816d03b5c97cf4fb239a3cc2093e3d01f"
 val expectedAndroidAarCppSha256 = "b5d97c38a728afe28d341cda3369f512d35eaf9c680c1b0563cd6a63e395230f"
 val androidJniAarEntryPath = "jni/arm64-v8a/libreallyme_zk_platform_jni.so"
 val androidCppAarEntryPath = "jni/arm64-v8a/libc++_shared.so"
 val androidAarNegativeMarker =
     layout.buildDirectory.file("tmp/android-native-aar-negative/negative-fixtures-passed.txt")
+// Keep release-record decoding in the generated Rust boundary. This provider
+// remains lazy and is evaluated only for the isolated diagnostic package mode.
+val diagnosticNativeReceiptVerification =
+    providers.exec {
+        commandLine("bash", freshnessCheckScript.asFile.absolutePath)
+        environment("PLATFORM_FFI_DIR", androidPlatformFfiMetadata.asFile.parentFile.absolutePath)
+        environment("OUTPUT_ROOT", androidJniDirectory.asFile.absolutePath)
+        environment("OUTPUT_DIR", androidJniLibrary.asFile.parentFile.absolutePath)
+        environment("EXPECTED_CARGO_FEATURES", "native,diagnostic-exact-source")
+    }.result
+
 val verifyAndroidNativeLibrary =
     tasks.register("verifyAndroidNativeLibrary") {
         inputs.property("androidJniLibraryPath", androidJniLibrary.asFile.absolutePath)
@@ -85,12 +96,7 @@ val verifyAndroidNativeLibrary =
         inputs.property("expectedAndroidCppSha256", expectedAndroidCppSha256)
         doLast {
             if (diagnosticExactSourceMode.get()) {
-                requireDiagnosticExactSourceNative(
-                    androidJniLibrary.asFile,
-                    androidCppSharedLibrary.asFile,
-                    androidJniMetadata.asFile,
-                    androidPlatformFfiMetadata.asFile,
-                )
+                diagnosticNativeReceiptVerification.get().assertNormalExitValue()
             } else {
                 requirePinnedFile(androidJniLibrary.asFile, expectedAndroidJniSha256)
                 requirePinnedFile(androidCppSharedLibrary.asFile, expectedAndroidCppSha256)
@@ -278,51 +284,6 @@ fun requirePinnedFile(
     val actualSha256 = sha256(file)
     check(actualSha256 == expectedSha256) {
         "Android native library ${file.absolutePath} has SHA-256 $actualSha256"
-    }
-}
-
-fun requireDiagnosticExactSourceNative(
-    jniLibrary: File,
-    cppSharedLibrary: File,
-    metadata: File,
-    platformMetadata: File,
-) {
-    check(jniLibrary.isFile) { "missing required Android native library: ${jniLibrary.absolutePath}" }
-    check(cppSharedLibrary.isFile) { "missing required Android C++ runtime: ${cppSharedLibrary.absolutePath}" }
-    check(metadata.isFile) { "missing Android native metadata: ${metadata.absolutePath}" }
-    val metadataFields =
-        metadata
-            .readLines()
-            .map { line -> line.split('\t') }
-            .filter { fields -> fields.size == 2 }
-            .associate { fields -> fields[0] to fields[1] }
-    check(metadataFields["jni_library_sha256"] == sha256(jniLibrary)) {
-        "Android diagnostic JNI library does not match build metadata"
-    }
-    check(metadataFields["libcxx_shared_sha256"] == sha256(cppSharedLibrary)) {
-        "Android diagnostic C++ runtime does not match build metadata"
-    }
-    val platformMetadataSha256 =
-        metadataFields["platform_metadata_sha256"]
-            ?: error("Android diagnostic native metadata does not name platform metadata")
-    check(platformMetadata.isFile) {
-        "missing Android platform FFI metadata: ${platformMetadata.absolutePath}"
-    }
-    check(sha256(platformMetadata) == platformMetadataSha256) {
-        "Android diagnostic platform metadata hash does not match JNI metadata"
-    }
-    val cargoFeatures =
-        platformMetadata
-            .readLines()
-            .map { line -> line.split('\t') }
-            .firstOrNull { fields -> fields.size == 2 && fields[0] == "cargo_features" }
-            ?.get(1)
-            ?: error("Android diagnostic platform metadata does not name Cargo features")
-    check(cargoFeatures.split(',', ' ').contains("native")) {
-        "Android diagnostic native library was not built with native feature"
-    }
-    check(cargoFeatures.split(',', ' ').contains("diagnostic-exact-source")) {
-        "Android diagnostic native library was not built with diagnostic-exact-source feature"
     }
 }
 

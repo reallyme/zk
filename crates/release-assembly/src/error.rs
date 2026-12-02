@@ -31,6 +31,8 @@ pub enum ReleaseAssemblyErrorReason {
     ArtifactPackage(ArtifactPackageErrorReason),
     /// A bounded count, size, or offset calculation overflowed.
     LengthOverflow,
+    /// Schema-owned release provenance failed validation.
+    ReleaseEvidence(reallyme_zk_release_process::release_evidence::ReleaseEvidenceErrorReason),
     /// A checked circuit has missing or inconsistent release evidence.
     ConstraintEvidenceMismatch,
     /// The source fixture could not generate a witness or supply a required binding.
@@ -101,5 +103,13 @@ impl From<ReleaseProcessError> for ReleaseAssemblyError {
 impl From<ArtifactPackageError> for ReleaseAssemblyError {
     fn from(error: ArtifactPackageError) -> Self {
         Self::new(ReleaseAssemblyErrorReason::ArtifactPackage(error.reason()))
+    }
+}
+
+impl From<reallyme_zk_release_process::release_evidence::ReleaseEvidenceError>
+    for ReleaseAssemblyError
+{
+    fn from(error: reallyme_zk_release_process::release_evidence::ReleaseEvidenceError) -> Self {
+        Self::new(ReleaseAssemblyErrorReason::ReleaseEvidence(error.reason()))
     }
 }

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { PUBLIC_CRATE_NAMES } from "./public-crates.mjs";
+import { validatePublicationLedger, ReleaseEvidenceError } from "./release-evidence.mjs";
 import { RequiredCiError, selectRequiredCiRun } from "./verify_required_ci.mjs";
 
 const WORKFLOW = "crates-release.yml";
@@ -16,8 +16,6 @@ const SHA = /^[0-9a-f]{40}$/u;
 const VERSION = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u;
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const DIGEST = /^sha256:[0-9a-f]{64}$/u;
-const LEDGER_KEYS = "crates,release_version,repository,schema,source_commit,state";
-const CRATE_KEYS = "archive_sha256,name,publish_order,state,version";
 
 export class CratePublicationError extends Error {
   constructor(code) {
@@ -94,25 +92,11 @@ export function resolveCratePublication({ env = process.env, query = queryGitHub
 // The attestation verifier has already bound each archive to the preflight
 // and compared it with the local bytes. Bind the completed registry ledger
 // to those same archives before Swift can create the combined release.
-export function validateCratePublicationLedger(ledger, { repository, releaseSha, releaseVersion, archives }) {
-  if (!isRecord(ledger) || Object.keys(ledger).sort().join(",") !== LEDGER_KEYS ||
-      ledger.schema !== "reallyme.zk.crates-publication-ledger.v1" ||
-      ledger.repository !== repository || ledger.source_commit !== releaseSha ||
-      ledger.release_version !== releaseVersion || ledger.state !== "completed" ||
-      !Array.isArray(ledger.crates) || ledger.crates.length !== PUBLIC_CRATE_NAMES.length) {
-    fail("invalid-publication-ledger");
-  }
-  for (const [index, name] of PUBLIC_CRATE_NAMES.entries()) {
-    const crate = ledger.crates[index];
-    const archive = archives[index];
-    if (!isRecord(crate) || Object.keys(crate).sort().join(",") !== CRATE_KEYS ||
-        crate.name !== name || crate.version !== releaseVersion || crate.publish_order !== index ||
-        (crate.state !== "published" && crate.state !== "verified_existing") ||
-        archive?.file !== `${name}-${releaseVersion}.crate` ||
-        typeof crate.archive_sha256 !== "string" || !DIGEST.test(`sha256:${crate.archive_sha256}`) ||
-        crate.archive_sha256 !== archive.sha256) {
-      fail("publication-archive-mismatch");
-    }
+export function validateCratePublicationLedger(ledger, expected) {
+  try { validatePublicationLedger(ledger, expected); }
+  catch (error) {
+    fail(error instanceof ReleaseEvidenceError && error.code === "RELEASE_EVIDENCE_ERROR_REASON_DIGEST"
+      ? "publication-archive-mismatch" : "invalid-publication-ledger");
   }
 }
 

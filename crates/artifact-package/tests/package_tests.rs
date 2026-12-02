@@ -203,7 +203,7 @@ fn build_package_with_vector_path_and_hash(
         &capability_registry,
         &vectors,
     )?;
-    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?;
+    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?;
     let coordinates = ArtifactPackageCoordinates::new(
         ZkClaimProofBundleKind::CredentialSubjectClaimV1,
         ZkClaimProofBundleStage::Session,
@@ -322,7 +322,7 @@ fn canonical_real_bundle_vector_enters_package_through_zeroizing_owner(
         ZkClaimProofBundleStage::Session,
         credential_hash_algorithm,
         proof_suite,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
     );
 
     let package = ArtifactPackage::build(ArtifactPackageInput::new(coordinates, material))?;

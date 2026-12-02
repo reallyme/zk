@@ -22,6 +22,11 @@ const publicScalar = (message, field, kind) => ({
 // general digest containers remain sensitive because they can contain secrets
 // or persistent correlators even when cryptographic preimage resistance holds.
 export const ZK_SCALAR_FIELD_CLASSIFICATIONS = Object.freeze([
+  sensitive("ZkPlatformCrsFiles", "g1_path", "string"),
+  sensitive("ZkPlatformCrsFiles", "g2_path", "string"),
+  sensitive("ZkPlatformContextConfiguration", "artifact_root", "string"),
+  publicScalar("ZkPlatformContextConfiguration", "release_index", "bytes"),
+  publicScalar("ZkPlatformContextConfiguration", "approved_release_index_sha256", "bytes"),
   sensitive("Digest", "value", "bytes"),
   publicScalar("ZkArtifactManifestDigest", "value", "bytes"),
   publicScalar("ZkArtifactSetIdentity", "value", "bytes"),

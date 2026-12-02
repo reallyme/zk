@@ -33,10 +33,17 @@ internal fun alteredBinding(
         alteredDigest[0] = (alteredDigest[0].toInt() xor 0x01).toByte()
         val builder = binding.toBuilder()
         when (mutation) {
-            AndroidDemoBindingMutation.NONCE -> builder.setNonceHash(ByteString.copyFrom(alteredDigest))
-            AndroidDemoBindingMutation.AUDIENCE -> builder.setAudienceHash(ByteString.copyFrom(alteredDigest))
-            AndroidDemoBindingMutation.TRANSACTION_DATA ->
+            AndroidDemoBindingMutation.NONCE -> {
+                builder.setNonceHash(ByteString.copyFrom(alteredDigest))
+            }
+
+            AndroidDemoBindingMutation.AUDIENCE -> {
+                builder.setAudienceHash(ByteString.copyFrom(alteredDigest))
+            }
+
+            AndroidDemoBindingMutation.TRANSACTION_DATA -> {
                 builder.setTransactionDataHash(ByteString.copyFrom(alteredDigest))
+            }
         }
         return builder.build()
     } finally {

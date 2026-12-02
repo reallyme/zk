@@ -11,7 +11,7 @@ const MAX_BBAPI_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum binary value accepted inside a BBAPI MessagePack envelope.
 pub(super) const MAX_BBAPI_BINARY_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum encoded `SrsInitSrs` command accepted for the full prover CRS lane.
-const MAX_BBAPI_SRS_MESSAGE_BYTES: usize = 67_109_568;
+const MAX_BBAPI_SRS_MESSAGE_BYTES: usize = 75_498_112;
 /// Maximum encoded `CircuitProve` command accepted by the ReallyMe shim.
 const MAX_BBAPI_PROVE_MESSAGE_BYTES: usize = 67_109_568;
 pub(super) const MAX_BBAPI_STRING_BYTES: usize = 4096;
@@ -25,8 +25,11 @@ const MAX_BBAPI_DEPTH: u8 = 16;
 pub(crate) const VERIFIER_CRS_G1_PREFIX_BYTES: usize = 64;
 pub(crate) const VERIFIER_CRS_G2_BYTES: usize = 128;
 pub(super) const VERIFIER_CRS_G1_POINTS: u64 = 1;
-pub(crate) const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 67_108_928;
-pub(crate) const FULL_PROVER_CRS_G1_POINTS: u64 = 1_048_577;
+// Nine complete 2^17-point chunks cover the largest admitted circuit and its
+// masking points. Barretenberg 6.1 validates every complete CRS chunk before
+// deriving a key, so the former 2^20 + 1 prefix is no longer admissible.
+pub(crate) const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 75_497_472;
+pub(crate) const FULL_PROVER_CRS_G1_POINTS: u64 = 1_179_648;
 pub(super) const BN254_FR_MODULUS: [u8; BARRETENBERG_FIELD_BYTES] = [
     0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
     0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00, 0x00, 0x01,

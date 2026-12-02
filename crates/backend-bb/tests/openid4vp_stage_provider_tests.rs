@@ -350,7 +350,7 @@ impl BarretenbergArtifactResolver for StaticArtifactResolver {
             stage,
             circuit_ref,
             proof_suite,
-            ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+            ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
             capabilities,
             digests,
         )?;

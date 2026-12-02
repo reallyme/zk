@@ -90,7 +90,7 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
     let request = try personaCredentialEvidenceStageProveRequest()
 
-    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.internalFailure)) {
       _ = try await provider.provePersonaCredentialEvidenceStage(request: request)
     }
   }
@@ -105,7 +105,7 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
   ) async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let package = personaCredentialEvidenceStageProof(mode: mode, lane: lane)
+    let package = try personaCredentialEvidenceStageProof(mode: mode, lane: lane)
 
     let verified = try await provider.verifyPersonaCredentialEvidenceStage(proof: package)
 
@@ -118,7 +118,7 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
     let substituted = RecordingNativeTransport(evidenceStageResponseMatches: false)
     let rejecting = try ReallyMeZKNativeProvider(contextHandle: 7, transport: substituted)
 
-    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.internalFailure)) {
       _ = try await rejecting.verifyPersonaCredentialEvidenceStage(proof: package)
     }
     #expect(await substituted.operationCases == [.nativePersonaCredentialEvidenceStageVerify])
@@ -128,10 +128,10 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
   func rejectsInconsistentPackageBeforeNativeDispatch() async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    var package = personaCredentialEvidenceStageProof()
+    var package = try personaCredentialEvidenceStageProof()
     package.publicInputs.proofSlot = .currentState
 
-    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    await #expect(throws: ReallyMeZKError.providerRejected(.internalFailure)) {
       _ = try await provider.verifyPersonaCredentialEvidenceStage(proof: package)
     }
     #expect(await transport.operationCases.isEmpty)
@@ -141,17 +141,24 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
   func protectedKeySigningAndAssemblyUseDistinctCanonicalOperations() async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let evidence = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceProofSet()
-    let currentState = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof()
-    let request = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceVerifierRequestV1()
-    let signature = Data(repeating: 9, count: 64)
+    let signing = try NativeContractFixtures.request("evidence-signing")
+      .preparePersonaCredentialEvidencePresentationSigning
+    let assembly = try NativeContractFixtures.request("evidence-assembly")
+      .assemblePersonaCredentialEvidencePresentation
+    let evidence = signing.evidenceProofSet
+    let currentState = signing.currentState
+    let request = signing.verifierRequest
+    let signature = assembly.holderSignatureP256Raw
 
     let digest = try await provider.preparePersonaCredentialEvidencePresentationSigning(
-      evidence: evidence, currentState: currentState, verifiedRequest: request, nowUnix: 10)
-    #expect(digest == Data(repeating: 7, count: 32))
+      evidence: evidence, currentState: currentState, verifiedRequest: request, nowUnix: 150)
+    #expect(
+      digest
+        == (try NativeContractFixtures.response("evidence-signing").result
+          .personaCredentialEvidencePresentationSigningChallenge.digestSha256))
     let presentation = try await provider.assemblePersonaCredentialEvidencePresentation(
       evidence: evidence, currentState: currentState, verifiedRequest: request,
-      nowUnix: 10, holderSignatureP256Raw: signature)
+      nowUnix: 150, holderSignatureP256Raw: signature)
     #expect(presentation.holderSignatureP256Raw == signature)
     #expect(await transport.operationCases == [.nativePreparedSigning, .nativePreparedAssembly])
   }
@@ -174,7 +181,7 @@ struct ReallyMeZKPersonaCredentialEvidenceStageTests {
 private func personaCredentialEvidenceStageProveRequest() throws
   -> ReallyMeZKPersonaCredentialEvidenceStageProveRequest
 {
-  let reference = personaCredentialEvidenceStageProof().circuitRef
+  let reference = try personaCredentialEvidenceStageProof().circuitRef
   var witness = Reallyme_Zk_V1_ZkWitness()
   witness.circuitRef = reference
   witness.encoding = .noirWitnessStackV1
@@ -195,31 +202,8 @@ private func personaCredentialEvidenceStageProveRequest() throws
 private func personaCredentialEvidenceStageProof(
   mode: Reallyme_Zk_V1_ZkPersonaCredentialEvidenceMode = .publicPersonaV1,
   lane: Reallyme_Zk_V1_ZkCredentialHashAlgorithm = .sha256
-)
+) throws(ReallyMeZKError)
   -> Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof
 {
-  var reference = Reallyme_Zk_V1_ZkCircuitRef()
-  reference.family = .personaCredentialEvidenceV1
-  reference.stage = mode == .privatePersonaOneTimeV1 ? .evidencePrivateClaim : .evidencePublicClaim
-  reference.credentialHashAlgorithm = lane
-  reference.circuitRevision = 1
-
-  var inputs = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceRawPublicInputs()
-  inputs.mode = mode
-  inputs.proofSlot = .selectedClaim
-  inputs.circuitRef = reference
-  inputs.rawFields = Data(repeating: 1, count: 32)
-
-  var digest = Reallyme_Zk_V1_ZkArtifactSetIdentity()
-  digest.value = Data(repeating: 2, count: 32)
-
-  var package = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof()
-  package.mode = mode
-  package.proofSlot = .selectedClaim
-  package.circuitRef = reference
-  package.proof = Data(repeating: 3, count: 96)
-  package.publicInputs = inputs
-  package.artifactSetIdentitySha256 = digest
-  package.proofSuite = .barretenbergUltraHonkKeccakZkNoIpa
-  return package
+  try NativeContractFixtures.evidenceProof(mode, lane)
 }

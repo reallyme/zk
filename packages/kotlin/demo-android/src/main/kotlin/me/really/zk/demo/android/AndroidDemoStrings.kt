@@ -23,11 +23,17 @@ public object AndroidDemoStrings {
 
     public fun buttonTitle(bundleKind: ZkClaimProofBundleKind): String =
         when (bundleKind) {
-            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
                 "Generate Credential subject claim ZKP"
-            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 ->
+            }
+
+            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
                 "Generate Private Persona ZKP"
-            else -> "Generate Proof"
+            }
+
+            else -> {
+                "Generate Proof"
+            }
         }
 
     public fun timingSummary(

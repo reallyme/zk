@@ -61,6 +61,8 @@ pub(crate) enum HarnessPhase {
 
 #[derive(Debug, Error)]
 pub(crate) enum HarnessError {
+    #[error("shared issuance proof encoding failed")]
+    VciProofEncoding,
     #[error("required fixture field is missing")]
     MissingField,
     #[error("fixture field is ambiguous")]

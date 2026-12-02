@@ -29,7 +29,7 @@ test("Apple archive checks discover llvm-nm in the active Rust toolchain", () =>
     };
     executable(join(bin, "rustc"), 'case "$1" in --print) printf "%s\\n" "$FIXTURE_SYSROOT";; -vV) printf "host: fixture-apple-darwin\\n";; esac');
     executable(join(bin, "nm"), 'printf "private external _reallyme_bbapi_call\\nprivate external _reallyme_bbapi_free\\n"');
-    const symbols = ["context_create", "context_create_with_crs_files", "dispatch",
+    const symbols = ["context_create", "context_create_with_crs_files", "context_create_from_configuration", "validate_exchange", "validate_request", "dispatch",
       "context_destroy", "buffer_destroy", "encode_failure_response"]
       .map((name) => `_reallyme_zk_platform_${name}`).join("\\n");
     executable(join(llvmBin, "llvm-nm"), `printf '${symbols}\\n'`);
@@ -56,8 +56,8 @@ test("large unresolved-symbol lists cannot hide a forbidden JNI backend symbol",
       "1: 0 0 FUNC GLOBAL DEFAULT UND _ZN2bbForbidden",
       ...Array.from({ length: 20_000 }, (_value, index) =>
         `${index + 2}: 0 0 FUNC GLOBAL DEFAULT UND harmless_${index}`),
-      "20002: 0 0 FUNC GLOBAL DEFAULT 1 Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreate",
-      "20003: 0 0 FUNC GLOBAL DEFAULT 1 Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreateWithCrsFiles",
+      "20002: 0 0 FUNC GLOBAL DEFAULT 1 Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreateFromConfiguration",
+      "20003: 0 0 FUNC GLOBAL DEFAULT 1 Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeValidateExchange",
       "20004: 0 0 FUNC GLOBAL DEFAULT 1 Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeDispatch",
       "20005: 0 0 FUNC GLOBAL DEFAULT 1 Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextDestroy",
     ].join("\n");
@@ -89,7 +89,7 @@ test("Android visibility checks discover the NDK inspector without host LLVM", (
       assert.equal(found.status, 0);
       symlinkSync(found.stdout.trim(), join(bin, tool));
     }
-    const symbols = ["context_create", "context_create_with_crs_files", "dispatch",
+    const symbols = ["context_create", "context_create_with_crs_files", "context_create_from_configuration", "validate_exchange", "validate_request", "dispatch",
       "context_destroy", "buffer_destroy", "encode_failure_response"]
       .map((name) => `1: 0 0 FUNC GLOBAL DEFAULT 1 reallyme_zk_platform_${name}`)
       .concat(["1: 0 0 FUNC GLOBAL HIDDEN 1 reallyme_bbapi_call",

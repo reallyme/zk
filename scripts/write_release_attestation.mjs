@@ -4,9 +4,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { PUBLIC_CRATE_NAMES as PUBLIC_CRATES } from "./public-crates.mjs";
+import { createPreflightAttestation } from "./release-evidence.mjs";
 
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/u;
@@ -74,24 +75,10 @@ const packageArchives = PUBLIC_CRATES.map((name) => {
   };
 });
 
-const attestation = {
-  schema: "reallyme.zk.crates_preflight.v4",
-  crates: packageArchives,
-  repository,
-  workflow: "crates-package-preflight.yml",
-  run_id: runId,
-  run_attempt: runAttempt,
-  release_sha: releaseSha,
-  version,
-};
-
 try {
-  mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
-  writeFileSync(OUTPUT_PATH, `${JSON.stringify(attestation, null, 2)}\n`, {
-    encoding: "utf8",
-    flag: "wx",
-    mode: 0o600,
-  });
+  createPreflightAttestation({
+    repository, releaseSha, releaseVersion: version, runId, runAttempt,
+  }, packageArchives, OUTPUT_PATH);
 } catch {
   fail("attestation-write-failed");
 }

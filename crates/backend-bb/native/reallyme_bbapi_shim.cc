@@ -26,7 +26,7 @@ constexpr size_t kReallyMeBbapiMaxOutputBytes = 16 * 1024 * 1024;
 // The largest admitted request is SrsInitSrs with the suite-wide prover G1
 // prefix. Keep this defense in the C ABI itself because platform callers must
 // not be able to bypass Rust-side MessagePack length validation.
-constexpr size_t kReallyMeBbapiMaxInputBytes = 67'109'568;
+constexpr size_t kReallyMeBbapiMaxInputBytes = 75'498'112;
 
 void wipe_bytes(uint8_t *ptr, size_t len) noexcept {
   if (ptr == nullptr) {

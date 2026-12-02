@@ -12,5 +12,6 @@ swift format lint \
   --recursive \
   "${PACKAGE_ROOT}/Sources/ReallyMeZK" \
   "${PACKAGE_ROOT}/Sources/ReallyMeZKProtoCodec" \
+  "${PACKAGE_ROOT}/Sources/ReallyMeZKDemoSupport" \
   "${PACKAGE_ROOT}/Tests/ReallyMeZKTests" \
   "${PACKAGE_ROOT}/Examples"

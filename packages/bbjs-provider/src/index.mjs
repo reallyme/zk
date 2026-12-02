@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { ReallyMeZkBbjsErrorReason, BbjsCanonicalErrorReason } from "./generated/failures.mjs";
+export { ReallyMeZkBbjsErrorReason } from "./generated/failures.mjs";
+
 const DEFAULT_BBJS_PACKAGE = "@aztec-foundation/bb.js";
 // Ceilings match the native ReallyMe ZK lane. Callers may lower a limit but
 // cannot raise one above the bound the linked Barretenberg provider accepts.
@@ -19,31 +22,14 @@ const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/u;
 const BN254_FR_MODULUS =
   0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n;
 // The only suite this adapter proves or verifies: UltraHonk with the Keccak
-// transcript, zero-knowledge masking, and no IPA accumulation. In bb.js 6.0.0
+// transcript, zero-knowledge masking, and no IPA accumulation. In bb.js 6.1.0
 // that is the `evm` verifier target; with no target bb.js selects Poseidon2.
 const PRODUCTION_BACKEND_OPTIONS = Object.freeze({ verifierTarget: "evm" });
+const WASM_BACKEND = Object.freeze({ node: "Wasm", browser: "WasmWorker" });
+const FULL_PROVER_CRS_POINTS = 1_179_648;
 
 export const REALLYME_ZK_BBJS_PROVIDER_VERSION = "0.1.0";
 
-export const ReallyMeZkBbjsErrorReason = Object.freeze({
-  ArtifactMismatch: "artifact_mismatch",
-  BackendFailure: "backend_failure",
-  DestroyFailed: "destroy_failed",
-  InvalidAcirBytecode: "invalid_acir_bytecode",
-  InvalidArtifactPin: "invalid_artifact_pin",
-  InvalidBackendOptions: "invalid_backend_options",
-  InvalidLimit: "invalid_limit",
-  InvalidLoader: "invalid_loader",
-  InvalidProof: "invalid_proof",
-  InvalidProofData: "invalid_proof_data",
-  InvalidThreadCount: "invalid_thread_count",
-  InvalidWitness: "invalid_witness",
-  ModuleUnavailable: "module_unavailable",
-  OversizedAcirBytecode: "oversized_acir_bytecode",
-  OversizedProof: "oversized_proof",
-  OversizedWitness: "oversized_witness",
-  UnsupportedModule: "unsupported_module",
-});
 const KNOWN_ERROR_REASONS = new Set(Object.values(ReallyMeZkBbjsErrorReason));
 
 export function dynamicBbjsLoader(specifier = DEFAULT_BBJS_PACKAGE) {
@@ -171,7 +157,14 @@ class ReallyMeZkBbjsRuntime {
     ) {
       return errorResult(ReallyMeZkBbjsErrorReason.InvalidArtifactPin);
     }
-    const apiOptions = {};
+    // This package owns the WASM lane. Upstream's implicit selection may
+    // spawn a native bb process, which belongs outside this provider boundary.
+    // The full aligned CRS also covers the largest admitted circuit.
+    const apiOptions = {
+      backend: typeof globalThis.process?.versions?.node === "string"
+        ? WASM_BACKEND.node : WASM_BACKEND.browser,
+      srsSize: FULL_PROVER_CRS_POINTS,
+    };
     if (this.#options.threads !== undefined) {
       apiOptions.threads = this.#options.threads;
     }
@@ -563,7 +556,7 @@ function successResult(value) {
 }
 
 function errorResult(reason) {
-  return Object.freeze({ success: false, reason });
+  return Object.freeze({ success: false, reason, errorReason: BbjsCanonicalErrorReason[reason] });
 }
 
 function isProviderResult(value) {

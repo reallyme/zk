@@ -13,13 +13,6 @@ on:
 permissions:
   contents: read
 
-env:
-  CARGO_AUDIT_VERSION: 0.22.2
-  CARGO_DENY_VERSION: 0.20.2
-  CARGO_NEXTEST_VERSION: 0.9.146
-  CARGO_SEMVER_CHECKS_VERSION: 0.50.0
-  CARGO_MUTANTS_VERSION: 27.1.0
-
 jobs:
   changes:
     name: Select required validation lanes
@@ -38,12 +31,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       - name: Select every check in the code lane
         id: scope
-        run: node scripts/select-ci-scope.mjs --all
+        run: |
+          python3 scripts/check-repository-privacy.py --ci
+          node scripts/select-ci-scope.mjs --all
 
   public-artifacts:
     name: Admit pinned circuit and CRS inputs
@@ -58,14 +53,14 @@ jobs:
           path: zk
           persist-credentials: false
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       # Admission includes unpacking, so malformed packs fail before any native
       # compilation or proving. Consumers use these same bytes without another fetch.
       # Use the same digest-pinned public inputs for every reusable CI run.
-      - name: Cache pinned circuit and CRS downloads
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - name: Restore pinned circuit and CRS downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             zk/build/r2
@@ -75,8 +70,16 @@ jobs:
         env:
           REALLYME_ZK_ARTIFACT_TRANSPORT: cdn
         run: node scripts/release-artifact-cache.mjs --hydrate --mobile-only --unpack-mobile-public-artifacts
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_7
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            zk/build/r2
+        run: python3 zk/scripts/check-repository-privacy.py --upload-artifact
+
       - name: Share admitted immutable inputs within this run
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.privacy_upload_7.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-ci-artifacts-${{ github.sha }}
           path: |
@@ -105,7 +108,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/ssi
-          ref: 78752d5dcd0184d4c8917308354ce5b932d55d4e
+          ref: 1cf3c36a7efe4c2cf44339b1678fcd4c7eb5915c
           path: ssi
           fetch-depth: 1
           persist-credentials: false
@@ -114,7 +117,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/openid4vci
-          ref: 9ba35e61057dbbe1c56515c400636721469ba4b7
+          ref: 34e0759d642b2c6a43cb291d963c457d6172d991
           path: openid4vci
           fetch-depth: 1
           persist-credentials: false
@@ -123,7 +126,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/openid4vp
-          ref: 90d5a5a7349268aed2d2945b1f9f96b7fe9bd8db
+          ref: bf6582d89b87fdf545ad9bef433af90b81dd7200
           path: openid4vp
           fetch-depth: 1
           persist-credentials: false
@@ -134,42 +137,35 @@ jobs:
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
 
       - name: Install Rust CI tools
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }},cargo-deny@${{ env.CARGO_DENY_VERSION }},cargo-audit@${{ env.CARGO_AUDIT_VERSION }},ripgrep@15.2.0
+          tool: cargo-nextest@0.9.152,cargo-deny@0.22.2,cargo-audit@0.23.0,ripgrep@16.1.0
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
-      - name: Install pinned Barretenberg 6.0.0 static library for native checks
+      - name: Install pinned Barretenberg 6.1.0 static library for native checks
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | shasum -a 256 --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 zk/scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Format
@@ -225,6 +221,10 @@ jobs:
         working-directory: zk
         run: scripts/check-open-stack-boundaries.sh
 
+      - name: Build schema-owned release evidence codec
+        working-directory: zk
+        run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
+
       - name: Test repository policy scripts
         working-directory: zk
         run: node --test scripts/*.test.mjs
@@ -240,6 +240,10 @@ jobs:
       - name: Security advisory audit
         working-directory: zk
         run: scripts/audit_committed_lockfiles.sh
+
+      - name: Audit effective native source dependencies
+        working-directory: zk
+        run: python3 scripts/audit-native-dependencies.py
 
   workspace-tests:
     needs: changes
@@ -271,41 +275,34 @@ jobs:
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
       - name: Install nextest
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }}
+          tool: cargo-nextest@0.9.152
 
-      - name: Install pinned Barretenberg 6.0.0 static library for native checks
+      - name: Install pinned Barretenberg 6.1.0 static library for native checks
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | shasum -a 256 --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 zk/scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Test workspace feature lane
@@ -338,46 +335,39 @@ jobs:
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           cache-bin: false
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.22.2
           fallback: none
 
       - name: Review release dependencies
-        run: cargo +1.100.0 deny --locked --workspace --all-features --config deny.toml check advisories licenses sources
+        run: cargo +1.100.1 deny --locked --workspace --all-features --config deny.toml check advisories licenses sources
 
       - name: Check duplicate dependency versions
-        run: cargo +1.100.0 deny --locked --workspace --all-features --config deny.toml check bans
+        run: cargo +1.100.1 deny --locked --workspace --all-features --config deny.toml check bans
 
-      - name: Install pinned Barretenberg 6.0.0 static library for native checks
+      - name: Install pinned Barretenberg 6.1.0 static library for native checks
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | shasum -a 256 --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Test workspace on the release toolchain
-        run: cargo +1.100.0 test --locked --workspace --all-features
+        run: cargo +1.100.1 test --locked --workspace --all-features
 
   package-archives:
     needs: changes
@@ -395,18 +385,19 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
@@ -418,17 +409,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | sha256sum --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 zk/scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Inspect publishable Rust package sources
@@ -451,25 +434,26 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-semver-checks@${{ env.CARGO_SEMVER_CHECKS_VERSION }}
+          tool: cargo-semver-checks@0.51.0
 
       - name: Install native archive verification prerequisites
         run: |
@@ -479,17 +463,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | sha256sum --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 zk/scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Check planned public crate versions against crates.io
@@ -526,25 +502,26 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
       - name: Install cargo-mutants
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-mutants@${{ env.CARGO_MUTANTS_VERSION }}
+          tool: cargo-mutants@27.1.0
 
       - name: Require security tests to kill mutations
         working-directory: zk
@@ -574,7 +551,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       - name: Require every selected validation gate
@@ -623,24 +600,25 @@ jobs:
           persist-credentials: false
 
       - name: Install Node.js for artifact admission
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
       - name: Install Rust for the current Swift provider
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: llvm-tools-preview
           targets: aarch64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
-      - name: Cache Swift provider Rust dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Swift provider Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
-      - name: Cache Swift package dependencies
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - name: Restore Swift package dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: zk/.build
           key: swift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('zk/Package.swift', 'zk/Package.resolved', 'zk/circuits/toolchain-lock.json') }}-${{ github.sha }}
@@ -687,30 +665,27 @@ jobs:
           persist-credentials: false
 
       - name: Install pinned Java toolchains
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: |
             17
             21
-          cache: gradle
-          cache-dependency-path: |
-            zk/packages/kotlin/**/*.gradle.kts
-            zk/packages/kotlin/gradle/wrapper/gradle-wrapper.properties
 
       - name: Install Node.js for circuit artifact admission
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
       - name: Install Rust for offline mobile artifact validation
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
-      - name: Cache mobile artifact checker dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore mobile artifact checker dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           shared-key: mobile-artifact-checker
           cache-bin: false
@@ -725,13 +700,13 @@ jobs:
           cargo build --locked --offline -p reallyme-zk-artifact-package --bin check-mobile-runtime
 
       - name: Download current-commit Android native package
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-native-source-${{ github.sha }}
           path: zk/build/native
 
       - name: Download admitted public circuit inputs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: public-ci-artifacts-${{ github.sha }}
           path: zk/build/r2
@@ -771,7 +746,7 @@ jobs:
           :android-native:check
 
   public-crate-msrv:
-    name: public crate MSRV (Rust 1.99)
+    name: public crate MSRV (Rust 1.100)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -787,18 +762,19 @@ jobs:
           persist-credentials: false
 
       - name: Install public crate MSRV toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.0
 
       - name: Assert MSRV toolchain
         run: >-
-          test "$(rustc +1.99.0 --version --verbose | sed -n 's/^release: //p')" = "1.99.0"
+          test "$(rustc +1.100.0 --version --verbose | sed -n 's/^release: //p')" = "1.100.0"
 
-      - name: Cache public crate MSRV build
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore public crate MSRV build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: public-crate-msrv-1.99
+          save-if: "false"
+          shared-key: public-crate-msrv-1.100
 
       - name: Install native archive verification prerequisites
         run: |
@@ -808,33 +784,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | sha256sum --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Test reallyme-zk-api at MSRV
-        run: cargo +1.99.0 test --locked --package reallyme-zk-api --all-features
+        run: cargo +1.100.0 test --locked --package reallyme-zk-api --all-features
 
       - name: Test reallyme-zk-artifacts at MSRV
-        run: cargo +1.99.0 test --locked --package reallyme-zk-artifacts --all-features
+        run: cargo +1.100.0 test --locked --package reallyme-zk-artifacts --all-features
 
       - name: Test reallyme-zk-proto at MSRV
-        run: cargo +1.99.0 test --locked --package reallyme-zk-proto --all-features
+        run: cargo +1.100.0 test --locked --package reallyme-zk-proto --all-features
 
       - name: Test reallyme-zk-proto-codec at MSRV
-        run: cargo +1.99.0 test --locked --package reallyme-zk-proto-codec --all-features
+        run: cargo +1.100.0 test --locked --package reallyme-zk-proto-codec --all-features
 
       - name: Test reallyme-zk-backend-bb at MSRV
-        run: cargo +1.99.0 test --locked --package reallyme-zk-backend-bb --all-features
+        run: cargo +1.100.0 test --locked --package reallyme-zk-backend-bb --all-features
 
   ios-target:
     name: warning-denied iOS arm64 target
@@ -851,32 +819,25 @@ jobs:
           persist-credentials: false
 
       - name: Install exact mobile Rust target
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: aarch64-apple-ios
 
-      - name: Cache iOS Rust dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore iOS Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
-      - name: Install pinned Barretenberg 6.0.0 static library for iOS
+      - name: Install pinned Barretenberg 6.1.0 static library for iOS
         shell: bash
         run: |
           set -euo pipefail
-          archive_name="barretenberg-static-arm64-ios.tar.gz"
-          archive_sha256="c7350fb21963da64d59d1b94835dfcdf71a78ea05752ed56af7004e5fa7f671d"
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/${archive_name}"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            "https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/${archive_name}"
-          printf '%s  %s\n' "${archive_sha256}" "${archive}" | shasum -a 256 --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-iosArm64"
+          python3 zk/scripts/install_barretenberg_native.py \
+            --target iosArm64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
       - name: Check iOS native workspace with warnings denied
         working-directory: zk
@@ -900,38 +861,38 @@ jobs:
           persist-credentials: false
 
       - name: Install exact mobile Rust target
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: aarch64-linux-android
 
       - name: Install Node.js for Android native lock parsing
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
       - name: Download admitted public inputs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: public-ci-artifacts-${{ github.sha }}
           path: zk/build/r2
-      - name: Cache Android Rust dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore Android Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
-      # Upstream archives depend on their reviewed source/build inputs, not this
+      # Native archives depend on their reviewed source/build inputs, not this
       # repository's commit. Never restore a partial or differently pinned pair.
       - name: Restore pinned Android upstream libraries
         id: android-libraries
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: zk/build/native/android-barretenberg-static/arm64-v8a
           key: android-bb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('zk/circuits/toolchain-lock.json', 'zk/scripts/build_android_barretenberg_static_archive.sh', 'zk/scripts/install-android-native-ci-toolchain.sh') }}
 
       - name: Install pinned Android native build tools
-        if: steps.android-libraries.outputs.cache-hit != 'true'
         working-directory: zk
         shell: bash
         run: |
@@ -939,8 +900,8 @@ jobs:
           tools="${RUNNER_TEMP}/android-native-tools"
           scripts/install-android-native-ci-toolchain.sh "${tools}"
           {
-            echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/28.2.13676358"
-            echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358"
+            echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/30.0.16248370"
+            echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/30.0.16248370"
             echo "CMAKE_BIN=${tools}/cmake/bin/cmake"
             echo "NINJA_BIN=${tools}/ninja/ninja"
           } >>"${GITHUB_ENV}"
@@ -948,8 +909,6 @@ jobs:
       - name: Build pinned Android Barretenberg static archive
         if: steps.android-libraries.outputs.cache-hit != 'true'
         working-directory: zk
-        env:
-          REALLYME_ZK_ANDROID_REPRO_DIAGNOSTICS_DIR: ${{ runner.temp }}/android-native-reproduction
         shell: bash
         run: |
           set -euo pipefail
@@ -961,13 +920,6 @@ jobs:
           set -euo pipefail
           scripts/build_android_barretenberg_static_archive.sh --verify-only
           echo "ANDROID_ARM64_BB_LIB_DIR=${PWD}/build/native/android-barretenberg-static/arm64-v8a" >>"${GITHUB_ENV}"
-
-      - name: Cache verified Android upstream libraries
-        if: steps.android-libraries.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: zk/build/native/android-barretenberg-static/arm64-v8a
-          key: ${{ steps.android-libraries.outputs.cache-primary-key }}
 
       - name: Install pinned Android provider NDK
         env:
@@ -1008,8 +960,17 @@ jobs:
           scripts/build_android_platform_jni.sh
           scripts/check-android-platform-jni-freshness.sh
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_8
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            zk/build/native/android-platform-ffi
+            zk/build/native/android-platform-jni
+        run: python3 zk/scripts/check-repository-privacy.py --upload-artifact
+
       - name: Upload current-commit Android native package
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.privacy_upload_8.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-native-source-${{ github.sha }}
           path: |
@@ -1047,12 +1008,12 @@ jobs:
           persist-credentials: false
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
       - name: Download admitted public mobile artifacts before proving
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: public-ci-artifacts-${{ github.sha }}
           path: zk/build/r2
@@ -1077,13 +1038,14 @@ jobs:
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust for the canonical circuit registry
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
-      - name: Cache circuit Rust dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Restore circuit Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: "false"
           workspaces: zk
           cache-bin: false
 
@@ -1096,9 +1058,7 @@ jobs:
       - name: Install Python for deterministic circuit fixtures
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: zk/requirements-circuits-ci.txt
+          python-version: "3.15.2"
 
       - name: Install hash-pinned fixture dependencies
         working-directory: zk
@@ -1109,17 +1069,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="${RUNNER_TEMP}/protoc-35.1-linux-x86_64.zip"
-          destination="${RUNNER_TEMP}/protoc-35.1"
+          archive="${RUNNER_TEMP}/protoc-36.2-linux-x86_64.zip"
+          destination="${RUNNER_TEMP}/protoc-36.2"
           curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
             --fail --silent --show-error --location --retry 3 \
             --output "${archive}" \
-            https://github.com/protocolbuffers/protobuf/releases/download/v35.1/protoc-35.1-linux-x86_64.zip
+            https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip
           printf '%s  %s\n' \
-            6930ebf62bd4ea607b98fff052596c6ee564b9835b4ce172c75a3f53ae9d91b7 \
+            121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278 \
             "${archive}" | sha256sum --check --strict
           unzip -q "${archive}" -d "${destination}"
-          test "$("${destination}/bin/protoc" --version)" = 'libprotoc 35.1'
+          test "$("${destination}/bin/protoc" --version)" = 'libprotoc 36.2'
           echo "${destination}/bin" >>"${GITHUB_PATH}"
 
       - name: Install hash-pinned release binaries and full-prover CRS
@@ -1136,11 +1096,19 @@ jobs:
             echo "REALLYME_BARRETENBERG_LIB_DIR=${RUNNER_TEMP}/modern-zk-tools/lib/linuxX86_64"
           } >>"${GITHUB_ENV}"
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_9
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            ${{ runner.temp }}/modern-zk-tools/crs/download-receipt.binpb
+        run: python3 zk/scripts/check-repository-privacy.py --upload-artifact
+
       - name: Retain verified CRS download receipt
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.privacy_upload_9.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modern-crs-download-receipt-${{ github.sha }}
-          path: ${{ runner.temp }}/modern-zk-tools/crs/download-receipt.tsv
+          path: ${{ runner.temp }}/modern-zk-tools/crs/download-receipt.binpb
           if-no-files-found: error
           retention-days: 90
 
@@ -1273,17 +1241,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | sha256sum --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 zk/scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Prove and verify all 20 request-bound circuits through the linked library

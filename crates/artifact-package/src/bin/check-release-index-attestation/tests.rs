@@ -67,7 +67,7 @@ fn digest_parser_rejects_wrong_length_uppercase_and_non_hex() {
 fn attested_index_requires_modern_toolchain_and_current_registry(
 ) -> Result<(), ArtifactPackageError> {
     let current_registry = build_capability_registry()?.sha256();
-    let valid = release_index("1.0.0", "6.0.0", current_registry)?;
+    let valid = release_index("1.0.0", "6.1.0", current_registry)?;
     validate_attested_release_index(&valid)?;
 
     let legacy_toolchain = release_index("1.0.0-beta.9", "0.87.0", current_registry)?;
@@ -78,7 +78,7 @@ fn attested_index_requires_modern_toolchain_and_current_registry(
         Some(ArtifactPackageErrorReason::PackageMismatch)
     );
 
-    let stale_registry = release_index("1.0.0", "6.0.0", digest(240))?;
+    let stale_registry = release_index("1.0.0", "6.1.0", digest(240))?;
     assert_eq!(
         validate_attested_release_index(&stale_registry)
             .err()

@@ -11,7 +11,8 @@ use std::{
     process,
 };
 
-use serde_json::Value;
+#[path = "build_support/catalog.rs"]
+mod catalog;
 use sha2::{Digest, Sha256};
 
 const BARRETENBERG_LIB_DIR_ENV: &str = "REALLYME_BARRETENBERG_LIB_DIR";
@@ -90,7 +91,13 @@ fn stage_pinned_barretenberg_library(
     }
 
     let lock_path = manifest_dir.join(TOOLCHAIN_LOCK_RELATIVE_PATH);
-    let lock = read_json(&lock_path);
+    let lock = match fs::read(&lock_path)
+        .ok()
+        .and_then(|bytes| catalog::decode(&bytes).ok())
+    {
+        Some(lock) => lock,
+        None => fail(&["toolchain admission catalog is invalid"]),
+    };
     let expected = static_library_identity(&lock, target_key);
     if expected.file_name != LIBBB_FILE_NAME {
         fail(&["Barretenberg static library file name drifted"]);
@@ -138,20 +145,8 @@ fn stage_pinned_barretenberg_library(
     }
     drop(staged);
     let digest = sha256_file(&staged_path);
-    if digest != expected.sha256 && expected.linux_source_sha256.as_deref() != Some(digest.as_str())
-    {
+    if digest != expected.sha256 {
         fail(&["Barretenberg static library SHA-256 mismatch"]);
-    }
-}
-
-fn read_json(lock_path: &Path) -> Value {
-    let bytes = match fs::read(lock_path) {
-        Ok(bytes) => bytes,
-        Err(_) => fail(&["unable to read toolchain lock"]),
-    };
-    match serde_json::from_slice(bytes.as_slice()) {
-        Ok(value) => value,
-        Err(_) => fail(&["toolchain lock is not valid JSON"]),
     }
 }
 
@@ -159,58 +154,24 @@ struct StaticLibraryIdentity {
     file_name: String,
     size: u64,
     sha256: String,
-    linux_source_sha256: Option<String>,
 }
 
-fn static_library_identity(lock: &Value, target_key: &str) -> StaticLibraryIdentity {
-    let Some(barretenberg) = lock
-        .get("candidateMatchedPair")
-        .and_then(|value| value.get("barretenberg"))
+fn static_library_identity(
+    lock: &catalog::ToolchainAdmissionCatalog,
+    target_key: &str,
+) -> StaticLibraryIdentity {
+    let Some(identity) = lock
+        .candidate_matched_pair
+        .barretenberg
+        .linkable_static_libraries
+        .get(target_key)
     else {
-        fail(&["toolchain lock is missing Barretenberg identity"]);
-    };
-    let Some(identity) = barretenberg
-        .get("linkableStaticLibraries")
-        .and_then(|value| value.get(target_key))
-        .or_else(|| {
-            barretenberg
-                .get("extractedStaticLibraries")
-                .and_then(|value| value.get(target_key))
-        })
-    else {
-        fail(&["toolchain lock is missing linkable static library identity"]);
-    };
-
-    let file_name = json_string(identity, "fileName");
-    let sha256 = json_string(identity, "sha256");
-    let Some(size) = identity.get("size").and_then(Value::as_u64) else {
-        fail(&["toolchain lock static library size is invalid"]);
-    };
-    // Android NDK host optimizations change compiler comments, while every
-    // other byte matches the reviewed Darwin archive. Admit only the second
-    // complete digest, never an archive with merely equivalent symbols.
-    let linux_source_sha256 = match identity.get("linuxSourceBuild") {
-        Some(linux) if target_key == "androidArm64" => {
-            if linux.get("size").and_then(Value::as_u64) != Some(size) {
-                fail(&["Linux Android static library size drifted"]);
-            }
-            Some(json_string(linux, "sha256"))
-        }
-        Some(_) => fail(&["unexpected Linux source archive identity"]),
-        None => None,
+        fail(&["toolchain admission catalog is missing the native target"]);
     };
     StaticLibraryIdentity {
-        file_name,
-        size,
-        sha256,
-        linux_source_sha256,
-    }
-}
-
-fn json_string(value: &Value, key: &str) -> String {
-    match value.get(key).and_then(Value::as_str) {
-        Some(text) if !text.is_empty() => text.to_owned(),
-        _ => fail(&["toolchain lock string value is invalid"]),
+        file_name: identity.file_name.clone(),
+        size: u64::from(identity.size),
+        sha256: identity.sha256.clone(),
     }
 }
 

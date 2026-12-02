@@ -19,12 +19,15 @@ export const REPOSITORY_TEST_PACKAGES = Object.freeze([
 ]);
 const REQUIRED_PACKAGE_FILES = new Map([
   ["reallyme-zk-backend-bb", Object.freeze([
+    "build_support/catalog.rs", "build_support/catalog_json.rs",
+    "build_support/generated/reallyme.zk.toolchain.v1.catalog.rs",
     "build.rs", "toolchain-lock.json", "native/reallyme_bbapi_shim.cc", "native/reallyme_bbapi_shim.h",
   ])],
   [
     "reallyme-zk-proto",
     Object.freeze([
       "proto/reallyme/zk/v1/capabilities.proto",
+      "proto/reallyme/zk/v1/adapter.proto",
       "proto/reallyme/zk/v1/manifest.proto",
       "proto/reallyme/zk/v1/zk_service.proto",
       "tests/fixtures/protobuf/artifact-operation.pb.hex",

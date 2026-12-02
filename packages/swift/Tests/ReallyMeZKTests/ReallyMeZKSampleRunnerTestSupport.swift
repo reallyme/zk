@@ -36,11 +36,10 @@ func expectedSessionBinding(
   return binding
 }
 
-func stageInput(for stage: ZKClaimProofBundleStage) -> Reallyme_Zk_V1_ZkStageWitnessInput {
-  _ = stage
-  var input = Reallyme_Zk_V1_ZkStageWitnessInput()
-  input.credentialSubjectClaimSession = Reallyme_Zk_V1_ZkCredentialSubjectClaimSessionInput()
-  return input
+func stageInput(for stage: ZKClaimProofBundleStage) throws(ReallyMeZKError)
+  -> Reallyme_Zk_V1_ZkStageWitnessInput
+{
+  try NativeContractFixtures.witnessRequest(circuitStage(for: stage)).witnessStage.input
 }
 
 func circuitStage(for stage: ZKClaimProofBundleStage) -> Reallyme_Zk_V1_ZkCircuitStage {
@@ -77,8 +76,8 @@ func productionStage(
 
 func trustedIssuer() -> Reallyme_Zk_V1_ZkP256PublicKey {
   var issuer = Reallyme_Zk_V1_ZkP256PublicKey()
-  issuer.x = Data(repeating: 8, count: 32)
-  issuer.y = Data(repeating: 9, count: 32)
+  issuer.x = Data(repeating: 3, count: 32)
+  issuer.y = Data(repeating: 4, count: 32)
   return issuer
 }
 

@@ -109,7 +109,8 @@ fn release_requires_both_current_toolchain_tokens_and_current_registry() {
             current_result
         });
 
-    let toolchain_matches = nargo == b"1.0.0" && barretenberg == b"6.0.0";
+    let toolchain_matches =
+        nargo == b"1.0.0" && (barretenberg == b"6.1.0" || barretenberg == b"6.0.0");
     let expected = if !toolchain_matches {
         Err(MISMATCH)
     } else if let Err(error) = current_result {
@@ -122,6 +123,8 @@ fn release_requires_both_current_toolchain_tokens_and_current_registry() {
     assert_eq!(result.map_err(|error| error.reason()), expected);
     assert_eq!(registry_called, toolchain_matches);
     kani::cover!(result.is_ok());
+    kani::cover!(result.is_ok() && barretenberg == b"6.0.0");
+    kani::cover!(result.is_ok() && barretenberg == b"6.1.0");
     kani::cover!(toolchain_matches && declared != current && current_result.is_ok());
     kani::cover!(toolchain_matches && current_result.is_err());
 }
@@ -181,13 +184,13 @@ fn stage_manifest_requires_pinned_identity_and_release_metadata() {
     let pinned_registry: [u8; 32] = kani::any();
     let candidate_registry: [u8; 32] = kani::any();
     let expected_toolchain =
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0").expect("valid review tokens");
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0").expect("valid review tokens");
     let nargo_matches: bool = kani::any();
     let barretenberg_matches: bool = kani::any();
     let candidate_toolchain = ArtifactToolchain::try_from_versions(
         if nargo_matches { "1.0.0" } else { "1.0.1" },
         if barretenberg_matches {
-            "6.0.0"
+            "6.1.0"
         } else {
             "6.0.1"
         },

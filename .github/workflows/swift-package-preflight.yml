@@ -44,17 +44,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       - name: Install release Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Verify current main and coordinated package versions
         env:
@@ -63,6 +63,11 @@ jobs:
         run: |
           node scripts/verify_release_source.mjs
           node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
+
+      - name: Install dependency maintenance tools
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit@0.23.0,cargo-outdated@0.19.0
 
       - name: Verify release candidate
         id: candidate
@@ -73,8 +78,22 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: node .release-readiness/scripts/run-consumer-check.mjs --check-release swift preflight "$RELEASE_VERSION" "$RELEASE_TAG" "$SOURCE_SHA"
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_13
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            ${{ runner.temp }}/release-readiness-ci.json
+        run: python3 scripts/check-repository-privacy.py --upload-artifact
+
+      - name: Verify publication privacy
+        shell: bash
+        env:
+          PUBLICATION_PATH: |
+            ${{ runner.temp }}/release-readiness-ci.json
+        run: node .release-readiness/scripts/repository-privacy.mjs --artifact "$PUBLICATION_PATH"
+
       - name: Record verified CI
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-readiness-ci-${{ github.run_attempt }}-${{ steps.candidate.outputs.ci_run_id }}
           path: ${{ runner.temp }}/release-readiness-ci.json
@@ -93,14 +112,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       - name: Install Rust LLVM tools for XCFramework verification
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: llvm-tools-preview
+      - name: Checkout release-readiness runner for repository policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
+          path: .release-readiness
+          persist-credentials: false
+      - name: Build schema-owned release evidence codec
+        run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
       # SwiftPM resolves the content-addressed archive pinned in Package.swift.
       # Verify and test those bytes before handing them to the release job.
       - name: Admit the pinned Swift release archive from R2
@@ -114,7 +142,7 @@ jobs:
           node scripts/release-artifact-cache.mjs --hydrate --distribution-only --swift-only
           mkdir -p build/swift
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
-          cp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv build/swift/
+          cp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb build/swift/
           swift package compute-checksum "$archive" > build/swift/ReallyMeZKPlatformFFI.xcframework.checksum
       - name: Test Swift release tooling
         run: node --test scripts/prepare_swift_binary_manifest.test.mjs scripts/verify_swift_release_artifact.test.mjs scripts/verify_swift_release_preflight.test.mjs
@@ -125,7 +153,7 @@ jobs:
           node scripts/verify_sdk_release_version.mjs "${RELEASE_VERSION}"
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
           node scripts/verify_swift_release_artifact.mjs "$archive" build/swift/ReallyMeZKPlatformFFI.xcframework.checksum Package.swift "${RELEASE_VERSION}"
-          node scripts/check_release_readiness.mjs --policy-only
+          node .release-readiness/scripts/run-consumer-check.mjs
       - name: Extract the verified Swift release candidate
         env:
           OUTPUT_DIR: ${{ github.workspace }}/build/native/apple-platform-ffi
@@ -133,7 +161,7 @@ jobs:
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
           mkdir -p build/native/apple-platform-ffi
           ditto -x -k "$archive" build/native/apple-platform-ffi
-          cp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv build/native/apple-platform-ffi/
+          cp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb build/native/apple-platform-ffi/
           scripts/check-apple-platform-ffi-freshness.sh
       - name: Prepare local SwiftPM binary manifest
         env:
@@ -144,14 +172,32 @@ jobs:
       - name: Test Swift package with linked binary target
         run: swift test -Xswiftc -warnings-as-errors
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_14
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            build/r2/zk/swift/
+            build/swift/ReallyMeZKPlatformFFI.xcframework.checksum
+            build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb
+        run: python3 scripts/check-repository-privacy.py --upload-artifact
+
+      - name: Verify publication privacy
+        shell: bash
+        env:
+          PUBLICATION_PATH: |
+            build/r2/zk/swift/
+            build/swift/ReallyMeZKPlatformFFI.xcframework.checksum
+            build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb
+        run: node .release-readiness/scripts/repository-privacy.mjs --artifact "$PUBLICATION_PATH"
+
       - name: Upload verified Swift release candidate
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: swift-xcframework-${{ inputs.version }}-${{ needs.verify-source-sha.outputs.release_sha }}
           path: |
             build/r2/zk/swift/
             build/swift/ReallyMeZKPlatformFFI.xcframework.checksum
-            build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv
+            build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb
           if-no-files-found: error
           retention-days: 7
 

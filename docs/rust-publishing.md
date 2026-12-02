@@ -30,7 +30,7 @@ reviewed validator before dispatching untrusted operations.
 `reallyme-zk-api` and `reallyme-zk-proto` are independent leaf packages.
 `reallyme-zk-artifacts` is released only after the matching
 `reallyme-zk-api` version is visible from crates.io. All five approved packages
-share version `0.3.2`. Automated preflight and release require all five manifests
+share version `0.4.0`. Automated preflight and release require all five manifests
 to agree.
 
 ## Public API compatibility policy
@@ -56,6 +56,25 @@ its contract. `reallyme-zk-proto` owns the canonical schema set under
 `proto/reallyme/zk/v1`: `capabilities.proto`, `manifest.proto` and
 `zk_service.proto`. The manifest imports the shared capability contract; the
 repository root does not retain a second schema copy.
+
+The private release tools use `proto/reallyme/zk/release/v1/evidence.proto`
+for crate preflight attestations and publication ledgers. Buf and Buffa
+generate the Rust owners; `release-evidence` validates identity, reviewed
+archive digests, and ordered publication transitions before persisting
+standard ProtoJSON. Digests are base64 and `uint64` fields are decimal
+strings. Unknown fields, unknown enum values, duplicates, and legacy
+handwritten record formats fail closed. An in-flight release must rerun
+preflight after this migration. Already published artifacts remain immutable.
+
+Workflows build the private codec before invoking release scripts. For local
+release-tool validation, build it with:
+
+```sh
+cargo build --locked -p reallyme-zk-release-process --bin release-evidence
+```
+
+An alternate binary path can be supplied through
+`REALLYME_ZK_RELEASE_EVIDENCE_BIN`.
 
 ## Unpublished crates
 
@@ -91,11 +110,11 @@ Rust platform FFI and JNI package. The Android job also checks the source
 workspace without native Barretenberg.
 
 Repository development, package preflight, and publication use the pinned Rust
-1.100.0 toolchain. The public manifests declare `rust-version = "1.99"`. A
+1.100.1 toolchain. The public manifests declare `rust-version = "1.100"`. A
 separate CI job tests each of the five approved public crates at that minimum
 supported version.
 
-ZK uses Release Readiness 0.9.5 for public CI, the CLA check, and coordinated
+ZK uses Release Readiness 0.9.12 for public CI, the CLA check, and coordinated
 Rust and Swift releases. Both ecosystems use one release version and one full
 source SHA. The policy, Rust, protobuf, and bounded fuzz lanes feed the `Required
 CI` check. A successful run on the exact commit supplies the CI receipt for both
@@ -139,8 +158,11 @@ node scripts/publish-crates-in-order.mjs preflight
 
 The preflight checks for a successful exact-commit `Required CI` run before
 packaging. Source tests, security mutations, mobile validation, and circuit
-checks remain in the Rust lane. A manual dispatch of `CI` runs every validation
-lane. Scheduled and manually dispatched fuzz campaigns retain their longer runs.
+checks remain in the Rust lane. A manual dispatch of `CI` runs every required validation
+lane. The full formal suite has a separate **Formal Verification** dispatch;
+routine CI and preflight results do not attest that the proofs ran. Run that
+suite before releases and significant changes to verified logic. Scheduled and
+manually dispatched fuzz campaigns retain their longer runs.
 
 During a first release, an expected lookup failure is accepted only when the
 missing package is an earlier crate in the derived release order. No upload
@@ -152,7 +174,7 @@ Before package inspection, preflight queries the crates.io API for every public
 crate. Only an HTTP 404 is classified as first publication; timeouts, transport
 errors, non-404 failures, and malformed registry responses block the release.
 Once a crate has a published version, the requested version may not regress and
-every version advance runs pinned `cargo-semver-checks` 0.50.0 against the exact
+every version advance runs pinned `cargo-semver-checks` 0.51.0 against the exact
 latest non-yanked release with all features. A same-version result is accepted
 only when recovering a partial publication: the credentialed publisher downloads
 that published archive and requires byte-identical SHA-256 before continuing.
@@ -253,7 +275,7 @@ changed-file classifier excludes them; manual release qualification selects all
 jobs. Shared Rust, circuit, registry, fixture, toolchain and workflow changes
 select full coverage. CI evidence and lane-selection policy changes retain
 source validation without rebuilding unchanged native providers or proofs;
-manual release qualification still selects every lane. Provider
+manual release qualification still selects every required lane. Provider
 vector tests run in this matrix rather than rebuilding them in another workflow.
 
 Protobuf CI owns schema linting, the pinned wire descriptor, and generated Rust,
@@ -270,26 +292,20 @@ repeating the workspace tests. Noir soundness, linked proving, cross-verificatio
 mobile targets, and SDK packages remain additional ZK-specific gates.
 
 
-## Manual 0.3.2 publication
+## Candidate versions and previously published waves
 
-All five public Rust packages are prepared at `0.3.2`. From the clean commit,
-publish in this order and wait for each version to become visible in the registry
-before continuing:
+The next public Rust candidate is `0.4.0`. All five `0.3.2` packages are already
+published and immutable. The candidate requires fresh package archives and
+preflight evidence; a changed archive cannot reuse a published version or a
+historical publication ledger.
 
-```sh
-cargo publish --locked --registry crates-io -p reallyme-zk-api
-cargo publish --locked --registry crates-io -p reallyme-zk-artifacts
-cargo publish --locked --registry crates-io -p reallyme-zk-proto
-cargo publish --locked --registry crates-io -p reallyme-zk-proto-codec
-cargo publish --locked --registry crates-io -p reallyme-zk-backend-bb
-```
+The Swift and Kotlin SDK version declarations also use `0.4.0`. Native archives
+require matching source receipts, verified checksums and SDK preflight evidence
+on the reviewed source commit. Rust API compatibility alone does not qualify
+native SDK binaries.
 
-Cargo verifies each package before uploading. Backend's integration-test codec
-dependency requires codec to be visible in the registry. Its private
-witness test harness is omitted from the published manifest. Native package
-validation additionally uses `--all-features` and the already approved library
-specified by `REALLYME_BARRETENBERG_LIB_DIR`; no upstream library rebuild is
-required.
+Use the protected publication workflows described above. Direct credentialed
+publication bypasses their source, archive, provenance, and recovery checks.
 
 ## Public and native dependency boundary
 

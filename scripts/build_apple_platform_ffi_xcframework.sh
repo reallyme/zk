@@ -23,18 +23,20 @@ if [[ -z "${HOME:-}" || "${HOME}" != /* ]]; then
   echo "apple platform ffi build failed: HOME must be an absolute path for source remapping" >&2
   exit 2
 fi
-SOURCE_REMAP_FLAG="--remap-path-prefix=${HOME}=source-root"
+# Keep panic locations and embedded source paths independent of the checkout.
+# Rust uses the last matching map, so the repository map follows the home map.
+SOURCE_REMAP_FLAG="--remap-path-prefix=${HOME}=source-root --remap-path-prefix=${ROOT}=reallyme-zk"
 HEADER_DIR="${OUTPUT_DIR}/include"
 XCFRAMEWORK_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework"
-METADATA_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework.build.tsv"
+METADATA_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework.build.binpb"
 CRATE="reallyme-zk-platform-ffi"
 HEADER_SOURCE="${ROOT}/crates/proto-codec/include/reallyme_zk_platform_abi.h"
 MODULE_MAP_SOURCE="${ROOT}/crates/proto-codec/include/module.modulemap"
 TOOLCHAIN_LOCK="${ROOT}/circuits/toolchain-lock.json"
-EXPECTED_BARRETENBERG_VERSION="6.0.0"
-EXPECTED_MACOS_BB_LIB_SHA256="c554fc906e3d306946cb0620b2f5ee1d434fc0f7c02d9b2a56abd6b64b65ef87"
-EXPECTED_IOS_BB_LIB_SHA256="5f6fce5ef64354e0307a1adcde0e7ac7349ddc6164c43d75f1471b39ae1fdde3"
-EXPECTED_IOS_SIM_BB_LIB_SHA256="68ac9359b2a859a8e975e2db4c91e188280711b13b4bf70e632a96497520511b"
+EXPECTED_BARRETENBERG_VERSION="6.1.0"
+EXPECTED_MACOS_BB_LIB_SHA256="$(node "${ROOT}/scripts/toolchain-catalog.mjs" "${ROOT}/circuits/toolchain-lock.json" "candidateMatchedPair.barretenberg.linkableStaticLibraries.darwinArm64.sha256")"
+EXPECTED_IOS_BB_LIB_SHA256="$(node "${ROOT}/scripts/toolchain-catalog.mjs" "${ROOT}/circuits/toolchain-lock.json" "candidateMatchedPair.barretenberg.linkableStaticLibraries.iosArm64.sha256")"
+EXPECTED_IOS_SIM_BB_LIB_SHA256="$(node "${ROOT}/scripts/toolchain-catalog.mjs" "${ROOT}/circuits/toolchain-lock.json" "candidateMatchedPair.barretenberg.linkableStaticLibraries.iosSimulatorArm64.sha256")"
 
 fail() {
   echo "apple platform ffi build failed: $1" >&2
@@ -133,7 +135,7 @@ source_closure_file_hash_lines() {
   (
     cd "${ROOT}"
     {
-      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json
+      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json rust-toolchain.toml
       find \
         crates/api \
         crates/artifacts \
@@ -161,28 +163,13 @@ source_closure_sha256() {
 }
 
 write_metadata() {
-  {
-    printf 'key\tvalue\n'
-    printf 'format\tapple-platform-ffi-xcframework-v4\n'
-    printf 'cargo_profile\t%s\n' "${CARGO_PROFILE}"
-    printf 'cargo_features\t%s\n' "${PLATFORM_FFI_FEATURES}"
-    printf 'macos_deployment_target\t%s\n' "${MACOS_DEPLOYMENT_TARGET}"
-    printf 'ios_deployment_target\t%s\n' "${IOS_DEPLOYMENT_TARGET}"
-    printf 'source_path_remapping\thome-to-source-root-v1\n'
-    printf 'barretenberg_version\t%s\n' "${EXPECTED_BARRETENBERG_VERSION}"
-    printf 'macos_barretenberg_lib_sha256\t%s\n' "${EXPECTED_MACOS_BB_LIB_SHA256}"
-    printf 'ios_barretenberg_lib_sha256\t%s\n' "${EXPECTED_IOS_BB_LIB_SHA256}"
-    printf 'ios_simulator_barretenberg_lib_sha256\t%s\n' "${EXPECTED_IOS_SIM_BB_LIB_SHA256}"
-    printf 'source_closure_sha256\t%s\n' "$(source_closure_sha256)"
-    printf 'header_sha256\t%s\n' "$(sha256_file "${HEADER_SOURCE}")"
-    printf 'module_map_sha256\t%s\n' "$(sha256_file "${MODULE_MAP_SOURCE}")"
-    printf 'macos_arm64_archive_sha256\t%s\n' \
-      "$(sha256_file "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")"
-    printf 'ios_arm64_archive_sha256\t%s\n' \
-      "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")"
-    printf 'ios_arm64_simulator_archive_sha256\t%s\n' \
-      "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")"
-  } >"${METADATA_PATH}"
+  "${ROOT}/scripts/release-evidence.sh" native-build-create apple \
+    "${CARGO_PROFILE}" "${PLATFORM_FFI_FEATURES}" "${MACOS_DEPLOYMENT_TARGET}" "${IOS_DEPLOYMENT_TARGET}" \
+    "${EXPECTED_BARRETENBERG_VERSION}" "$(source_closure_sha256)" \
+    "$(sha256_file "${HEADER_SOURCE}")" "$(sha256_file "${MODULE_MAP_SOURCE}")" \
+    "${EXPECTED_MACOS_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")" \
+    "${EXPECTED_IOS_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")" \
+    "${EXPECTED_IOS_SIM_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")" >"${METADATA_PATH}"
 }
 
 rm -rf "${OUTPUT_DIR}"

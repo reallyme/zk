@@ -30,10 +30,14 @@ public class ZkPersonaCredentialEvidenceStageProveRequest(
             val validMode =
                 mode == publicMode || mode == privateOneTimeMode
             val validClaim =
-                mode == publicMode &&
-                    circuitRef.stage == Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PUBLIC_CLAIM ||
-                    mode == privateOneTimeMode &&
-                    circuitRef.stage == Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PRIVATE_CLAIM
+                (
+                    mode == publicMode &&
+                        circuitRef.stage == Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PUBLIC_CLAIM
+                ) ||
+                    (
+                        mode == privateOneTimeMode &&
+                            circuitRef.stage == Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PRIVATE_CLAIM
+                    )
             val validStage =
                 validClaim ||
                     circuitRef.stage == Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_ISSUER_ENVELOPE ||

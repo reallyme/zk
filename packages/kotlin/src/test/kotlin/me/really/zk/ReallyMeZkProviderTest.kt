@@ -178,42 +178,31 @@ class ReallyMeZkProviderTest {
 
     @Test
     fun claimProofBundleVerificationRejectsExpiredPresentation() {
-        val request = bundleVerifyRequest(verificationTimeUnix = 100L)
-        val statement = verifiedClaimStatement(presentationExpiryUnix = 100L)
-
         val error =
             assertFailsWith<ReallyMeZkProviderException> {
-                requireFreshPresentation(statement, request)
+                NativeContractFixtures.validateRequest("claim-expired-request")
             }
-
         assertEquals(ZkProviderFailureReason.PROOF_REJECTED, error.reason)
     }
 
     @Test
     fun claimProofBundleVerificationRejectsPresentationBeyondWindow() {
-        val request = bundleVerifyRequest(verificationTimeUnix = 100L)
-        val statement = verifiedClaimStatement(presentationExpiryUnix = 401L)
-
         val error =
             assertFailsWith<ReallyMeZkProviderException> {
-                requireFreshPresentation(statement, request)
+                NativeContractFixtures.validateRequest("claim-too-far-request")
             }
-
         assertEquals(ZkProviderFailureReason.PROOF_REJECTED, error.reason)
     }
 
     @Test
     fun claimProofBundleVerificationAcceptsPresentationAtMaximumWindow() {
-        val request = bundleVerifyRequest(verificationTimeUnix = 100L)
-        val statement = verifiedClaimStatement(presentationExpiryUnix = 400L)
-
-        requireFreshPresentation(statement, request)
+        NativeContractFixtures.validateRequest("claim-request")
     }
 
     @Test
     fun claimProofBundleVerificationSurfacesCredentialBindingAndClosesStorage() {
         val verified =
-            verifiedClaimProofBundle(
+            NativeContractFixtures.verifiedClaimProofBundle(
                 verification = claimProofBundleVerification(verifiedClaimStatement(presentationExpiryUnix = 400L)),
                 request = bundleVerifyRequest(verificationTimeUnix = 100L),
                 claimProofBundle = claimProofBundle(),
@@ -237,7 +226,7 @@ class ReallyMeZkProviderTest {
 
         val error =
             assertFailsWith<ReallyMeZkProviderException> {
-                verifiedClaimProofBundle(
+                NativeContractFixtures.verifiedClaimProofBundle(
                     verification = claimProofBundleVerification(statement),
                     request = bundleVerifyRequest(verificationTimeUnix = 100L),
                     claimProofBundle = claimProofBundle(),
@@ -257,7 +246,7 @@ class ReallyMeZkProviderTest {
 
         val error =
             assertFailsWith<ReallyMeZkProviderException> {
-                verifiedClaimProofBundle(
+                NativeContractFixtures.verifiedClaimProofBundle(
                     verification = claimProofBundleVerification(statement),
                     request = bundleVerifyRequest(verificationTimeUnix = 100L),
                     claimProofBundle = claimProofBundle(),
@@ -355,27 +344,13 @@ class ReallyMeZkProviderTest {
             .build()
 
     private fun claimProofBundle(): Manifest.ZkClaimProofBundle =
-        Manifest.ZkClaimProofBundle
-            .newBuilder()
-            .setFormatVersion(1)
-            .setBundleKind(ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1)
-            .setSessionBinding(sessionBinding())
-            .setProofSuite(PROOF_SUITE)
-            .addAllStages(
-                List(NATIVE_PRODUCTION_STAGE_COUNT) {
-                    Manifest.ZkClaimProofBundleStageProofPackage.getDefaultInstance()
-                },
-            ).build()
+        NativeContractFixtures.request("claim").verifyClaimProofBundle.claimProofBundle
 
     private fun verifiedClaimStatement(presentationExpiryUnix: Long): Manifest.ZkPresentationBoundClaimStatement =
-        Manifest.ZkPresentationBoundClaimStatement
-            .newBuilder()
-            .setIssuer(issuer())
-            .setClaimNameHash(ByteString.copyFrom(ByteArray(BYTES_32) { 11 }))
-            .setClaimValue(ByteString.copyFrom(byteArrayOf(1, 2, 3)))
-            .setClaimValueLength(3)
-            .setCredentialBinding(ByteString.copyFrom(ByteArray(BYTES_32) { 13 }))
-            .setSessionLinkCommitment(ByteString.copyFrom(ByteArray(BYTES_32) { 12 }))
+        NativeContractFixtures
+            .response("claim")
+            .result.claimProofBundleVerification.statement
+            .toBuilder()
             .setPresentationExpiryUnix(presentationExpiryUnix)
             .build()
 

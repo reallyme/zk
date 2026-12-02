@@ -29,7 +29,7 @@ use zeroize::Zeroizing;
 
 const PROVE_ARGUMENT_COUNT: usize = 7;
 const SRS_ARGUMENT_COUNT: usize = 3;
-const PROVER_G1_PREFIX_BYTES: usize = 67_108_928;
+const PROVER_G1_PREFIX_BYTES: usize = 75_497_472;
 const G2_BYTES: usize = 128;
 
 fn main() -> Result<(), RetainedCommandError> {

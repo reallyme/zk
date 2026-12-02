@@ -58,7 +58,7 @@ test("rejects a missing Swift SDK version pin", () => {
 test("rejects Swift runtime older than generated facade", () => {
   const changed = {
     ...sources,
-    packageSwift: sources.packageSwift.replace('exact: "1.39.0"', 'exact: "1.37.0"'),
+    packageSwift: sources.packageSwift.replace('exact: "1.41.0"', 'exact: "1.37.0"'),
   };
   assert.throws(
     () => validatePlatformFacadePins(changed),
@@ -71,7 +71,7 @@ test("rejects Swift runtime older than generated facade", () => {
 test("allows Swift runtime newer than generated facade", () => {
   const changed = {
     ...sources,
-    packageSwift: sources.packageSwift.replace('exact: "1.39.0"', 'exact: "1.40.0"'),
+    packageSwift: sources.packageSwift.replace('exact: "1.41.0"', 'exact: "1.42.0"'),
   };
   assert.doesNotThrow(() => validatePlatformFacadePins(changed));
 });
@@ -112,7 +112,7 @@ test("rejects generated Java version that does not match Buf generator", () => {
   const changed = {
     ...sources,
     generatedJava: sources.generatedJava.replace(
-      "Protobuf Java Version: 4.35.1",
+      "Protobuf Java Version: 4.36.2",
       "Protobuf Java Version: 4.34.0",
     ),
   };

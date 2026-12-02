@@ -16,6 +16,7 @@ sha256_file() {
   {
     printf '%s\n' "Cargo.lock"
     printf '%s\n' "Cargo.toml"
+    printf '%s\n' "rust-toolchain.toml"
     find \
       crates/api \
       crates/artifacts \

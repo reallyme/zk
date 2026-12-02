@@ -11,9 +11,14 @@ trap 'rm -rf "${SNAPSHOT_DIR}"' EXIT
 
 generated_paths=(
   "crates/api/src/generated"
+  "crates/backend-bb/build_support/generated"
+  "packages/bbjs-provider/src/generated"
+  "crates/release-process/src/release_evidence/generated"
   "crates/proto/src/generated/buffa"
   "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated"
+  "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated"
   "gen/java/zk"
+  "gen/java/zk-fixture"
   "gen/kotlin/zk"
 )
 
@@ -27,6 +32,7 @@ for generated_path in "${generated_paths[@]}"; do
   cp -R "${generated_path}" "${SNAPSHOT_DIR}/${generated_path}"
 done
 
+node scripts/generate-platform-projections.mjs --check
 scripts/generate-zk-platform-protos.sh
 
 for generated_path in "${generated_paths[@]}"; do

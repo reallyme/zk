@@ -41,7 +41,7 @@ use reallyme_zk_proto_codec::wallet_stored_credential::{
     decode_wallet_stored_credential_for_lane, encode_wallet_stored_credential,
 };
 use serde_json::json;
-use ssi_legacy_buffa::{DecodeOptions, Message};
+use buffa::{DecodeOptions, Message};
 use zeroize::Zeroizing;
 
 use crate::error::HarnessError;
@@ -380,32 +380,25 @@ fn verify_issuer_claims_root(
 
 fn signed_vci_proof(subject_scalar: u8, subject_public: &[u8]) -> Result<String, HarnessError> {
     let (x, y) = coordinates(subject_public)?;
-    let header = serde_json::to_vec(&json!({
-        "alg": "ES256",
-        "typ": "openid4vci-proof+jwt",
-        "jwk": {
-            "kty": "EC",
-            "crv": "P-256",
-            "x": bytes_to_base64url(&x),
-            "y": bytes_to_base64url(&y),
-        },
-    }))?;
-    let claims = serde_json::to_vec(&json!({
+    let public_jwk = json!({
+        "kty": "EC",
+        "crv": "P-256",
+        "x": bytes_to_base64url(&x),
+        "y": bytes_to_base64url(&y),
+    });
+    let claims = json!({
         "aud": "https://issuer.example",
         "nonce": "issuance-nonce",
         "iat": 1_700_000_000_u64,
         "key_binding_id": "holder-tag",
-    }))?;
-    let signing_input = format!(
-        "{}.{}",
-        bytes_to_base64url(&header),
-        bytes_to_base64url(&claims)
-    );
-    let signature = sign_raw(&scalar(subject_scalar), signing_input.as_bytes())?;
-    Ok(format!(
-        "{signing_input}.{}",
-        bytes_to_base64url(&signature)
-    ))
+    });
+    let secret = scalar(subject_scalar);
+    crate::vci_proof::signed_vci_proof(
+        crate::vci_proof::ProofAlgorithm::Es256,
+        public_jwk,
+        claims,
+        |input| sign_raw(&secret, input).map(|signature| signature.to_vec()),
+    )
 }
 
 fn binding_from_proto(

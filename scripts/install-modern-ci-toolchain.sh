@@ -17,22 +17,12 @@ fail() {
 if [[ "${DEST}" != /* ]]; then
   fail "destination must be an absolute path"
 fi
-for command in node curl date shasum tar; do
+for command in node curl date shasum tar cargo; do
   command -v "${command}" >/dev/null 2>&1 || fail "required command is unavailable"
 done
 
 lock_value() {
-  node -e '
-const fs = require("node:fs");
-const keys = process.argv[2].split("/");
-let value = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-for (const key of keys) {
-  if (value === null || typeof value !== "object" || !(key in value)) process.exit(2);
-  value = value[key];
-}
-if (typeof value !== "number" && typeof value !== "string") process.exit(2);
-process.stdout.write(String(value));
-' "${LOCK}" "$1"
+  node "${ROOT}/scripts/toolchain-catalog.mjs" "${LOCK}" "$1"
 }
 
 download_pinned() {
@@ -61,22 +51,6 @@ noir_archive_for_platform() {
   esac
 }
 
-bb_archive_for_platform() {
-  case "$1" in
-    darwinArm64) printf 'barretenberg-arm64-darwin.tar.gz' ;;
-    linuxX86_64) printf 'barretenberg-amd64-linux.tar.gz' ;;
-    *) fail "unsupported Barretenberg platform" ;;
-  esac
-}
-
-bb_static_archive_for_platform() {
-  case "$1" in
-    darwinArm64) printf 'barretenberg-static-arm64-darwin.tar.gz' ;;
-    linuxX86_64) printf 'barretenberg-static-amd64-linux.tar.gz' ;;
-    *) fail "unsupported Barretenberg static-library platform" ;;
-  esac
-}
-
 verify_installed_file() {
   local path="$1" size="$2" digest="$3"
   [[ -f "${path}" && ! -L "${path}" ]] || fail "installed toolchain file is missing"
@@ -99,9 +73,7 @@ if [[ "${platform}" == 'linuxX86_64' ]]; then
   static_library_key='linuxAmd64'
 fi
 noir_archive="$(noir_archive_for_platform "${platform}")"
-bb_archive="$(bb_archive_for_platform "${platform}")"
-bb_static_archive="$(bb_static_archive_for_platform "${platform}")"
-crs_key="candidateMatchedPair/barretenberg/crsIdentities/bn254FullProver1048577Points"
+crs_key="candidateMatchedPair/barretenberg/crsIdentities/bn254FullProver1179648Points"
 if [[ -e "${DEST}" || -L "${DEST}" ]]; then
   [[ -d "${DEST}" && ! -L "${DEST}" ]] || fail "existing destination is not a plain directory"
   for directory in "${DEST}/bin" "${DEST}/crs" "${DEST}/lib" "${DEST}/lib/${platform}"; do
@@ -111,27 +83,26 @@ if [[ -e "${DEST}" || -L "${DEST}" ]]; then
   verify_installed_file "${DEST}/${noir_archive}" \
     "$(lock_value "candidateMatchedPair/noir/archives/${noir_archive}/size")" \
     "$(lock_value "candidateMatchedPair/noir/archives/${noir_archive}/sha256")"
-  verify_installed_file "${DEST}/${bb_archive}" \
-    "$(lock_value "candidateMatchedPair/barretenberg/cliArchives/${bb_archive}/size")" \
-    "$(lock_value "candidateMatchedPair/barretenberg/cliArchives/${bb_archive}/sha256")"
-  verify_installed_file "${DEST}/${bb_static_archive}" \
-    "$(lock_value "candidateMatchedPair/barretenberg/archives/${bb_static_archive}/size")" \
-    "$(lock_value "candidateMatchedPair/barretenberg/archives/${bb_static_archive}/sha256")"
+  python3 "${ROOT}/scripts/install_barretenberg_native.py" \
+    --target "${static_library_key}" --destination "${DEST}/native" --verify-only
   verify_installed_digest "${DEST}/bin/nargo" \
     "$(lock_value "candidateMatchedPair/localBinaryIdentities/${platform}/nargoExecutableSha256")"
   verify_installed_digest "${DEST}/bin/bb" \
     "$(lock_value "candidateMatchedPair/localBinaryIdentities/${platform}/barretenbergExecutableSha256")"
   verify_installed_file "${DEST}/lib/${platform}/libbb-external.a" \
-    "$(lock_value "candidateMatchedPair/barretenberg/extractedStaticLibraries/${static_library_key}/size")" \
-    "$(lock_value "candidateMatchedPair/barretenberg/extractedStaticLibraries/${static_library_key}/sha256")"
+    "$(lock_value "candidateMatchedPair/barretenberg/linkableStaticLibraries/${static_library_key}/size")" \
+    "$(lock_value "candidateMatchedPair/barretenberg/linkableStaticLibraries/${static_library_key}/sha256")"
   verify_installed_file "${DEST}/crs/bn254_g1.dat" \
     "$(lock_value "${crs_key}/g1SourceBytes")" \
     "$(lock_value "${crs_key}/g1SourceSha256")"
   verify_installed_file "${DEST}/crs/bn254_g2.dat" \
     "$(lock_value "${crs_key}/g2Bytes")" \
     "$(lock_value "${crs_key}/g2Sha256")"
-  [[ -f "${DEST}/crs/download-receipt.tsv" && ! -L "${DEST}/crs/download-receipt.tsv" ]] ||
+  [[ -f "${DEST}/crs/download-receipt.binpb" && ! -L "${DEST}/crs/download-receipt.binpb" ]] ||
     fail "installed CRS provenance receipt is missing"
+  "${ROOT}/scripts/release-evidence.sh" crs-receipt-verify "${DEST}/crs/download-receipt.binpb" \
+    "$(lock_value "${crs_key}/g1SourceBytes")" "$(lock_value "${crs_key}/g1SourceSha256")" \
+    "$(lock_value "${crs_key}/g2Bytes")" "$(lock_value "${crs_key}/g2Sha256")" || fail "installed CRS protobuf receipt is invalid"
   printf 'Pinned modern toolchain and full-prover CRS verified at %s\n' "${DEST}"
   exit 0
 fi
@@ -139,31 +110,16 @@ fi
 mkdir -m 0700 "${DEST}"
 mkdir -m 0700 "${DEST}/bin" "${DEST}/crs"
 nargo_base="$(lock_value candidateMatchedPair/noir/downloadBaseUrl)"
-bb_base="$(lock_value candidateMatchedPair/barretenberg/downloadBaseUrl)"
 download_pinned "${nargo_base}${noir_archive}" "${DEST}/${noir_archive}" \
   "$(lock_value "candidateMatchedPair/noir/archives/${noir_archive}/size")" \
   "$(lock_value "candidateMatchedPair/noir/archives/${noir_archive}/sha256")"
-download_pinned "${bb_base}${bb_archive}" "${DEST}/${bb_archive}" \
-  "$(lock_value "candidateMatchedPair/barretenberg/cliArchives/${bb_archive}/size")" \
-  "$(lock_value "candidateMatchedPair/barretenberg/cliArchives/${bb_archive}/sha256")"
-download_pinned "${bb_base}${bb_static_archive}" "${DEST}/${bb_static_archive}" \
-  "$(lock_value "candidateMatchedPair/barretenberg/archives/${bb_static_archive}/size")" \
-  "$(lock_value "candidateMatchedPair/barretenberg/archives/${bb_static_archive}/sha256")"
-
+python3 "${ROOT}/scripts/install_barretenberg_native.py" \
+  --target "${static_library_key}" --destination "${DEST}/native"
 tar -xzf "${DEST}/${noir_archive}" -C "${DEST}/bin" --no-same-owner --no-same-permissions
-tar -xzf "${DEST}/${bb_archive}" -C "${DEST}/bin" --no-same-owner --no-same-permissions
+cp "${DEST}/native/bb" "${DEST}/bin/bb"
+chmod 0700 "${DEST}/bin/bb"
 mkdir -m 0700 "${DEST}/lib" "${DEST}/lib/${platform}"
-tar -xzf "${DEST}/${bb_static_archive}" -C "${DEST}/lib/${platform}" \
-  --no-same-owner --no-same-permissions
-static_lib="${DEST}/lib/${platform}/libbb-external.a"
-[[ -f "${static_lib}" && ! -L "${static_lib}" ]] ||
-  fail "static archive did not contain a plain Barretenberg library"
-[[ "$(wc -c < "${static_lib}" | tr -d ' ')" == \
-  "$(lock_value "candidateMatchedPair/barretenberg/extractedStaticLibraries/${static_library_key}/size")" ]] ||
-  fail "Barretenberg static library size differs from lock"
-[[ "$(shasum -a 256 "${static_lib}" | awk '{ print $1 }')" == \
-  "$(lock_value "candidateMatchedPair/barretenberg/extractedStaticLibraries/${static_library_key}/sha256")" ]] ||
-  fail "Barretenberg static library hash differs from lock"
+cp "${DEST}/native/libbb-external.a" "${DEST}/lib/${platform}/libbb-external.a"
 for binary in nargo bb; do
   [[ -f "${DEST}/bin/${binary}" && ! -L "${DEST}/bin/${binary}" ]] ||
     fail "archive did not contain a plain executable"
@@ -183,7 +139,7 @@ g1_effective_url="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error
   --write-out '%{url_effective}' \
   --output "${DEST}/crs/bn254_g1.dat" \
   'https://crs.aztec-cdn.foundation/g1.dat')"
-g1_retrieved_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+g1_retrieved_at="$(date -u '+%s')"
 [[ "$(wc -c < "${DEST}/crs/bn254_g1.dat" | tr -d ' ')" == "${g1_size}" ]] ||
   fail "G1 source size differs from lock"
 [[ "$(shasum -a 256 "${DEST}/crs/bn254_g1.dat" | awk '{ print $1 }')" == \
@@ -193,7 +149,7 @@ g2_effective_url="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error
   --proto-redir '=https' --retry 3 --write-out '%{url_effective}' \
   --output "${DEST}/crs/bn254_g2.dat" \
   'https://crs.aztec-cdn.foundation/g2.dat')"
-g2_retrieved_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+g2_retrieved_at="$(date -u '+%s')"
 [[ "$(wc -c < "${DEST}/crs/bn254_g2.dat" | tr -d ' ')" == \
   "$(lock_value "${crs_key}/g2Bytes")" ]] || fail "G2 source size differs from lock"
 [[ "$(shasum -a 256 "${DEST}/crs/bn254_g2.dat" | awk '{ print $1 }')" == \
@@ -205,14 +161,9 @@ g2_retrieved_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
 # Keep the source URL, retrieval time, byte count, and verified digest alongside
 # the installed CRS so a package can be traced to its exact input bytes.
-{
-  printf 'asset\trequested_url\teffective_url\tretrieved_utc\tbytes\tsha256\n'
-  printf 'bn254_g1.dat\thttps://crs.aztec-cdn.foundation/g1.dat\t%s\t%s\t%s\t%s\n' \
-    "${g1_effective_url}" "${g1_retrieved_at}" "${g1_size}" \
-    "$(lock_value "${crs_key}/g1SourceSha256")"
-  printf 'bn254_g2.dat\thttps://crs.aztec-cdn.foundation/g2.dat\t%s\t%s\t%s\t%s\n' \
-    "${g2_effective_url}" "${g2_retrieved_at}" "$(lock_value "${crs_key}/g2Bytes")" \
-    "$(lock_value "${crs_key}/g2Sha256")"
-} >"${DEST}/crs/download-receipt.tsv"
+"${ROOT}/scripts/release-evidence.sh" crs-receipt-create \
+  "${g1_effective_url}" "${g1_retrieved_at}" "${g1_size}" "$(lock_value "${crs_key}/g1SourceSha256")" \
+  "${g2_effective_url}" "${g2_retrieved_at}" "$(lock_value "${crs_key}/g2Bytes")" "$(lock_value "${crs_key}/g2Sha256")" \
+  >"${DEST}/crs/download-receipt.binpb"
 
 printf 'Pinned modern toolchain and full-prover CRS installed at %s\n' "${DEST}"

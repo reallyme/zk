@@ -15,7 +15,7 @@ fn pinned_constants_match_reviewed_lock() {
     let g1_sha256 = format!("\"g1SourceSha256\": \"{}\"", hex_lower(&G1_SHA256));
     let g2_sha256 = format!("\"g2Sha256\": \"{}\"", hex_lower(&G2_SHA256));
 
-    assert!(lock.contains("\"bn254FullProver1048577Points\""));
+    assert!(lock.contains("\"bn254FullProver1179648Points\""));
     assert!(lock.contains(&g1_bytes));
     assert!(lock.contains(&g2_bytes));
     assert!(lock.contains(&g1_sha256));

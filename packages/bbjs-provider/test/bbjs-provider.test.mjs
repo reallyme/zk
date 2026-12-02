@@ -125,7 +125,12 @@ test("runtime loads lazily and binds one Barretenberg instance per circuit", asy
   assert.deepEqual(first, { success: true, value: true });
   assert.deepEqual(second, { success: true, value: true });
   assert.equal(FakeBarretenberg.instances.length, 1);
-  assert.deepEqual(FakeBarretenberg.instances[0].options, { threads: 1, wasmPath: "/bb.wasm" });
+  assert.deepEqual(FakeBarretenberg.instances[0].options, {
+    backend: "Wasm",
+    srsSize: 1_179_648,
+    threads: 1,
+    wasmPath: "/bb.wasm",
+  });
   assert.equal(FakeUltraHonkBackend.instances.length, 1);
   assert.equal(FakeUltraHonkBackend.instances[0].acirBytecode, "encoded-acir");
   assert.equal(FakeUltraHonkBackend.instances[0].api, FakeBarretenberg.instances[0]);
@@ -193,7 +198,7 @@ test("malformed, oversized, and non-canonical proof data fail before the backend
   const backend = runtime.value.createUltraHonkBackend(ACIR_BYTECODE, ARTIFACT_PIN);
   assert.equal(backend.success, true);
 
-  const invalid = { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidProofData };
+  const invalid = { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidProofData, errorReason: 7 };
   for (const proofData of [
     undefined,
     { proof: new Uint8Array(0), publicInputs: [FIELD_ONE, FIELD_TWO] },
@@ -218,7 +223,7 @@ test("malformed, oversized, and non-canonical proof data fail before the backend
       proof: proofBytes(96),
       publicInputs: [FIELD_ONE, FIELD_TWO],
     }),
-    { success: false, reason: ReallyMeZkBbjsErrorReason.OversizedProof },
+    { success: false, reason: ReallyMeZkBbjsErrorReason.OversizedProof, errorReason: 4 },
   );
   // Validation fails before any Barretenberg instance is created.
   assert.equal(FakeBarretenberg.instances.length, 0);
@@ -244,7 +249,7 @@ test("a backend proof with malformed public inputs is not returned", async () =>
 
   assert.deepEqual(await backend.value.generateProof(new Uint8Array([1])), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidProofData,
+    reason: ReallyMeZkBbjsErrorReason.InvalidProofData, errorReason: 7,
   });
 });
 
@@ -253,7 +258,7 @@ test("bytecode is authenticated against the artifact pin before the backend open
   const runtime = await loadReallyMeZkBbjsRuntime({ loadBbjs: fakeModule() });
   assert.equal(runtime.success, true);
 
-  const invalidPin = { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidArtifactPin };
+  const invalidPin = { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidArtifactPin, errorReason: 10 };
   for (const pin of [
     undefined,
     {},
@@ -269,7 +274,7 @@ test("bytecode is authenticated against the artifact pin before the backend open
     assert.deepEqual(runtime.value.createUltraHonkBackend(ACIR_BYTECODE, pin), invalidPin);
   }
 
-  const mismatch = { success: false, reason: ReallyMeZkBbjsErrorReason.ArtifactMismatch };
+  const mismatch = { success: false, reason: ReallyMeZkBbjsErrorReason.ArtifactMismatch, errorReason: 10 };
   const substituted = runtime.value.createUltraHonkBackend("other-acir", ARTIFACT_PIN);
   assert.equal(substituted.success, true);
   assert.deepEqual(await substituted.value.verifyProof(validProofData()), mismatch);
@@ -303,12 +308,12 @@ test("witness input is validated and cleared on rejection", async () => {
 
   assert.deepEqual(await backend.value.generateProof(new Uint8Array(0)), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidWitness,
+    reason: ReallyMeZkBbjsErrorReason.InvalidWitness, errorReason: 7,
   });
   const oversized = new Uint8Array([1, 2, 3]);
   assert.deepEqual(await backend.value.generateProof(oversized), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.OversizedWitness,
+    reason: ReallyMeZkBbjsErrorReason.OversizedWitness, errorReason: 20,
   });
   assert.deepEqual([...oversized], [0, 0, 0]);
   assert.equal(FakeBarretenberg.instances.length, 0);
@@ -334,7 +339,7 @@ test("backend failures are typed and never read as verification", async () => {
   const failingWitness = new Uint8Array([1, 2, 3, 4]);
   assert.deepEqual(await backend.value.generateProof(failingWitness), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12,
   });
   assert.deepEqual(failingWitness, new Uint8Array(4));
   assert.deepEqual(FakeUltraHonkBackend.instances[0].receivedWitness, new Uint8Array(4));
@@ -343,7 +348,7 @@ test("backend failures are typed and never read as verification", async () => {
   const originalProof = new Uint8Array(proofData.proof);
   assert.deepEqual(await backend.value.verifyProof(proofData), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12,
   });
   assert.deepEqual(FakeUltraHonkBackend.instances[0].receivedProof, new Uint8Array(originalProof.length));
   assert.deepEqual(proofData.proof, originalProof);
@@ -357,12 +362,12 @@ test("backend failures are typed and never read as verification", async () => {
   const witness = new Uint8Array([5, 6]);
   assert.deepEqual(await closed.value.generateProof(witness), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12,
   });
   assert.deepEqual([...witness], [0, 0]);
   assert.deepEqual(await closed.value.verifyProof(validProofData()), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12,
   });
 });
 
@@ -381,7 +386,7 @@ test("destroy releases the Barretenberg instance and ends backend use", async ()
   assert.equal(FakeBarretenberg.instances[0].destroyed, true);
   assert.deepEqual(await backend.value.verifyProof(validProofData()), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12,
   });
   assert.deepEqual(await backend.value.destroy(), { success: true, value: undefined });
   assert.equal(FakeBarretenberg.instances.length, 1);
@@ -424,12 +429,12 @@ test("concurrent destroy waits for a partially opened instance and shares its er
   await closing.promise;
   const secondDestroy = backend.value.destroy();
   closed.reject(new globalThis.Error("destroy failed"));
-  const failure = { success: false, reason: ReallyMeZkBbjsErrorReason.DestroyFailed };
+  const failure = { success: false, reason: ReallyMeZkBbjsErrorReason.DestroyFailed, errorReason: 12 };
   assert.deepEqual(await Promise.all([firstDestroy, secondDestroy]), [failure, failure]);
   assert.deepEqual(await backend.value.destroy(), failure);
   assert.deepEqual(await proof, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.BackendFailure,
+    reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12,
   });
   assert.deepEqual([...witness], [0]);
   assert.equal(destroyCount, 1);
@@ -467,7 +472,7 @@ test("a prover or verifier result settling after destroy is discarded", {
   const [borrowedWitness, borrowedProof] = await Promise.all([proving.promise, verifying.promise]);
   assert.deepEqual(await backend.value.destroy(), { success: true, value: undefined });
   completion.resolve();
-  const closed = { success: false, reason: ReallyMeZkBbjsErrorReason.BackendFailure };
+  const closed = { success: false, reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12 };
   assert.deepEqual(await Promise.all([prove, verify]), [closed, closed]);
   assert.deepEqual([...callerWitness], [0]);
   assert.deepEqual([...borrowedWitness], [0]);
@@ -500,12 +505,12 @@ test("failed partial construction prevents reopening when its cleanup fails", as
   assert.equal(runtime.success, true);
   const backend = runtime.value.createUltraHonkBackend(ACIR_BYTECODE, ARTIFACT_PIN);
   assert.equal(backend.success, true);
-  const unavailable = { success: false, reason: ReallyMeZkBbjsErrorReason.BackendFailure };
+  const unavailable = { success: false, reason: ReallyMeZkBbjsErrorReason.BackendFailure, errorReason: 12 };
   assert.deepEqual(await backend.value.verifyProof(validProofData()), unavailable);
   assert.deepEqual(await backend.value.verifyProof(validProofData()), unavailable);
   assert.deepEqual(await backend.value.destroy(), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.DestroyFailed,
+    reason: ReallyMeZkBbjsErrorReason.DestroyFailed, errorReason: 12,
   });
   assert.equal(opens, 1);
 });
@@ -531,7 +536,7 @@ test("createReallyMeZkBbjsVerifier rejects missing artifact bytecode", async () 
   const verifier = await createReallyMeZkBbjsVerifier({ loadBbjs: fakeModule() });
   assert.deepEqual(verifier, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidAcirBytecode,
+    reason: ReallyMeZkBbjsErrorReason.InvalidAcirBytecode, errorReason: 10,
   });
 });
 
@@ -575,7 +580,7 @@ test("verifyReallyMeZkBbjsProof keeps proof rejection primary over destroy failu
   });
   assert.deepEqual(rejected, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidProof,
+    reason: ReallyMeZkBbjsErrorReason.InvalidProof, errorReason: 8,
   });
 
   const accepted = await verifyReallyMeZkBbjsProof({
@@ -586,7 +591,7 @@ test("verifyReallyMeZkBbjsProof keeps proof rejection primary over destroy failu
   });
   assert.deepEqual(accepted, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.DestroyFailed,
+    reason: ReallyMeZkBbjsErrorReason.DestroyFailed, errorReason: 12,
   });
 });
 
@@ -594,10 +599,10 @@ test("invalid loaders and modules fail closed", async () => {
   const missingLoader = await loadReallyMeZkBbjsRuntime({});
   assert.deepEqual(missingLoader, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidLoader,
+    reason: ReallyMeZkBbjsErrorReason.InvalidLoader, errorReason: 11,
   });
 
-  const unsupported = { success: false, reason: ReallyMeZkBbjsErrorReason.UnsupportedModule };
+  const unsupported = { success: false, reason: ReallyMeZkBbjsErrorReason.UnsupportedModule, errorReason: 11 };
   for (const moduleValue of [
     {},
     { UltraHonkBackend: FakeUltraHonkBackend },
@@ -615,12 +620,12 @@ test("invalid loaders and modules fail closed", async () => {
   });
   assert.deepEqual(untypedLoaderError, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.ModuleUnavailable,
+    reason: ReallyMeZkBbjsErrorReason.ModuleUnavailable, errorReason: 11,
   });
 });
 
 test("invalid runtime options fail closed and limits cannot exceed their ceilings", async () => {
-  const invalidLimit = { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidLimit };
+  const invalidLimit = { success: false, reason: ReallyMeZkBbjsErrorReason.InvalidLimit, errorReason: 31 };
   for (const limits of [
     { maxWitnessBytes: 0 },
     { maxWitnessBytes: 4 * 1024 * 1024 + 1 },
@@ -645,20 +650,20 @@ test("invalid runtime options fail closed and limits cannot exceed their ceiling
   });
   assert.deepEqual(invalidWasmPath, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidBackendOptions,
+    reason: ReallyMeZkBbjsErrorReason.InvalidBackendOptions, errorReason: 27,
   });
 
   const invalidThreads = await loadReallyMeZkBbjsRuntime({ loadBbjs: fakeModule(), threads: 0 });
   assert.deepEqual(invalidThreads, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.InvalidThreadCount,
+    reason: ReallyMeZkBbjsErrorReason.InvalidThreadCount, errorReason: 31,
   });
 
   const runtime = await loadReallyMeZkBbjsRuntime({ loadBbjs: fakeModule(), maxAcirBytecodeChars: 4 });
   assert.equal(runtime.success, true);
   assert.deepEqual(runtime.value.createUltraHonkBackend("too-long"), {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.OversizedAcirBytecode,
+    reason: ReallyMeZkBbjsErrorReason.OversizedAcirBytecode, errorReason: 26,
   });
 });
 
@@ -666,6 +671,6 @@ test("dynamicBbjsLoader reports module load failure without throwing", async () 
   const result = await dynamicBbjsLoader("@reallyme/missing-bbjs-test-package")();
   assert.deepEqual(result, {
     success: false,
-    reason: ReallyMeZkBbjsErrorReason.ModuleUnavailable,
+    reason: ReallyMeZkBbjsErrorReason.ModuleUnavailable, errorReason: 11,
   });
 });

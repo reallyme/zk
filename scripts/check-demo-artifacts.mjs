@@ -53,7 +53,7 @@ const pinnedReleaseIndexSources = [
   ),
 ];
 const stageRequestManifestPath = new URL(
-  "../vectors/common-credential-root-stage-requests-v1.sha256.tsv",
+  "../vectors/common-credential-root-stage-requests-v1.inventory.binpb",
   import.meta.url,
 );
 const circuitSourceLockPath = new URL("../circuits/modern-circuit-source-lock.tsv", import.meta.url);

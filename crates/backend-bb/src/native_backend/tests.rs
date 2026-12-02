@@ -255,7 +255,7 @@ fn verification_artifacts() -> Result<BbStageVerificationArtifacts, ZkError> {
         stage(),
         circuit_ref(),
         ArtifactManifestPin::try_new(ZkProofSuite::PRODUCTION, manifest_digest())?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref())?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([1_u8; 32]),
@@ -283,7 +283,7 @@ fn stage_artifacts() -> Result<BbStageArtifacts, ZkError> {
         stage(),
         circuit_ref(),
         ArtifactManifestPin::try_new(ZkProofSuite::PRODUCTION, manifest_digest())?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref())?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([1_u8; 32]),

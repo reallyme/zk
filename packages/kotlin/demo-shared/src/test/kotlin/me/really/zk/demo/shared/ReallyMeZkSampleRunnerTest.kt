@@ -237,10 +237,7 @@ class ReallyMeZkSampleRunnerTest {
         val bridge = RecordingBridge()
         val provider = ReallyMeZkNativeProvider(contextHandle = 7L, bridge = bridge)
         val input =
-            Manifest.ZkStageWitnessInput
-                .newBuilder()
-                .setCredentialSubjectClaimSession(Manifest.ZkCredentialSubjectClaimSessionInput.getDefaultInstance())
-                .build()
+            sdkContractRequest("witness-session").witnessStage.input
         val request =
             ZkStageRequest(
                 bundleKind = ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1,
@@ -282,10 +279,7 @@ class ReallyMeZkSampleRunnerTest {
         val bridge = RecordingBridge()
         val provider = ReallyMeZkNativeProvider(contextHandle = 7L, bridge = bridge)
         val input =
-            Manifest.ZkStageWitnessInput
-                .newBuilder()
-                .setCredentialSubjectClaimSession(Manifest.ZkCredentialSubjectClaimSessionInput.getDefaultInstance())
-                .build()
+            sdkContractRequest("witness-session").witnessStage.input
         val request =
             ZkStageRequest(
                 bundleKind = ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1,
@@ -295,20 +289,21 @@ class ReallyMeZkSampleRunnerTest {
         val witness = provider.generateWitness(request)
         val proof = provider.prove(request, witness.handle)
 
-        val verified =
-            provider.verifyDiagnosticStage(
-                ZkStageVerifyRequest(
-                    bundleKind = request.bundleKind,
-                    stage = request.stage,
-                    expectedSessionBinding =
-                        expectedSessionBinding(
-                            ByteString.copyFrom(ByteArray(32) { 9 }),
-                        ),
-                ),
-                proof.handle,
-            )
-
-        assertEquals(false, verified)
+        val error =
+            assertFailsWith<ReallyMeZkProviderException> {
+                provider.verifyDiagnosticStage(
+                    ZkStageVerifyRequest(
+                        bundleKind = request.bundleKind,
+                        stage = request.stage,
+                        expectedSessionBinding =
+                            expectedSessionBinding(
+                                ByteString.copyFrom(ByteArray(32) { 9 }),
+                            ),
+                    ),
+                    proof.handle,
+                )
+            }
+        assertEquals(ZkProviderFailureReason.PROOF_REJECTED, error.reason)
         provider.releaseWitness(witness.handle)
     }
 
@@ -388,31 +383,55 @@ class ReallyMeZkSampleRunnerTest {
         stage: ZkClaimProofBundleStage,
     ): Manifest.ZkStageWitnessInput.InputCase =
         when (stage) {
-            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION -> expectedSessionInputCase(bundleKind)
-            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ENVELOPE ->
+            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION -> {
+                expectedSessionInputCase(bundleKind)
+            }
+
+            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ENVELOPE -> {
                 Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ENVELOPE
-            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ROOT ->
+            }
+
+            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ROOT -> {
                 Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ROOT
-            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM -> expectedClaimInputCase(bundleKind)
-            else -> Manifest.ZkStageWitnessInput.InputCase.INPUT_NOT_SET
+            }
+
+            ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM -> {
+                expectedClaimInputCase(bundleKind)
+            }
+
+            else -> {
+                Manifest.ZkStageWitnessInput.InputCase.INPUT_NOT_SET
+            }
         }
 
     private fun expectedSessionInputCase(bundleKind: ZkClaimProofBundleKind): Manifest.ZkStageWitnessInput.InputCase =
         when (bundleKind) {
-            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
                 Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM_SESSION
-            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 ->
+            }
+
+            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
                 Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_SESSION
-            else -> Manifest.ZkStageWitnessInput.InputCase.INPUT_NOT_SET
+            }
+
+            else -> {
+                Manifest.ZkStageWitnessInput.InputCase.INPUT_NOT_SET
+            }
         }
 
     private fun expectedClaimInputCase(bundleKind: ZkClaimProofBundleKind): Manifest.ZkStageWitnessInput.InputCase =
         when (bundleKind) {
-            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
                 Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM
-            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 ->
+            }
+
+            ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
                 Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_CLAIM
-            else -> Manifest.ZkStageWitnessInput.InputCase.INPUT_NOT_SET
+            }
+
+            else -> {
+                Manifest.ZkStageWitnessInput.InputCase.INPUT_NOT_SET
+            }
         }
 
     private fun sampleRunner(provider: TestBundleProvider): TestSampleRunner =
@@ -736,10 +755,8 @@ private fun <ProofHandle : Any> rejectedProof(): ZkProviderProofResult<ProofHand
 private fun <Handle : Any> rejectedBundleProof(): ZkProviderClaimProofBundleResult<Handle> =
     throw ReallyMeZkProviderException(ZkProviderFailureReason.PROOF_REJECTED)
 
-private fun <Value : Any> providerUnavailable(): Value = throw providerUnavailableException()
-
-private fun providerUnavailableException(): ReallyMeZkProviderException =
-    ReallyMeZkProviderException(ZkProviderFailureReason.PROVIDER_UNAVAILABLE)
+private fun <Value : Any> providerUnavailable(): Value =
+    throw ReallyMeZkProviderException(ZkProviderFailureReason.PROVIDER_UNAVAILABLE)
 
 private fun claimProofBundleResult(): ZkProviderClaimProofBundleResult<ClaimProofBundleHandle> =
     ZkProviderClaimProofBundleResult(
@@ -770,10 +787,3 @@ private fun verifiedClaimProofBundle(binding: Manifest.ZkSessionBinding): ZkPres
             sessionLinkCommitment = ZkSensitiveBytes(ByteArray(32) { 12 }),
         ),
     )
-
-private fun trustedIssuer(): Manifest.ZkP256PublicKey =
-    Manifest.ZkP256PublicKey
-        .newBuilder()
-        .setX(ByteString.copyFrom(ByteArray(32) { 8 }))
-        .setY(ByteString.copyFrom(ByteArray(32) { 9 }))
-        .build()

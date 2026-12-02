@@ -388,9 +388,18 @@ internal fun <Result : Any> resolveCommonCredentialRootOutcome(
             }
             failDemoRun(primaryFailure)
         }
-        cleanupFailure != null -> failDemoRun(cleanupFailure)
-        result != null -> result
-        else -> failDemoRun(ReallyMeZkProviderException(ZkProviderFailureReason.INTERNAL_FAILURE))
+
+        cleanupFailure != null -> {
+            failDemoRun(cleanupFailure)
+        }
+
+        result != null -> {
+            result
+        }
+
+        else -> {
+            failDemoRun(ReallyMeZkProviderException(ZkProviderFailureReason.INTERNAL_FAILURE))
+        }
     }
 
 private fun failDemoRun(error: ReallyMeZkProviderException): Nothing = throw error

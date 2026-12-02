@@ -10,7 +10,22 @@ fixture_source="${repo_root}/crates/noir-witness-core/src/bin/poseidon2-bounded-
 fixture_tests="${repo_root}/crates/noir-witness-core/src/bin/poseidon2_bounded_fixture/tests.rs"
 vector_file="${repo_root}/vectors/poseidon2-crypto-contract-v1.tsv"
 crypto_poseidon2_package="reallyme-crypto-poseidon2"
-crypto_poseidon2_version="0.4.2"
+# Qualify the exact implementation selected by the workspace, including later
+# compatible patches, rather than an independently resolved oracle version.
+crypto_poseidon2_version="$(python3 - "${repo_root}/Cargo.lock" <<'PY'
+import re
+import sys
+import tomllib
+
+with open(sys.argv[1], "rb") as source:
+    lock = tomllib.load(source)
+versions = [entry["version"] for entry in lock["package"]
+            if entry["name"] == "reallyme-crypto-poseidon2"]
+if len(versions) != 1 or re.fullmatch(r"0\.5\.[0-9]+", versions[0]) is None:
+    raise SystemExit("poseidon2 crypto contract: invalid workspace dependency version")
+print(versions[0])
+PY
+)"
 target_parent="${repo_root}/target"
 if [[ -L "${target_parent}" ]]; then
   echo "poseidon2 crypto contract: refusing to use symlinked target parent ${target_parent}" >&2
@@ -132,7 +147,7 @@ cargo generate-lockfile \
   --manifest-path "${runner_manifest}"
 
 require_contains "${contract_root}/Cargo.lock" 'name = "reallyme-crypto-poseidon2"'
-require_contains "${contract_root}/Cargo.lock" 'version = "0.4.2"'
+require_contains "${contract_root}/Cargo.lock" "version = \"${crypto_poseidon2_version}\""
 require_contains "${contract_root}/Cargo.lock" 'source = "registry+https://github.com/rust-lang/crates.io-index"'
 
 cargo run \

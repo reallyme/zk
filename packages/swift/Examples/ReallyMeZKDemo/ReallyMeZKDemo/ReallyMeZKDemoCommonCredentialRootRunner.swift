@@ -4,6 +4,7 @@
 
 import CryptoKit
 import Foundation
+import ReallyMeZKDemoSupport
 import ReallyMeZKKit
 import ReallyMeZKPlatformNative
 import ReallyMeZkProtoGenerated
@@ -26,7 +27,7 @@ enum ReallyMeZKDemoCommonCredentialRootRunner {
   private static let maxPreparedRequestBytes = 256 * 1_024
   private static let maxStageRequestBytes = 16 * 1_024
   private static let expectedStageManifestSha256 =
-    "46939ce0bdac43a132b45707f22b8f3c838ed8325714e16a01a769daebc39afa"
+    "ac0e3b4921525bf1209a2cb93b289265b3a7a1923f058449ab8c405f53d7dd46"
 
   static func verifyBundledSample(
     mode: ZKCommonCredentialRootPersonaMode,
@@ -286,35 +287,23 @@ enum ReallyMeZKDemoCommonCredentialRootRunner {
   ) throws(ProofSampleError) -> [String: String] {
     guard
       let url = bundle.url(
-        forResource: "sha256",
-        withExtension: "tsv",
+        forResource: "inventory",
+        withExtension: "binpb",
         subdirectory: "zk_demo/common-credential-root-stage-requests-v1"
       ),
       let bytes = try? Data(contentsOf: url),
       bytes.count <= 4 * 1_024,
-      hexSha256(bytes) == expectedStageManifestSha256,
-      let contents = String(data: bytes, encoding: .utf8)
+      hexSha256(bytes) == expectedStageManifestSha256
     else { throw .malformedFixture }
-    let lines = contents.split(separator: "\n")
-    guard lines.count == 37, lines.first == "filename\tsha256" else { throw .malformedFixture }
     var expectedNames = Set<String>()
     for lane in ["sha256", "poseidon2"] {
       for mode in ["private", "public"] {
         for slot in 0..<9 { expectedNames.insert("\(lane)-\(mode)-\(slot).pb") }
       }
     }
-    var digests = [String: String]()
-    for line in lines.dropFirst() {
-      let fields = line.split(separator: "\t")
-      guard fields.count == 2,
-        expectedNames.remove(String(fields[0])) != nil,
-        fields[1].count == 64,
-        fields[1].allSatisfy({ $0.isASCII && $0.isHexDigit })
-      else { throw .malformedFixture }
-      digests[String(fields[0])] = String(fields[1])
+    do { return try ZKFixtureInventoryCodec.decode(bytes, expectedFiles: expectedNames) } catch {
+      throw .malformedFixture
     }
-    guard expectedNames.isEmpty else { throw .malformedFixture }
-    return digests
   }
 
   private static func stageRequest(

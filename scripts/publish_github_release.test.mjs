@@ -75,7 +75,8 @@ const fixture = (t) => {
     state.release.assets.push({ id: state.uploads.length, name: basename(path), size: bytes.length, digest: digest(bytes) });
   };
   const invoke = (overrides = {}) => publishGitHubRelease({
-    mode: "publish", assetPaths: paths, env: ENV, request, upload, ...overrides,
+    mode: "publish", assetPaths: paths, env: ENV, request, upload,
+    checkPrivacy: () => {}, ...overrides,
   });
   const mutations = () => state.calls.filter((call) => call.method !== "GET");
   return { directory, paths, state, request, upload, invoke, mutations };
@@ -87,6 +88,18 @@ test("uses one stable canonical name and rejects malformed or nonstable versions
   for (const version of [undefined, 3, "v0.3.1", "0.03.1", "0.3.1-rc.1", "0.3.1/extra", "9".repeat(65)]) {
     assert.throws(() => githubReleaseTag(version), rejects("invalid-release-version"));
   }
+});
+
+test("privacy rejection precedes every GitHub request and mutation", (t) => {
+  const f = fixture(t);
+  for (const mode of ["prepare", "publish"]) {
+    assert.throws(() => f.invoke({
+      mode, assetPaths: mode === "prepare" ? [] : f.paths,
+      checkPrivacy: () => { throw new GitHubReleaseError("fixture-privacy-rejection"); },
+    }), rejects("repository-privacy-check-failed"));
+  }
+  assert.deepEqual(f.state.calls, []);
+  assert.deepEqual(f.state.uploads, []);
 });
 
 test("prepares one canonical tag and draft without publishing", (t) => {
@@ -292,6 +305,9 @@ if (path.endsWith("/git/ref/heads/main")) {
 }
 `);
   chmodSync(executable, 0o700);
+  // Archive and history admission are exercised independently against real Git.
+  // This transport fixture isolates the GitHub protocol from local publication.
+  writeFileSync(join(bin, "python3"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
   for (const status of ["401", "403", "404", "500", "403:untrusted-context"]) {
     const result = spawnSync(process.execPath, ["scripts/publish_github_release.mjs", "--prepare"], {
       encoding: "utf8", env: { ...process.env, ...ENV, PATH: `${bin}:${process.env.PATH}`, FAILURE_STATUS: status },
@@ -361,6 +377,7 @@ if (args[0] === "release") {
 `);
   chmodSync(executable, 0o700);
   const env = { ...process.env, ...ENV, PATH: `${bin}:${process.env.PATH}`, RELEASE_TEST_STATE: statePath };
+  writeFileSync(join(bin, "python3"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
   for (const args of [["--prepare"], ["--publish", "--swift", ...f.paths], ["--publish", "--swift", ...f.paths]]) {
     const result = spawnSync(process.execPath, ["scripts/publish_github_release.mjs", ...args], { encoding: "utf8", env });
     assert.equal(result.status, 0, result.stderr);

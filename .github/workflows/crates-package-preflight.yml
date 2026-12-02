@@ -4,9 +4,6 @@
 
 name: Crates Package Preflight
 
-env:
-  CARGO_AUDIT_VERSION: 0.22.2
-
 run-name: Preflight crates ${{ inputs.version }} ${{ inputs.source_sha }}
 
 on:
@@ -48,17 +45,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       - name: Install release Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Verify current main and coordinated package versions
         env:
@@ -77,6 +74,11 @@ jobs:
       - name: Check pinned public protobuf baseline
         run: scripts/check-proto-breaking.sh
 
+      - name: Install dependency maintenance tools
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit@0.23.0,cargo-outdated@0.19.0
+
       - name: Verify release candidate
         id: candidate
         env:
@@ -86,8 +88,22 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: node .release-readiness/scripts/run-consumer-check.mjs --check-release crates preflight "$RELEASE_VERSION" "$RELEASE_TAG" "$SOURCE_SHA"
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_1
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            ${{ runner.temp }}/release-readiness-ci.json
+        run: python3 scripts/check-repository-privacy.py --upload-artifact
+
+      - name: Verify publication privacy
+        shell: bash
+        env:
+          PUBLICATION_PATH: |
+            ${{ runner.temp }}/release-readiness-ci.json
+        run: node .release-readiness/scripts/repository-privacy.mjs --artifact "$PUBLICATION_PATH"
+
       - name: Record verified CI
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-readiness-ci-${{ github.run_attempt }}-${{ steps.candidate.outputs.ci_run_id }}
           path: ${{ runner.temp }}/release-readiness-ci.json
@@ -107,41 +123,48 @@ jobs:
         with:
           ref: ${{ needs.verify-source-sha.outputs.release_sha }}
           fetch-depth: 0
-          path: zk
           persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Assert release Rust toolchain
         run: >-
-          test "$(rustc --version --verbose | sed -n 's/^release: //p')" = "1.100.0"
+          test "$(rustc --version --verbose | sed -n 's/^release: //p')" = "1.100.1"
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-audit@${{ env.CARGO_AUDIT_VERSION }}
+          tool: cargo-audit@0.23.0
 
       - name: Scan complete Git history
-        working-directory: zk
         run: scripts/run-gitleaks.sh
 
       - name: Audit committed lockfiles
-        working-directory: zk
         run: scripts/audit_committed_lockfiles.sh
+
+      - name: Checkout release-readiness runner for repository policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
+          path: .release-readiness
+          persist-credentials: false
+
+      - name: Build schema-owned release evidence codec
+        run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
 
       - name: Run release-readiness repository policy gate
         env:
           RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
-        working-directory: zk
-        run: node scripts/check_release_readiness.mjs --policy-only
+        run: node .release-readiness/scripts/run-consumer-check.mjs
 
       - name: Install native archive verification prerequisites
         run: |
@@ -151,58 +174,88 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bb_dir="${RUNNER_TEMP}/bb-v6.0.0-static"
-          archive="${RUNNER_TEMP}/barretenberg-static-amd64-linux.tar.gz"
-          install -d -m 0755 "${bb_dir}"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --retry 3 --retry-max-time 120 --connect-timeout 15 --max-time 120 \
-            --output "${archive}" \
-            https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/barretenberg-static-amd64-linux.tar.gz
-          printf '%s  %s\n' \
-            '4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f' \
-            "${archive}" | sha256sum --check --strict
-          tar -xzf "${archive}" -C "${bb_dir}"
-          test -f "${bb_dir}/libbb-external.a"
+          bb_dir="${RUNNER_TEMP}/bb-http-fixed-linuxAmd64"
+          python3 scripts/install_barretenberg_native.py \
+            --target linuxAmd64 --destination "${bb_dir}"
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Install pinned Rust API compatibility checker
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-semver-checks@0.50.0
+          tool: cargo-semver-checks@0.51.0
 
       - name: Require monotonic releases and compatible public APIs
         run: node scripts/check-public-crate-baselines.mjs
-        working-directory: zk
         env:
           RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
 
       - name: Inspect packaged sources through bounded crates.io dry-runs
         run: node scripts/publish-crates-in-order.mjs preflight
-        working-directory: zk
         env:
           RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
 
       - name: Write reviewed package attestation
-        working-directory: zk
         env:
           RELEASE_SHA: ${{ needs.verify-source-sha.outputs.release_sha }}
           RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
         run: node scripts/write_release_attestation.mjs
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_2
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            release-attestation/crates-preflight.json
+        run: python3 scripts/check-repository-privacy.py --upload-artifact
+
+      - name: Verify publication privacy
+        shell: bash
+        env:
+          PUBLICATION_PATH: |
+            release-attestation/crates-preflight.json
+        run: node .release-readiness/scripts/repository-privacy.mjs --artifact "$PUBLICATION_PATH"
+
       - name: Upload reviewed package attestation
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reallyme-zk-crates-preflight-${{ needs.verify-source-sha.outputs.release_version }}-${{ needs.verify-source-sha.outputs.release_sha }}
-          path: zk/release-attestation/crates-preflight.json
+          path: release-attestation/crates-preflight.json
           if-no-files-found: error
           retention-days: 30
           overwrite: true
 
+      - name: Stage the approved reviewed archive set
+        env:
+          RELEASE_VERSION: ${{ needs.verify-source-sha.outputs.release_version }}
+        run: |
+          node --input-type=module <<'JS'
+          import { copyFileSync, constants, mkdirSync } from 'node:fs';
+          import { PUBLIC_CRATE_NAMES } from './scripts/public-crates.mjs';
+          mkdirSync('reviewed-crate-archives');
+          for (const name of PUBLIC_CRATE_NAMES) {
+            const file = `${name}-${process.env.RELEASE_VERSION}.crate`;
+            copyFileSync(`target/package/${file}`, `reviewed-crate-archives/${file}`, constants.COPYFILE_EXCL);
+          }
+          JS
+
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_3
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            reviewed-crate-archives
+        run: python3 scripts/check-repository-privacy.py --upload-artifact
+
+      - name: Verify publication privacy
+        shell: bash
+        env:
+          PUBLICATION_PATH: |
+            reviewed-crate-archives
+        run: node .release-readiness/scripts/repository-privacy.mjs --artifact "$PUBLICATION_PATH"
+
       - name: Upload reviewed crate archives
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reallyme-zk-crate-archives-${{ needs.verify-source-sha.outputs.release_version }}-${{ needs.verify-source-sha.outputs.release_sha }}
-          path: zk/target/package/*.crate
+          path: reviewed-crate-archives
           if-no-files-found: error
           retention-days: 30
           overwrite: true

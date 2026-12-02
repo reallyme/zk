@@ -740,3 +740,6 @@ fn bundle_only_mutation_is_rejected_for_stage_vector() -> Result<(), ZkError> {
 mod admission_tests;
 #[path = "verification_vector_tests/artifact_identity_tests.rs"]
 mod artifact_identity_tests;
+
+#[path = "verification_vector_tests/client_fixtures.rs"]
+mod client_fixtures;

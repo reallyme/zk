@@ -48,7 +48,7 @@ fn fixture() -> Result<(PathBuf, ArtifactVersion, PathBuf), ArtifactPackageError
     let root = fs::canonicalize(root)?;
     let version = ArtifactVersion::try_from_token("v1")?;
     let registry = build_capability_registry()?;
-    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?;
+    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?;
     let mut manifests = Vec::new();
     let mut vectors = Vec::new();
     let mut first_package = None;

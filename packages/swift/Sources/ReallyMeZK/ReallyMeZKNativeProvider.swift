@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import CryptoKit
 import Foundation
+import ReallyMeZKPlatformFFI
 import ReallyMeZKProtoCodec
 import ReallyMeZkProtoGenerated
 import SwiftProtobuf
@@ -106,7 +106,7 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     var providerRequest = Reallyme_Zk_V1_ZkProviderOperationRequest()
     providerRequest.verifyStage = operation
     let response = try await dispatch(providerRequest)
-    return try response.isSuccessfulStageVerification(for: operation)
+    return try response.isSuccessfulStageVerification()
   }
 
   public func proveClaimProofBundle(
@@ -167,8 +167,7 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     let verification = try response.requireClaimProofBundleVerification()
     return try verifiedClaimProofBundle(
       from: verification,
-      request: request,
-      claimProofBundle: claimProofBundle.claimProofBundle
+      request: request
     )
   }
 
@@ -195,9 +194,7 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     let verification = try response.requireStatusQualifiedClaimProofBundleVerification()
     return try verifiedStatusQualifiedClaimProofBundle(
       from: verification,
-      request: request,
-      statusQualifiedClaimProofBundle:
-        statusQualifiedClaimProofBundle.statusQualifiedClaimProofBundle
+      request: request
     )
   }
 
@@ -213,14 +210,8 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     providerRequest.verifyCommonCredentialRoot = operation
     let response = try await dispatch(providerRequest)
     let verification = try response.requireCommonCredentialRootVerification()
-    guard verification.personaMode == request.mode.protoPersonaMode,
-      verification.verifiedProofCount == UInt32(commonCredentialRootProofSlots.count),
-      verification.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return ReallyMeZKVerifiedCommonCredentialRoot(
-      mode: request.mode, verifiedProofCount: commonCredentialRootProofSlots.count)
+      mode: request.mode, verifiedProofCount: Int(verification.verifiedProofCount))
   }
 
   /// Verifies one persona-credential-evidence proof against the sealed native verification key.
@@ -229,31 +220,12 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
   public func verifyPersonaCredentialEvidenceStage(
     proof: Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof
   ) async throws(ReallyMeZKError) -> Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageVerification {
-    guard proof.hasPublicInputs,
-      proof.hasArtifactSetIdentitySha256,
-      proof.artifactSetIdentitySha256.value.count == 32,
-      proof.proof.isEmpty == false,
-      proof.publicInputs.rawFields.isEmpty == false,
-      proof.publicInputs.mode == proof.mode,
-      proof.publicInputs.proofSlot == proof.proofSlot,
-      proof.publicInputs.circuitRef == proof.circuitRef,
-      proof.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     var operation = Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageVerifyOperation()
     operation.proof = proof
     var request = Reallyme_Zk_V1_ZkProviderOperationRequest()
     request.verifyPersonaCredentialEvidenceStage = operation
     let response = try await dispatch(request)
     let verification = try response.requirePersonaCredentialEvidenceStageVerification()
-    guard verification.mode == proof.mode,
-      verification.proofSlot == proof.proofSlot,
-      verification.circuitRef == proof.circuitRef,
-      verification.proofSuite == proof.proofSuite
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return verification
   }
 
@@ -265,22 +237,6 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
   ) async throws(ReallyMeZKError) -> Reallyme_Zk_V1_ZkPersonaCredentialEvidenceStageProof {
     let response = try await dispatchBytes(request.takeCanonicalRequestBytes())
     let proof = try response.requirePersonaCredentialEvidenceStageProof()
-    let expectedStage = try personaCredentialEvidenceStage(for: request.circuitRef.stage)
-    guard proof.mode == request.mode,
-      proof.circuitRef == request.circuitRef,
-      proof.proofSlot == expectedStage,
-      proof.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa,
-      proof.hasPublicInputs,
-      proof.publicInputs.mode == proof.mode,
-      proof.publicInputs.circuitRef == proof.circuitRef,
-      proof.publicInputs.proofSlot == proof.proofSlot,
-      proof.proof.isEmpty == false,
-      proof.publicInputs.rawFields.isEmpty == false,
-      proof.hasArtifactSetIdentitySha256,
-      proof.artifactSetIdentitySha256.value.count == 32
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return proof
   }
 
@@ -301,9 +257,6 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     request.preparePersonaCredentialEvidencePresentationSigning = operation
     let response = try await dispatch(request)
     let challenge = try response.requirePersonaCredentialEvidencePresentationSigningChallenge()
-    guard challenge.digestSha256.count == 32 else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return challenge.digestSha256
   }
 
@@ -329,11 +282,6 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     request.assemblePersonaCredentialEvidencePresentation = operation
     let response = try await dispatch(request)
     let presentation = try response.requirePersonaCredentialEvidencePresentation()
-    guard presentation.holderSignatureP256Raw == holderSignatureP256Raw,
-      presentation.verifierRequest == verifiedRequest
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return presentation
   }
 
@@ -342,19 +290,6 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
   ) async throws(ReallyMeZKError) -> ReallyMeZKCommonCredentialRootStageProof {
     let response = try await dispatchBytes(request.takeCanonicalRequestBytes())
     let proof = try response.requireCommonCredentialRootStageProof()
-    guard proof.personaMode == request.personaMode,
-      proof.slot == request.slot,
-      proof.circuitRef == request.circuitRef,
-      proof.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa,
-      proof.hasPublicInputs,
-      proof.publicInputs.personaMode == proof.personaMode,
-      proof.publicInputs.slot == proof.slot,
-      proof.publicInputs.circuitRef == proof.circuitRef,
-      proof.proof.isEmpty == false,
-      commonCredentialRootArtifactIdentityIsValid(proof)
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return ReallyMeZKCommonCredentialRootStageProof(package: proof)
   }
 
@@ -363,27 +298,6 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
   ) async throws(ReallyMeZKError) -> ReallyMeZKCommonCredentialRootPresentationProof {
     let response = try await dispatchBytes(request.takeCanonicalRequestBytes())
     let presentation = try response.requireCommonCredentialRootPresentation()
-    guard presentation.personaMode == request.personaMode,
-      presentation.proofSuite == request.proofSuite,
-      presentation.sessionBinding.nonceHash == request.expectedBinding.nonceHash,
-      presentation.sessionBinding.audienceHash == request.expectedBinding.audienceHash,
-      presentation.sessionBinding.transactionDataHash
-        == request.expectedBinding.transactionDataHash,
-      presentation.proofs.count == commonCredentialRootProofSlots.count,
-      presentation.proofs.map(\.slot) == commonCredentialRootProofSlots,
-      presentation.proofs.allSatisfy({ proof in
-        proof.personaMode == presentation.personaMode
-          && proof.proofSuite == presentation.proofSuite
-          && proof.circuitRef.credentialHashAlgorithm == presentation.credentialHashAlgorithm
-          && proof.publicInputs.personaMode == proof.personaMode
-          && proof.publicInputs.slot == proof.slot
-          && proof.publicInputs.circuitRef == proof.circuitRef
-          && proof.proof.isEmpty == false
-          && commonCredentialRootArtifactIdentityIsValid(proof)
-      })
-    else {
-      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-    }
     return ReallyMeZKCommonCredentialRootPresentationProof(presentation: presentation)
   }
 
@@ -425,10 +339,8 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
     _ bytes: consuming Data
   ) async throws(ReallyMeZKError) -> Reallyme_Zk_V1_ZkProviderOperationResponse {
     var requestBytes = consume bytes
-    var requestDigest = sha256(requestBytes)
-    defer {
-      zeroize(&requestDigest)
-    }
+    defer { zeroize(&requestBytes) }
+    try validateRequest(requestBytes)
     var responseBytes: Data
     do {
       responseBytes = try await transport.dispatch(
@@ -439,11 +351,9 @@ public struct ReallyMeZKNativeProvider<Transport: ReallyMeZKNativeTransport>:
       zeroize(&requestBytes)
       throw error
     }
-    zeroize(&requestBytes)
-    defer {
-      zeroize(&responseBytes)
-    }
-    return try decodeResponse(responseBytes, expectedRequestSha256: requestDigest)
+    defer { zeroize(&responseBytes) }
+    try validateExchange(requestBytes, responseBytes)
+    return try decodeResponse(responseBytes)
   }
 }
 
@@ -469,14 +379,10 @@ private func serialize<Message: SwiftProtobuf.Message>(
 }
 
 private func decodeResponse(
-  _ responseBytes: Data,
-  expectedRequestSha256: Data
+  _ responseBytes: Data
 ) throws(ReallyMeZKError) -> Reallyme_Zk_V1_ZkProviderOperationResponse {
   do {
     let response = try Reallyme_Zk_V1_ZkProviderOperationResponse(serializedBytes: responseBytes)
-    guard response.requestSha256 == expectedRequestSha256 else {
-      throw ReallyMeZKError.providerRejected(.malformedProof)
-    }
     return response
   } catch let error as ReallyMeZKError {
     throw error
@@ -485,6 +391,29 @@ private func decodeResponse(
   }
 }
 
-private func sha256(_ data: Data) -> Data {
-  Data(SHA256.hash(data: data))
+private func validateExchange(_ request: Data, _ response: Data) throws(ReallyMeZKError) {
+  let status = request.withUnsafeBytes { requestBytes in
+    response.withUnsafeBytes { responseBytes in
+      reallyme_zk_platform_validate_exchange(
+        requestBytes.bindMemory(to: UInt8.self).baseAddress, requestBytes.count,
+        responseBytes.bindMemory(to: UInt8.self).baseAddress, responseBytes.count)
+    }
+  }
+  guard status.status_code == REALLYME_ZK_PLATFORM_STATUS_OK else {
+    let reason = Reallyme_Zk_V1_ZkErrorReason(rawValue: Int(status.error_reason_code))
+    throw ReallyMeZKError.invalidProviderResponse(
+      reason.map { providerFailureReason(from: $0) } ?? .internalFailure)
+  }
+}
+
+private func validateRequest(_ request: Data) throws(ReallyMeZKError) {
+  let status = request.withUnsafeBytes { bytes in
+    reallyme_zk_platform_validate_request(
+      bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+  }
+  guard status.status_code == REALLYME_ZK_PLATFORM_STATUS_OK else {
+    let reason = Reallyme_Zk_V1_ZkErrorReason(rawValue: Int(status.error_reason_code))
+    throw ReallyMeZKError.providerRejected(
+      reason.map { providerFailureReason(from: $0) } ?? .internalFailure)
+  }
 }

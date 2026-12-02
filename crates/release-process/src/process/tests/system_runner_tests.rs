@@ -70,14 +70,14 @@ fn system_runner_attests_bounded_tool_output() -> Result<(), ReleaseProcessError
         &fixture.nargo,
         b"#!/bin/sh\nprintf 'nargo version = 1.0.0\\nnoirc version = 1.0.0+275d3ab1a5c916c6ea73e8d6b943f685f574500c\\n'\n",
     )?;
-    fs::write(&fixture.barretenberg, b"#!/bin/sh\nprintf '6.0.0\\n'\n")?;
+    fs::write(&fixture.barretenberg, b"#!/bin/sh\nprintf '6.1.0\\n'\n")?;
     fs::set_permissions(&fixture.nargo, fs::Permissions::from_mode(0o700))?;
     fs::set_permissions(&fixture.barretenberg, fs::Permissions::from_mode(0o700))?;
 
     let process = PinnedReleaseProcess::try_new(SystemReleaseProcessRunner, fixture.paths()?)?;
     assert_eq!(
         process.toolchain().barretenberg_version().as_bytes(),
-        b"6.0.0"
+        b"6.1.0"
     );
     fixture.cleanup()
 }

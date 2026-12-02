@@ -36,13 +36,16 @@ mod unsupported_tests;
 
 #[cfg(feature = "native")]
 pub use context_create::{
-    reallyme_zk_platform_context_create, reallyme_zk_platform_context_create_with_crs_files,
+    reallyme_zk_platform_context_create, reallyme_zk_platform_context_create_from_configuration,
+    reallyme_zk_platform_context_create_with_crs_files,
 };
 
 /// Initializes only the verifier CRS prefix and G2 point.
-pub const REALLYME_ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY: u32 = 1;
+pub const REALLYME_ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY: u32 =
+    reallyme_zk_proto::generated::proto::reallyme::zk::v1::ZkPlatformCrsMode::VerifierOnly as u32;
 /// Initializes the full prover CRS prefix and G2 point.
-pub const REALLYME_ZK_PLATFORM_CRS_MODE_FULL_PROVER: u32 = 2;
+pub const REALLYME_ZK_PLATFORM_CRS_MODE_FULL_PROVER: u32 =
+    reallyme_zk_proto::generated::proto::reallyme::zk::v1::ZkPlatformCrsMode::FullProver as u32;
 
 /// Opaque native platform context returned to Swift, Kotlin, and Java callers.
 #[cfg(feature = "native")]
@@ -332,4 +335,24 @@ const fn status_failed(status_code: u32, reason: ZkErrorReason) -> ReallyMeZkPla
         status_code,
         error_reason_code: reason.reason_code(),
     }
+}
+
+/// Fails closed when linked without the native provider lane.
+///
+/// # Safety
+/// Non-empty buffers must be readable for their stated lengths during the call.
+#[cfg(not(feature = "native"))]
+#[no_mangle]
+pub unsafe extern "C" fn reallyme_zk_platform_context_create_from_configuration(
+    _configuration_ptr: *const u8,
+    _configuration_len: usize,
+    _crs_g1_ptr: *const u8,
+    _crs_g1_len: usize,
+    _crs_g2_ptr: *const u8,
+    _crs_g2_len: usize,
+) -> ReallyMeZkPlatformContextResult {
+    ReallyMeZkPlatformContextResult::failed(
+        REALLYME_ZK_PLATFORM_STATUS_INVALID_CONTEXT,
+        ZkErrorReason::BackendUnavailable,
+    )
 }

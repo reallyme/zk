@@ -13,7 +13,6 @@
 //! Typed ReallyMe Noir witness generation against the pinned modern Noir stack.
 
 use acvm as _;
-use serde as _;
 
 mod abi_encoding;
 pub mod circuits;

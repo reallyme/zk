@@ -18,22 +18,15 @@ internal fun dispatchEncodedRequest(
     requestBytes: ByteArray,
 ): Manifest.ZkProviderOperationResponse {
     try {
-        val requestSha256 = sha256(requestBytes)
-        try {
-            val result =
-                mapNativeLinkageFailure {
-                    bridgeProvider().dispatch(contextHandle, requestBytes)
-                }
-            return try {
-                validateNativeDispatchStatus(result.statusCode)
-                val response = parseOperationResponse(result.output)
-                validateResponseHash(response, requestSha256)
-                response
-            } finally {
-                result.output.fill(0)
-            }
+        JniReallyMeZkPlatformNativeBridge.validateRequest(requestBytes)
+        val result = mapNativeLinkageFailure { bridgeProvider().dispatch(contextHandle, requestBytes) }
+        return try {
+            validateNativeDispatchStatus(result.statusCode)
+            // Validation is linked Rust code, independent of the injected bridge.
+            JniReallyMeZkPlatformNativeBridge.validateExchange(requestBytes, result.output)
+            parseOperationResponse(result.output)
         } finally {
-            requestSha256.fill(0)
+            result.output.fill(0)
         }
     } finally {
         requestBytes.fill(0)
@@ -54,8 +47,13 @@ internal fun validateNativeDispatchStatus(statusCode: Int) {
     }
 }
 
-private const val REALLYME_ZK_PLATFORM_STATUS_OK: Int = 0
-private const val REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE: Int = 3
-private const val REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER: Int = 6
-private const val REALLYME_ZK_PLATFORM_STATUS_INVALID_CONTEXT: Int = 7
-private const val REALLYME_ZK_PLATFORM_STATUS_DISPATCH_BUSY: Int = 9
+private val REALLYME_ZK_PLATFORM_STATUS_OK: Int =
+    Manifest.ZkPlatformAbiFailure.ZK_PLATFORM_ABI_FAILURE_UNSPECIFIED.number
+private val REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE: Int =
+    Manifest.ZkPlatformAbiFailure.ZK_PLATFORM_ABI_FAILURE_REQUEST_TOO_LARGE.number
+private val REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER: Int =
+    Manifest.ZkPlatformAbiFailure.ZK_PLATFORM_ABI_FAILURE_INVALID_BUFFER.number
+private val REALLYME_ZK_PLATFORM_STATUS_INVALID_CONTEXT: Int =
+    Manifest.ZkPlatformAbiFailure.ZK_PLATFORM_ABI_FAILURE_INVALID_CONTEXT.number
+private val REALLYME_ZK_PLATFORM_STATUS_DISPATCH_BUSY: Int =
+    Manifest.ZkPlatformAbiFailure.ZK_PLATFORM_ABI_FAILURE_DISPATCH_BUSY.number

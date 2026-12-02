@@ -143,8 +143,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderUsesGeneratedProtoOperationLifecycle() async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    var input = Reallyme_Zk_V1_ZkStageWitnessInput()
-    input.credentialSubjectClaimSession = Reallyme_Zk_V1_ZkCredentialSubjectClaimSessionInput()
+    let input = try NativeContractFixtures.witnessRequest(.session).witnessStage.input
     let request = ReallyMeZKWitnessRequest(
       coordinate: ReallyMeZKStageCoordinate(
         credentialHashAlgorithm: .sha256,
@@ -187,8 +186,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderSurfacesRejectedTransactionBindingFromBridge() async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    var input = Reallyme_Zk_V1_ZkStageWitnessInput()
-    input.credentialSubjectClaimSession = Reallyme_Zk_V1_ZkCredentialSubjectClaimSessionInput()
+    let input = try NativeContractFixtures.witnessRequest(.session).witnessStage.input
     let request = ReallyMeZKWitnessRequest(
       coordinate: ReallyMeZKStageCoordinate(
         credentialHashAlgorithm: .sha256,
@@ -211,11 +209,10 @@ struct ReallyMeZKSampleRunnerTests {
       )
     )
 
-    let verified = try await provider.verifyDiagnosticStage(
-      request: transactionBoundRequest,
-      proof: proof.handle
-    )
-    #expect(verified == false)
+    await #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
+      _ = try await provider.verifyDiagnosticStage(
+        request: transactionBoundRequest, proof: proof.handle)
+    }
     try await provider.releaseWitness(witness.handle)
   }
 
@@ -223,7 +220,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderProvesAndVerifiesBundleFromRetainedWitnesses() async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let bundle = try await credentialSubjectClaimProofBundle(provider: provider, binding: binding)
     let verified: ReallyMeZKPresentationBoundClaimBundleVerification =
       try await provider.verifyPresentationBoundClaimBundle(
@@ -267,7 +264,7 @@ struct ReallyMeZKSampleRunnerTests {
       try await provider.proveClaimProofBundle(
         request: ReallyMeZKClaimProofBundleProveRequest(
           bundleKind: .credentialSubjectClaim,
-          sessionBinding: expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+          sessionBinding: expectedSessionBinding()
         ),
         witnesses: witnesses
       )
@@ -317,7 +314,7 @@ struct ReallyMeZKSampleRunnerTests {
       bundleCredentialBinding: Data(repeating: 13, count: 31)
     )
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let bundle = try await credentialSubjectClaimProofBundle(provider: provider, binding: binding)
 
     await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
@@ -336,7 +333,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderRejectsMissingBundleCredentialBinding() async throws {
     let transport = RecordingNativeTransport(bundleCredentialBinding: Data())
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let bundle = try await credentialSubjectClaimProofBundle(provider: provider, binding: binding)
 
     await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
@@ -355,7 +352,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderRejectsBundleVerifyWhenIssuerIsNotTrusted() async throws {
     let transport = RecordingNativeTransport()
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let bundle = try await credentialSubjectClaimProofBundle(provider: provider, binding: binding)
 
     await #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
@@ -385,7 +382,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderRejectsExpiredBundlePresentation() async throws {
     let transport = RecordingNativeTransport(bundlePresentationExpiryUnix: 100)
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let bundle = try await credentialSubjectClaimProofBundle(provider: provider, binding: binding)
 
     await #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
@@ -404,7 +401,7 @@ struct ReallyMeZKSampleRunnerTests {
   func nativeProviderRejectsBundlePresentationBeyondWindow() async throws {
     let transport = RecordingNativeTransport(bundlePresentationExpiryUnix: 401)
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let bundle = try await credentialSubjectClaimProofBundle(provider: provider, binding: binding)
 
     await #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
@@ -421,9 +418,7 @@ struct ReallyMeZKSampleRunnerTests {
 
   @Test
   func verifiedClaimProofBundleAndSensitiveBytesDescriptionsAreRedacted() throws {
-    var witnessInput = Reallyme_Zk_V1_ZkStageWitnessInput()
-    witnessInput.credentialSubjectClaimSession =
-      Reallyme_Zk_V1_ZkCredentialSubjectClaimSessionInput()
+    let witnessInput = try NativeContractFixtures.witnessRequest(.session).witnessStage.input
     let stageRequest = ZKStageRequest(
       bundleKind: .credentialSubjectClaim,
       stage: .session,
@@ -431,7 +426,7 @@ struct ReallyMeZKSampleRunnerTests {
     )
     let providerWitnessRequest = stageRequest.providerWitnessRequest()
     let providerProveRequest = stageRequest.providerProveRequest()
-    let binding = expectedSessionBinding(transactionDataHash: Data(repeating: 3, count: 32))
+    let binding = expectedSessionBinding()
     let providerVerifyRequest = stageRequest.providerVerifyRequest(
       expectedSessionBinding: binding
     )

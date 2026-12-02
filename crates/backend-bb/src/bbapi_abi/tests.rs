@@ -83,7 +83,7 @@ fn stage_artifacts_with_program(bytecode: Vec<u8>) -> Result<BbStageArtifacts, Z
             ZkProofSuite::PRODUCTION,
             ZkArtifactManifestDigest::from_bytes([7_u8; 32]),
         )?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref())?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([1_u8; 32]),

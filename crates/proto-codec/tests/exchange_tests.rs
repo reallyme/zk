@@ -346,3 +346,54 @@ fn hex_nibble(value: u8) -> u8 {
         _ => 0,
     }
 }
+
+#[test]
+#[allow(unsafe_code)]
+fn independent_abi_validator_matches_the_canonical_core() {
+    use reallyme_zk_proto_codec::platform_abi::reallyme_zk_platform_validate_exchange;
+    let request = decode_hex(include_str!(
+        "../../proto/tests/fixtures/protobuf/artifact-operation.pb.hex"
+    ));
+    let response = decode_hex(include_str!(
+        "../../proto/tests/fixtures/protobuf/backend-unavailable-response.pb.hex"
+    ));
+    for (request, response) in [
+        (request.as_slice(), response.as_slice()),
+        (b"malformed".as_slice(), response.as_slice()),
+        (request.as_slice(), b"malformed".as_slice()),
+    ] {
+        let expected = validate_operation_exchange(request, response);
+        // SAFETY: both inputs are borrowed live slices for this synchronous call.
+        let status = unsafe {
+            reallyme_zk_platform_validate_exchange(
+                request.as_ptr(),
+                request.len(),
+                response.as_ptr(),
+                response.len(),
+            )
+        };
+        assert_eq!(
+            status.error_reason_code,
+            expected
+                .err()
+                .map_or(0, |error| error.reason().reason_code())
+        );
+    }
+}
+
+#[path = "support/contract_fixture.rs"]
+mod contract_fixture;
+
+#[test]
+fn shared_sdk_witness_fixture() -> Result<(), ZkError> {
+    let request = witness_stage_request();
+    let binding = DomainSessionBinding {
+        nonce_hash: [1; 32],
+        audience_hash: [2; 32],
+        transaction_data_hash: Some([5; 32]),
+    };
+    let response = witness_stage_response(&request, binding)?;
+    validate_operation_exchange(&request, &response)?;
+    contract_fixture::snapshot("witness-request.pb", &request)?;
+    contract_fixture::snapshot("witness-response.pb", &response)
+}

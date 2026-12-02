@@ -6,7 +6,7 @@ browser or Node proving install and load `@aztec-foundation/bb.js` explicitly,
 then pass that runtime into this package.
 
 The supported peer runtime is pinned to
-`@aztec-foundation/bb.js@6.0.0`. Applications may inject a
+`@aztec-foundation/bb.js@6.1.0`. Applications may inject a
 different loader only after running the ReallyMe ZK provider vectors against
 that exact runtime.
 

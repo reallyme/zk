@@ -3,13 +3,18 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { platformContractFailures } from "./platform-contract-policy.mjs";
 import { ZK_SCALAR_FIELD_CLASSIFICATIONS } from "./proto-hardening/zk-scalar-policy.mjs";
+import {
+  isSdkRuntimeSource, unreviewedRustJsonBoundary, unreviewedSdkJsonBoundary,
+} from "./json-boundary-policy.mjs";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const failures = [];
+
 
 function read(path) {
   return readFileSync(resolve(repoRoot, path), "utf8");
@@ -71,43 +76,68 @@ function requireExactDirectoryEntries(directory, expectedEntries) {
   }
 }
 
-function rustFiles(directory) {
+function sourceFiles(directory, suffixes) {
   const absolute = resolve(repoRoot, directory);
   const files = [];
-  for (const entry of readdirSync(absolute)) {
-    const path = resolve(absolute, entry);
-    const metadata = statSync(path);
-    if (metadata.isDirectory()) {
-      files.push(...rustFiles(`${directory}/${entry}`));
-    } else if (entry.endsWith(".rs")) {
-      files.push(`${directory}/${entry}`);
+  for (const entry of readdirSync(absolute, { withFileTypes: true })) {
+    // Inspect owned source, without following links into local build caches or
+    // third-party checkouts that have their own serialization contracts.
+    if (entry.name.startsWith(".") || ["build", "target", "node_modules"].includes(entry.name)) continue;
+    if (entry.isDirectory()) {
+      files.push(...sourceFiles(`${directory}/${entry.name}`, suffixes));
+    } else if (entry.isFile() && suffixes.some((suffix) => entry.name.endsWith(suffix))) {
+      files.push(`${directory}/${entry.name}`);
     }
   }
   return files;
 }
 
-function productionRustSource(path) {
-  const source = read(path);
-  const testModule = source.indexOf("#[cfg(test)]");
-  return testModule === -1 ? source : source.slice(0, testModule);
-}
-
-function rejectDirectJsonCalls(paths, allowlist) {
+function rejectDirectJsonCalls(paths) {
   for (const path of paths) {
-    if (allowlist.has(path)) {
-      continue;
-    }
-    const source = productionRustSource(path);
-    for (const needle of ["serde_json::from_", "serde_json::to_", "serde_json::json!"]) {
-      if (source.includes(needle)) {
-        failures.push(`${path}: direct JSON boundary call ${JSON.stringify(needle)}`);
-      }
+    if (unreviewedRustJsonBoundary(path, read(path))) {
+      failures.push(`${path}: application JSON must use the generated protobuf boundary`);
     }
   }
 }
 
 for (const path of ["Cargo.toml", "crates/proto/Cargo.toml", "crates/proto-codec/Cargo.toml"]) {
   rejectText(path, "connectrpc");
+}
+// Persisted release records have the same schema ownership as runtime DTOs.
+// Keep orchestration delegated to the generated, validated Rust boundary.
+requireText("buf.release.gen.yaml", "local: protoc-gen-reallyme-buffa");
+requireText("scripts/generate-zk-platform-protos.sh", "--template buf.release.gen.yaml");
+requireText("scripts/check-generated-protos.sh", "crates/release-process/src/release_evidence/generated");
+requireText("crates/release-process/src/release_evidence.rs", "generated/reallyme.zk.release.v1.mod.rs");
+requireText("crates/proto/proto/reallyme/zk/release/v1/qualification.proto", "message SealedReleaseQualificationReport");
+requireText("crates/proto/proto/reallyme/zk/release/v1/native_build.proto", "message NativeBuildReceipt");
+requireText("buf.fixture.gen.yaml", "local: protoc-gen-reallyme-buffa");
+requireText("buf.fixture.gen.yaml", "remote: buf.build/apple/swift:v1.41.0");
+requireText("buf.fixture.gen.yaml", "remote: buf.build/protocolbuffers/java:v36.2");
+requireText("crates/proto/proto/reallyme/zk/fixture/v1/inventory.proto", "message FixtureInventory");
+requireText("scripts/generate-zk-platform-protos.sh", "--template buf.fixture.gen.yaml");
+for (const name of ["qualification", "native_build"]) {
+  requireText("scripts/generate-zk-platform-protos.sh", `--path crates/proto/proto/reallyme/zk/release/v1/${name}.proto`);
+}
+requireText("crates/proto/proto/reallyme/zk/release/v1/evidence.proto", "message CratePreflightAttestation");
+requireText("crates/proto/proto/reallyme/zk/release/v1/evidence.proto", "message CratePublicationLedger");
+requireText("crates/proto/proto/reallyme/zk/release/v1/evidence.proto", "message ProviderManifest");
+requireText("scripts/check-provider-manifest.mjs", "inspectProviderManifest(manifestPath)");
+requireText("crates/release-process/src/release_evidence/provider_manifest.rs", "pb::ProviderManifest");
+for (const legacy of ["JSON.parse", "requireExactKeys", "requireLane"]) {
+  rejectText("scripts/check-provider-manifest.mjs", legacy);
+}
+for (const [path, operation] of [
+  ["scripts/write_release_attestation.mjs", "createPreflightAttestation"],
+  ["scripts/publish-crates-in-order.mjs", "updatePublicationLedger"],
+  ["scripts/verify_release_attestation.mjs", "validatePreflightAttestation"],
+  ["scripts/verify_crate_publication.mjs", "validatePublicationLedger"],
+]) {
+  requireText(path, 'from "./release-evidence.mjs"');
+  requireText(path, operation);
+  for (const legacy of ["crates_preflight.v4", "crates-publication-ledger.v1", "ATTESTATION_KEYS", "LEDGER_KEYS", "CRATE_KEYS"]) {
+    rejectText(path, legacy);
+  }
 }
 requireExactDirectoryEntries("crates", [
   "api",
@@ -190,9 +220,9 @@ requireText("buf.gen.yaml", "borrowed_views_only_in=.");
     failures.push("buf.gen.yaml: forbidden package generator target outside reviewed Swift proto output");
   }
 }
-requireText("buf.gen.yaml", "buf.build/apple/swift:v1.39.0");
-requireText("buf.gen.yaml", "buf.build/protocolbuffers/java:v35.1");
-requireText("buf.gen.yaml", "buf.build/protocolbuffers/kotlin:v35.1");
+requireText("buf.gen.yaml", "buf.build/apple/swift:v1.41.0");
+requireText("buf.gen.yaml", "buf.build/protocolbuffers/java:v36.2");
+requireText("buf.gen.yaml", "buf.build/protocolbuffers/kotlin:v36.2");
 requireText("buf.gen.yaml", "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated");
 requireText("buf.gen.yaml", "gen/java/zk");
 requireText("buf.gen.yaml", "gen/kotlin/zk");
@@ -217,6 +247,7 @@ requireText(
   "rpc ZkProviderOperation(ZkProviderOperationRequest) returns (ZkProviderOperationResponse);",
 );
 requireExactDirectoryFiles("crates/proto/proto/reallyme/zk/v1", [
+  "adapter.proto",
   "capabilities.proto",
   "manifest.proto",
   "zk_service.proto",
@@ -228,11 +259,6 @@ requireText("scripts/check-generated-protos.sh", '"crates/api/src/generated"');
 requireText(".github/workflows/rust-ci.yml", "run: scripts/check-demo-flow-inputs.sh");
 requireText("crates/artifacts/Cargo.toml", "crypto-sha2-256 = { workspace = true }");
 rejectText("crates/artifacts/Cargo.toml", "sha2 =");
-rejectDirectJsonCalls(
-  rustFiles("crates/demo-fixture-generator/src/generate-demo-flow-inputs"),
-  // This fixture export follows the standalone Noir tooling input format.
-  new Set(["crates/demo-fixture-generator/src/generate-demo-flow-inputs/fields.rs"]),
-);
 requireText(
   "crates/demo-fixture-generator/src/generate-demo-flow-inputs/fixture_io.rs",
   "let message = stage_witness_input(profile, stage, &fields)?;",
@@ -337,25 +363,26 @@ if (existsSync(resolve(repoRoot, "packages"))) {
   requireText("docs/platform-binding-contract.md", "`packages/bbjs-provider`");
 }
 
-for (const directory of [
-  "crates/api/src",
-  "crates/artifact-package/src",
-  "crates/artifacts/src",
-  "crates/backend-bb/src",
-  "crates/cli/src",
-  "conformance/src",
-  "crates/proto-codec/src",
-  "crates/release-assembly/src",
-  "crates/release-process/src",
-]) {
-  rejectDirectJsonCalls(
-    rustFiles(directory),
-    new Set([
-      "crates/backend-bb/src/bbapi_abi/compiled_program_json.rs",
-      "crates/proto-codec/src/protojson.rs",
-      "crates/release-process/src/artifact_compatibility.rs",
-    ]),
-  );
+for (const crate of readdirSync(resolve(repoRoot, "crates"))) {
+  const directory = `crates/${crate}/src`;
+  if (existsSync(resolve(repoRoot, directory))) {
+    rejectDirectJsonCalls(sourceFiles(directory, [".rs"]));
+  }
+}
+const sdkSourceRoots = [
+  "packages/swift/Sources", "packages/swift/Examples", "packages/kotlin/src/main",
+  "packages/bbjs-provider/src", "packages/ts/src",
+  ...readdirSync(resolve(repoRoot, "packages/kotlin"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => `packages/kotlin/${entry.name}/src/main`),
+];
+for (const directory of sdkSourceRoots) {
+  if (!existsSync(resolve(repoRoot, directory))) continue;
+  for (const path of sourceFiles(directory, [".swift", ".kt", ".mjs", ".js", ".ts"])) {
+    if (isSdkRuntimeSource(path) && unreviewedSdkJsonBoundary(path, read(path))) {
+      failures.push(`${path}: SDK adapters must use the shared protobuf/FFI contract`);
+    }
+  }
 }
 requireText(
   "crates/backend-bb/src/bbapi_abi/compiled_program_json.rs",
@@ -412,11 +439,11 @@ rejectText(
 );
 requireText(
   "crates/proto-codec/src/vector/decoding.rs",
-  "let canonical = Zeroizing::new(vector_set.encode_to_vec())",
+  "canonical::decode_generated::<pb::ZkProvingVectorSet>",
 );
 requireText(
   "crates/proto-codec/src/verification_vector/decoding.rs",
-  "let canonical = Zeroizing::new(vector_set.encode_to_vec())",
+  "canonical::decode_generated::<pb::ZkVerificationVectorSet>",
 );
 requireText("crates/proto-codec/src/protojson.rs", "enforce_operation_request_json_policy");
 requireText("crates/proto-codec/src/protojson.rs", "SecretOperationUnsupported");
@@ -510,6 +537,20 @@ requireText("docs/platform-binding-contract.md", "canonical `reallyme.zk.v1` mes
 requireText("docs/platform-binding-contract.md", "They must not duplicate");
 requireText("docs/platform-binding-contract.md", "tests/fixtures/protobuf");
 requireText("docs/platform-binding-contract.md", "tests/fixtures/protojson");
+
+failures.push(...platformContractFailures(new Map([
+  ...sourceFiles("packages/swift/Sources", [".swift"]),
+  ...sourceFiles("packages/kotlin/src/main", [".kt"]),
+  ...sourceFiles("packages/kotlin/native", [".cc", ".h"]),
+  ...sourceFiles("packages/bbjs-provider/src", [".mjs"]),
+  ...sourceFiles("scripts", [".py"]),
+  "crates/proto/proto/reallyme/zk/v1/manifest.proto",
+  "crates/proto/proto/reallyme/zk/v1/adapter.proto",
+  "crates/proto/proto/reallyme/zk/toolchain/v1/catalog.proto",
+  "crates/proto-codec/src/platform_abi.rs",
+  "crates/proto-codec/src/exchange/admission.rs",
+  "crates/backend-bb/build_support/catalog.rs", "crates/backend-bb/build.rs",
+].map((path) => [path, read(path)]))));
 
 if (failures.length !== 0) {
   console.error("proto-first boundary checks failed:");

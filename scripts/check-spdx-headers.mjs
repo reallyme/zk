@@ -64,12 +64,19 @@ const hashCommentExtensions = new Set([
 const excludedPrefixes = [
   "circuits/vendor/",
   "crates/proto/src/generated/",
+  "crates/release-process/src/release_evidence/generated/",
   "gen/java/zk/",
+  "gen/java/zk-fixture/",
   "gen/kotlin/zk/",
   "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated/",
+  "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated/",
   "scripts/release-readiness/",
 ];
-const releaseReadinessWorkflows = new Set([".github/workflows/ci.yml", ".github/workflows/cla.yaml"]);
+const releaseReadinessFiles = new Set([
+  ".github/dependabot.yml",
+  ".github/workflows/ci.yml",
+  ".github/workflows/cla.yaml",
+]);
 
 function headerFor(path) {
   if (lineCommentExtensions.has(extname(path))) {
@@ -114,11 +121,17 @@ for (const path of trackedFiles) {
   if (header === undefined) {
     continue;
   }
-  // The shared runner compares these generated and copied workflows byte for byte.
-  const expectedCopyright = releaseReadinessWorkflows.has(path)
+  // The shared runner compares managed configuration files byte for byte.
+  const expectedCopyright = releaseReadinessFiles.has(path)
     ? RELEASE_READINESS_COPYRIGHT
     : path.endsWith(".nr") ? NOIR_COPYRIGHT : COPYRIGHT;
   if (text.includes(expectedCopyright) && text.includes(LICENSE)) {
+    continue;
+  }
+  // Managed files must be regenerated; inserting a local header would invalidate
+  // the exact bytes required by the shared runner.
+  if (releaseReadinessFiles.has(path)) {
+    missing.push(path);
     continue;
   }
   missing.push(path);
@@ -130,8 +143,9 @@ for (const path of trackedFiles) {
   }
 }
 
-if (missing.length > 0 && !fix) {
-  for (const path of missing) {
+const unresolved = fix ? missing.filter((path) => releaseReadinessFiles.has(path)) : missing;
+if (unresolved.length > 0) {
+  for (const path of unresolved) {
     console.error(`SPDX check failed: ${path} is missing the required header`);
   }
   process.exit(1);

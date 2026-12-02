@@ -265,3 +265,32 @@ fn concurrent_platform_destroy_releases_one_owner_once() -> Result<(), ZkError> 
     );
     Ok(())
 }
+
+#[test]
+fn exchange_abi_rejects_null_and_oversized_buffers_before_reading() {
+    use reallyme_zk_proto_codec::platform_abi::reallyme_zk_platform_validate_exchange;
+    // SAFETY: invalid pointer/length combinations must fail before dereference.
+    let null = unsafe { reallyme_zk_platform_validate_exchange(ptr::null(), 1, ptr::null(), 0) };
+    assert_eq!(null.status_code, REALLYME_ZK_PLATFORM_STATUS_NULL_ARGUMENT);
+    assert_eq!(
+        null.error_reason_code,
+        ZkErrorReason::MalformedProtobuf.reason_code()
+    );
+    // SAFETY: the oversized length is rejected before accessing the pointer.
+    let huge = unsafe {
+        reallyme_zk_platform_validate_exchange(
+            ptr::null(),
+            MAX_ZK_PROTO_OPERATION_BYTES + 1,
+            ptr::null(),
+            0,
+        )
+    };
+    assert_eq!(
+        huge.status_code,
+        REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE
+    );
+    assert_eq!(
+        huge.error_reason_code,
+        ZkErrorReason::MessageTooLarge.reason_code()
+    );
+}

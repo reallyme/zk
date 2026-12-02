@@ -43,8 +43,8 @@ const CRS_G2_FILE: &str = "g2.dat";
 pub(super) const PROOF_FILE: &str = "proof.pb";
 const VERIFIER_G1_PREFIX_BYTES: usize = 64;
 const VERIFIER_G2_BYTES: usize = 128;
-const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 67_108_928;
-const FULL_PROVER_CRS_POINTS: u64 = 1_048_577;
+const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 75_497_472;
+const FULL_PROVER_CRS_POINTS: u64 = 1_179_648;
 
 pub(super) struct RetainedCliFixturePaths {
     prove_command: PathBuf,
@@ -139,7 +139,7 @@ impl RetainedCliFixture {
             stage,
             circuit_ref,
             ZkProofSuite::PRODUCTION,
-            ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+            ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
             circuit_ref_capabilities(circuit_ref)?,
             ArtifactDigests {
                 noir_source_sha256: Digest32::from_bytes([1_u8; 32]),

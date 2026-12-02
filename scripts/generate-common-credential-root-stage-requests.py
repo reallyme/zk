@@ -24,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROTO_ROOT = ROOT / "crates/proto/proto"
 PROTO_FILE = "reallyme/zk/v1/manifest.proto"
 OUTPUT_ROOT = ROOT / "vectors/common-credential-root-stage-requests-v1"
-MANIFEST = ROOT / "vectors/common-credential-root-stage-requests-v1.sha256.tsv"
+MANIFEST = ROOT / "vectors/common-credential-root-stage-requests-v1.inventory.binpb"
 FIXTURE_ROOT = ROOT / "circuits"
 SUITE = "ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_KECCAK_ZK_NO_IPA"
 ABSENT_TRANSACTION_DATA_HASH = [
@@ -370,11 +370,12 @@ def write_requests(
                 rows.append((filename, sha256(encoded).hexdigest()))
     if manifest_path is not None:
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(
-            "filename\tsha256\n"
-            + "".join(f"{filename}\t{digest}\n" for filename, digest in sorted(rows)),
-            encoding="ascii",
-        )
+        arguments = [str(ROOT / "scripts/release-evidence.sh"), "fixture-inventory-create"]
+        for filename, digest in sorted(rows):
+            arguments.extend((filename, digest))
+        result = subprocess.run(arguments, check=True, capture_output=True)
+        manifest_path.write_bytes(result.stdout)
+
 
 
 def check_requests() -> None:
@@ -383,7 +384,7 @@ def check_requests() -> None:
     with tempfile.TemporaryDirectory(prefix="reallyme-zk-common-credential-root-stage-requests.") as temporary:
         temporary_root = pathlib.Path(temporary)
         generated_root = temporary_root / "requests"
-        generated_manifest = temporary_root / "sha256.tsv"
+        generated_manifest = temporary_root / "inventory.binpb"
         write_requests(generated_root, generated_manifest)
         if MANIFEST.read_bytes() != generated_manifest.read_bytes():
             raise ValueError("common-credential-root stage request manifest is stale")
@@ -408,7 +409,7 @@ def main() -> int:
         return 0
     if len(sys.argv) in (3, 5, 7) and sys.argv[1] == "generate":
         output_root = pathlib.Path(sys.argv[2]).resolve()
-        manifest_path = output_root.parent / f"{output_root.name}.sha256.tsv"
+        manifest_path = output_root.parent / f"{output_root.name}.inventory.binpb"
         if output_root == OUTPUT_ROOT:
             manifest_path = MANIFEST
         fixture_root = FIXTURE_ROOT

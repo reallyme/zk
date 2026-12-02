@@ -49,7 +49,6 @@ skip = [
     { name = "crypto-common", version = "=0.1.7" },
     { name = "digest", version = "=0.10.7" },
     { name = "getrandom", version = "=0.2.17" },
-    { name = "hashbrown", version = "=0.15.5" },
     { name = "rand_core", version = "=0.6.4" },
     { name = "syn", version = "=3.0.10" },
 ]

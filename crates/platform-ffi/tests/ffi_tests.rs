@@ -354,7 +354,7 @@ fn create_context_with_crs_file_paths(
 fn valid_release_index_bytes() -> Result<ValidReleaseIndexBytes, ZkError> {
     let index = ReleaseIndex::try_new(
         ArtifactVersion::try_from_token("0.1.0")?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         ZkProofSuite::PRODUCTION,
         build_capability_registry()?.sha256(),
         release_artifact_pins()?,

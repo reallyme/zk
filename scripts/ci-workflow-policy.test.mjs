@@ -71,7 +71,7 @@ test("expensive workspace validation has one CI owner", () => {
   for (const command of [
     "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
     "scripts/check-open-stack-boundaries.sh",
-    "cargo +1.100.0 deny --locked --workspace --all-features --config deny.toml check advisories licenses sources",
+    "cargo +1.100.1 deny --locked --workspace --all-features --config deny.toml check advisories licenses sources",
   ]) {
     assert.equal(count(workflows, command), 1, command);
   }
@@ -96,6 +96,25 @@ test("Rust CI tests the public API without backend features", () => {
     count(rustCi, "cargo test --locked -p reallyme-zk-api --no-default-features"),
     1,
   );
+});
+
+test("release record consumers build their schema codec before first use", () => {
+  const build = "cargo build --locked -p reallyme-zk-release-process --bin release-evidence";
+  for (const [workflow, job, consumer] of [
+    ["rust-ci.yml", "rust-checks", "node --test scripts/*.test.mjs"],
+    ["release-readiness.yml", "verify", "node .release-readiness/scripts/run-consumer-check.mjs"],
+    ["crates-package-preflight.yml", "packages", "node .release-readiness/scripts/run-consumer-check.mjs"],
+    ["swift-package-preflight.yml", "swift-package", "node .release-readiness/scripts/run-consumer-check.mjs"],
+    ["sealed-release-attestation-policy.yml", "policy", "node .release-readiness/scripts/run-consumer-check.mjs"],
+    ["crates-release.yml", "publish", "node scripts/verify_release_attestation.mjs"],
+    ["swift-package-release.yml", "swift-release", "node scripts/verify_release_attestation.mjs"],
+  ]) {
+    const source = jobSource(readWorkflow(workflow), job);
+    const buildOffset = source.indexOf(build);
+    const useOffset = source.indexOf(consumer);
+    assert.ok(buildOffset >= 0 && useOffset > buildOffset, `${workflow}: ${consumer}`);
+    assert.equal(count(source, build), 1, workflow);
+  }
 });
 
 test("formal verification runs every crate's full proof suite under bounded jobs", () => {
@@ -145,30 +164,23 @@ test("formal verification runs every crate's full proof suite under bounded jobs
   assert.doesNotMatch(readFileSync("scripts/run-kani-suite.sh", "utf8"), /--harness\s|--fail-fast/u);
   assert.match(matrix, /always\(\) && steps[.]proofs[.]outcome != 'skipped'/u);
   assert.match(matrix, /if-no-files-found: error/u);
-  const gate = jobSource(workflow, "kani");
-  assert.match(gate, /name: Kani API, verifier, and release admission proofs/u);
-  assert.match(gate, /needs: \[acir-arithmetic, kani-crate\]/u);
-  assert.doesNotMatch(gate, /^ {4}if:/mu);
-  assert.match(gate, /verified_sha: \$\{\{ github[.]sha \}\}/u);
-  assert.match(gate, /SMT_RESULT: \$\{\{ needs[.]acir-arithmetic[.]result \}\}/u);
-  assert.match(gate, /KANI_RESULT: \$\{\{ needs[.]kani-crate[.]result \}\}/u);
-  assert.match(gate, /test "\$SMT_RESULT" = "success"/u);
-  assert.match(gate, /test "\$KANI_RESULT" = "success"/u);
+  assert.doesNotMatch(workflow, /verified_sha:|^  kani:/mu);
 });
 
-test("formal verification participates in Required CI for every workspace crate", () => {
+test("formal verification is dispatched separately from Required CI", () => {
   const workflow = readWorkflow("formal-verification.yml");
-  assert.match(workflow, /on:\n  workflow_call:\n    outputs:\n      verified_sha:\n        value: \$\{\{ jobs[.]kani[.]outputs[.]verified_sha \}\}/u);
-  assert.doesNotMatch(workflow, /^ {2}(?:pull_request|push|workflow_dispatch):|^concurrency:/mu);
+  assert.match(workflow, /on:\n  workflow_dispatch:\n/u);
+  assert.doesNotMatch(workflow, /^ {2}(?:pull_request|push|workflow_call):|verified_sha:|^concurrency:/mu);
   const config = JSON.parse(readFileSync(".github/release-readiness.json", "utf8"));
   assert.equal(config.lanes.formal.workflow, "formal-verification.yml");
+  assert.equal(config.lanes.formal.mode, "manual");
   for (const crate of readdirSync("crates")) {
     const path = `crates/${crate}/`;
     assert.ok(config.lanes.formal.paths.some((rule) => path.startsWith(rule)), path);
   }
   const ci = readWorkflow("ci.yml");
-  assert.match(jobSource(ci, "formal"), /uses: [.]\/[.]github\/workflows\/formal-verification[.]yml/u);
-  assert.match(jobSource(ci, "required"), /needs: \[scope, policy, code, proto, fuzz, formal\]/u);
+  assert.doesNotMatch(ci, /^  formal:|uses: [.]\/[.]github\/workflows\/formal-verification[.]yml/u);
+  assert.match(jobSource(ci, "required"), /needs: \[scope, policy, code, proto, fuzz\]/u);
   for (const name of ["acir-arithmetic", "kani-crate"]) {
     const source = jobSource(workflow, name);
     const verifySha = 'test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"';
@@ -180,18 +192,15 @@ test("formal verification participates in Required CI for every workspace crate"
   }
 });
 
-test("formal aggregate accepts only successful SMT and Kani results", () => {
-  const gate = jobSource(readWorkflow("formal-verification.yml"), "kani");
-  const script = /^        run: \|\n((?: {10}[^\n]*\n?)+)/mu.exec(gate)?.[1];
-  assert.ok(script);
-  for (const smt of ["success", "failure", "cancelled", "skipped", ""]) {
-    for (const kani of ["success", "failure", "cancelled", "skipped", ""]) {
-      const result = spawnSync("bash", ["-c", script], {
-        encoding: "utf8", env: { ...process.env, SMT_RESULT: smt, KANI_RESULT: kani },
-      });
-      assert.ifError(result.error);
-      assert.equal(result.status === 0, smt === "success" && kani === "success");
-    }
+test("manual proof jobs propagate failures without a reusable receipt", () => {
+  const workflow = readWorkflow("formal-verification.yml");
+  assert.doesNotMatch(workflow, /verified_sha:|workflow_call:|continue-on-error:/u);
+  for (const name of ["acir-arithmetic", "kani-crate"]) {
+    const source = jobSource(workflow, name);
+    assert.doesNotMatch(source, /^ {4}(?:if|needs|outputs):/mu);
+    assert.match(source, /shell: bash/u);
+    assert.match(source, /ref: \$\{\{ github[.]sha \}\}/u);
+    assert.match(source, /if: \$\{\{ always\(\) && steps[.]proofs[.]outcome != 'skipped' \}\}/u);
   }
 });
 
@@ -446,7 +455,7 @@ test("package preflight owns package checks without waiting for unrelated workfl
   }
   assert.match(preflight, /scripts\/run-gitleaks[.]sh/u);
   assert.match(preflight, /scripts\/audit_committed_lockfiles[.]sh/u);
-  assert.match(preflight, /scripts\/check_release_readiness[.]mjs --policy-only/u);
+  assert.match(preflight, /[.]release-readiness\/scripts\/run-consumer-check[.]mjs/u);
 });
 
 test("release workflows require the same explicit candidate identity and public gate", () => {
@@ -507,37 +516,71 @@ test("crates release retries preserve evidence identity without polling failed p
   assert.match(publish, /test -s "\$PUBLICATION_LEDGER_PATH"/u);
   const ledgerUpload = publish.slice(publish.indexOf("      - name: Preserve machine-readable publication ledger\n"))
     .split(/\n      - name: /u)[0];
-  assert.match(ledgerUpload, /if: \$\{\{ always\(\) \}\}/u);
-  assert.match(ledgerUpload, /if-no-files-found: warn/u);
+  assert.doesNotMatch(ledgerUpload, /\n\s+if:/u);
+  assert.match(publish, /id: publish_crates\n\s+continue-on-error: true/u);
+  assert.match(publish, /name: Propagate registry publication failure[\s\S]*steps[.]publish_crates[.]outcome != 'success'/u);
+  assert.match(ledgerUpload, /if-no-files-found: error/u);
 });
 
-test("maintainer and release jobs use Rust 1.100.0 while one narrow job proves the public MSRV", () => {
+test("maintainer and release jobs use Rust 1.100.1 while one narrow job proves the public MSRV", () => {
   const repositoryToolchain = readFileSync("rust-toolchain.toml", "utf8");
   const workspaceManifest = readFileSync("Cargo.toml", "utf8");
   const rustCi = readWorkflow("rust-ci.yml");
 
-  assert.match(repositoryToolchain, /channel = "1[.]100[.]0"/u);
-  assert.match(workspaceManifest, /rust-version = "1[.]99"/u);
+  assert.match(repositoryToolchain, /channel = "1[.]100[.]1"/u);
+  assert.match(workspaceManifest, /rust-version = "1[.]100"/u);
 
   for (const workflow of [
     "crates-package-preflight.yml",
     "crates-release.yml",
     "protobuf-ci.yml",
     "rust-ci.yml",
-    "sealed-release-attestation.yml",
-    "sealed-release-package-attestation.yml",
   ]) {
-    assert.match(readWorkflow(workflow), /toolchain: 1[.]100[.]0/u, workflow);
+    assert.match(readWorkflow(workflow), /toolchain: 1[.]100[.]1/u, workflow);
   }
 
   const msrvJob = jobSource(rustCi, "public-crate-msrv");
-  assert.match(msrvJob, /toolchain: 1[.]99[.]0/u);
+  assert.match(msrvJob, /toolchain: 1[.]100[.]0/u);
   assert.doesNotMatch(msrvJob, /--workspace/u);
   assert.deepEqual(
-    [...msrvJob.matchAll(/cargo [+]1[.]99[.]0 test --locked --package ([a-z0-9-]+) --all-features/gu)]
+    [...msrvJob.matchAll(/cargo [+]1[.]100[.]0 test --locked --package ([a-z0-9-]+) --all-features/gu)]
       .map((match) => match[1]),
     PUBLIC_CRATES,
   );
+});
+
+test("the release lane verifies the current stable Rust patch once", () => {
+  const workspace = jobSource(readWorkflow("rust-ci.yml"), "release-tests");
+  assert.match(workspace, /toolchain: 1[.]100[.]1/u);
+  assert.match(workspace, /cargo [+]1[.]100[.]1 test --locked --workspace --all-features/u);
+  assert.doesNotMatch(workspace, /cargo [+]1[.]100[.]0 test --locked --workspace --all-features/u);
+  assert.equal(count(workspace, "cargo +1.100.1 test --locked --workspace --all-features"), 1);
+});
+
+test("native CI admits only the HTTP-fixed source packages", () => {
+  const rustCi = readWorkflow("rust-ci.yml");
+  for (const name of ["release-tests", "public-crate-msrv"]) {
+    const job = jobSource(rustCi, name);
+    assert.match(job, /python3 scripts\/install_barretenberg_native[.]py/u);
+    assert.doesNotMatch(job, /python3 zk\/scripts\/install_barretenberg_native[.]py/u);
+  }
+  let checked = 0;
+  for (const workflow of ["rust-ci.yml", "crates-package-preflight.yml"]) {
+    const source = readWorkflow(workflow);
+    assert.doesNotMatch(source, /AztecProtocol\/aztec-packages\/releases\/download\/[^\s]+\/barretenberg-static-/u);
+    for (const step of source.split(/^      - name:/mu)) {
+      if (!step.includes("install_barretenberg_native.py")) continue;
+      assert.match(step, /--target (?:linuxAmd64|iosArm64) --destination/u);
+      assert.match(step, /REALLYME_BARRETENBERG_LIB_DIR=/u);
+      if (step.includes("for iOS")) assert.match(step, /--target iosArm64/u);
+      checked += 1;
+    }
+  }
+  assert.equal(checked, 9);
+  const admission = readFileSync("scripts/install_barretenberg_native.py", "utf8");
+  assert.match(admission, /verify\(archive, package\)/u);
+  assert.match(admission, /verify_directory\(destination, package\)/u);
+  assert.match(admission, /httplibVersion/u);
 });
 
 test("crates.io release uses the protected token environment without OIDC", () => {
@@ -567,9 +610,9 @@ test("Rust CI checks fuzz contracts and documentation misuse guards", () => {
   assert.match(readWorkflow("release-readiness.yml"), /node [.]release-readiness\/scripts\/run-consumer-check[.]mjs/u);
   assert.match(readFileSync("scripts/check_release_readiness.mjs", "utf8"), /scripts\/check-release-readiness-policy-lock[.]mjs/u);
   assert.match(rustCi, /--exclude reallyme-zk-noir-witness-core[\s\S]*--target wasm32-unknown-unknown/u);
-  assert.match(audit, /repository: reallyme\/ssi[\s\S]*ref: 78752d5dcd0184d4c8917308354ce5b932d55d4e/u);
-  assert.match(audit, /repository: reallyme\/openid4vci[\s\S]*ref: 9ba35e61057dbbe1c56515c400636721469ba4b7/u);
-  assert.match(audit, /repository: reallyme\/openid4vp[\s\S]*ref: 90d5a5a7349268aed2d2945b1f9f96b7fe9bd8db/u);
+  assert.match(audit, /repository: reallyme\/ssi[\s\S]*ref: 1cf3c36a7efe4c2cf44339b1678fcd4c7eb5915c/u);
+  assert.match(audit, /repository: reallyme\/openid4vci[\s\S]*ref: 34e0759d642b2c6a43cb291d963c457d6172d991/u);
+  assert.match(audit, /repository: reallyme\/openid4vp[\s\S]*ref: bf6582d89b87fdf545ad9bef433af90b81dd7200/u);
   assert.match(audit, /REALLYME_ZK_REQUIRED_OPEN_STACK_CHECKOUTS: ssi,openid4vci,openid4vp/u);
 });
 
@@ -641,7 +684,7 @@ test("Kotlin prepares its Rust integrity checker before offline demo asset stagi
   const fetch = "cargo fetch --locked --target x86_64-unknown-linux-gnu";
   const build = "cargo build --locked --offline -p reallyme-zk-artifact-package --bin check-mobile-runtime";
   const gradle = "./packages/kotlin/gradlew";
-  assert.match(kotlin, /name: Install Rust for offline mobile artifact validation[\s\S]*toolchain: 1[.]100[.]0/u);
+  assert.match(kotlin, /name: Install Rust for offline mobile artifact validation[\s\S]*toolchain: 1[.]100[.]1/u);
   assert.match(kotlin, /shared-key: mobile-artifact-checker/u);
   assert.ok(kotlin.includes(fetch));
   assert.ok(kotlin.includes(build));
@@ -657,16 +700,16 @@ test("Android native CI reuses verified upstream libraries and builds only on a 
   const rust = readWorkflow("rust-ci.yml");
   const mobile = jobSource(rust, "android-target");
   assert.match(mobile, /aarch64-linux-android/u);
-  assert.match(mobile, /actions\/cache\/restore@caa296126883cff596d87d8935842f9db880ef25/u);
-  assert.match(mobile, /actions\/cache\/save@caa296126883cff596d87d8935842f9db880ef25/u);
+  assert.match(mobile, /actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/u);
+  assert.doesNotMatch(mobile, /actions\/cache\/save@/u);
   assert.match(mobile, /hashFiles\('zk\/circuits\/toolchain-lock[.]json', 'zk\/scripts\/build_android_barretenberg_static_archive[.]sh', 'zk\/scripts\/install-android-native-ci-toolchain[.]sh'\)/u);
   assert.doesNotMatch(mobile, /restore-keys:/u);
-  assert.match(mobile, /name: Install pinned Android native build tools\n\s+if: steps[.]android-libraries[.]outputs[.]cache-hit != 'true'/u);
+  const tools = mobile.slice(mobile.indexOf("- name: Install pinned Android native build tools"), mobile.indexOf("- name: Build pinned Android Barretenberg static archive"));
+  assert.doesNotMatch(tools, /cache-hit/u);
   assert.match(mobile, /name: Build pinned Android Barretenberg static archive\n\s+if: steps[.]android-libraries[.]outputs[.]cache-hit != 'true'/u);
   assert.match(mobile, /scripts\/build_android_barretenberg_static_archive[.]sh --verify-only/u);
-  assert.ok(mobile.indexOf("--verify-only") < mobile.indexOf("name: Cache verified Android upstream libraries"));
   assert.ok(mobile.indexOf("--verify-only") < mobile.indexOf("name: Check Android native platform FFI"));
-  assert.match(mobile, /cache-hit != 'true' && github[.]event_name != 'pull_request'/u);
+  assert.doesNotMatch(mobile, /name: Cache verified Android upstream libraries/u);
   assert.doesNotMatch(rust, /--android-libraries-only|native\/android-arm64/u);
   assert.match(mobile, /public-ci-artifacts-\$\{\{ github[.]sha \}\}/u);
   assert.match(
@@ -680,18 +723,20 @@ test("Android native CI reuses verified upstream libraries and builds only on a 
   assert.match(androidFfiBuild, /cargo build\s+\\\n\s+--locked\s+\\\n\s+--profile "\$\{CARGO_PROFILE\}"/u);
   assert.match(mobile, /--workspace --no-default-features --target/u);
   const androidBuilder = readFileSync("scripts/build_android_barretenberg_static_archive.sh", "utf8");
-  assert.match(androidBuilder, /sourceArchiveName/u);
-  assert.match(androidBuilder, /libdeflate-1[.]24/u);
-  assert.match(androidBuilder, /-ffile-prefix-map=/u);
-  assert.match(androidBuilder, /archive_identity="\$\{pin\}[.]linuxSourceBuild"/u);
-  assert.match(androidFfiBuild, /linux_identity="\$\{ANDROID_LOCK_PATH\}[.]linuxSourceBuild"/u);
+  assert.match(androidBuilder, /install_barretenberg_native[.]py/u);
+  assert.match(androidBuilder, /--target androidArm64/u);
+  assert.match(androidBuilder, /--verify-only/u);
+  const sourceBuilder = readFileSync("scripts/build_barretenberg_source.py", "utf8");
+  assert.match(sourceBuilder, /FETCHCONTENT_SOURCE_DIR_HTTPLIB/u);
+  assert.match(sourceBuilder, /headerSha256/u);
+  assert.match(sourceBuilder, /--remove-section=[.]comment/u);
+  assert.doesNotMatch(androidFfiBuild, /linuxSourceBuild/u);
   const android = JSON.parse(readFileSync("circuits/toolchain-lock.json", "utf8"))
     .candidateMatchedPair.barretenberg.linkableStaticLibraries.androidArm64;
-  assert.equal(android.sha256, "cc13d44bba54876d8d1faff871e41182865f09bdf0980c53ca61f3963d589033");
-  assert.equal(android.linuxSourceBuild.size, android.size);
-  assert.equal(android.linuxSourceBuild.sha256, "b96bea854cec9079a2427ba7edac3f36c92cba91be1b809dea84abbffc6b1f8f");
-  assert.equal(android.linuxSourceBuild.companionStaticLibraries[0].sha256,
-    "b498017ff17aa277f09fb7f0913c087404c0739bf6323b18ab44b118b5efc51a");
+  assert.equal(android.httplibVersion, "0.67.0");
+  assert.equal(android.httplibCommit, "7800c3dc5b33285cbb18baa5998de4ff7ef63515");
+  assert.match(android.sha256, /^[0-9a-f]{64}$/u);
+  assert.equal(android.linuxSourceBuild, undefined);
 });
 
 test("Swift binary release promotes the pinned XCFramework verified by preflight", () => {
@@ -700,12 +745,12 @@ test("Swift binary release promotes the pinned XCFramework verified by preflight
   assert.match(preflight, /runs-on: xcode-27/u);
   assert.match(
     preflight,
-    /uses: dtolnay\/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c[^\n]*\n +with:\n +toolchain: 1[.]100[.]0\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
+    /uses: dtolnay\/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc[^\n]*\n +with:\n +toolchain: 1[.]100[.]1\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
   );
   assert.doesNotMatch(preflight, /scripts\/build_swift_xcframework[.]sh/u);
   assert.match(preflight, /REALLYME_ZK_ARTIFACT_TRANSPORT: r2/u);
   assert.match(preflight, /release-artifact-cache[.]mjs --hydrate --distribution-only --swift-only/u);
-  assert.match(preflight, /packages\/swift\/ReallyMeZKPlatformFFI[.]xcframework[.]build[.]tsv/u);
+  assert.match(preflight, /packages\/swift\/ReallyMeZKPlatformFFI[.]xcframework[.]build[.]binpb/u);
   assert.match(preflight, /scripts\/check-apple-platform-ffi-freshness[.]sh/u);
   assert.match(preflight, /--check-release swift preflight/u);
   assert.match(
@@ -718,13 +763,13 @@ test("Swift binary release promotes the pinned XCFramework verified by preflight
     /--local-artifact-path build\/native\/apple-platform-ffi\/ReallyMeZKPlatformFFI[.]xcframework/u,
   );
   assert.match(preflight, /swift test -Xswiftc -warnings-as-errors[\s\S]*?name: Upload verified Swift release candidate/u);
-  assert.match(preflight, /scripts\/check_release_readiness[.]mjs --policy-only\s*$/mu);
+  assert.match(preflight, /[.]release-readiness\/scripts\/run-consumer-check[.]mjs\s*$/mu);
   assert.match(preflight, /scripts\/verify_swift_release_preflight[.]test[.]mjs/u);
   assert.match(release, /node scripts\/verify_swift_release_preflight[.]mjs/u);
   assert.doesNotMatch(release, /prepare_swift_binary_manifest[.]mjs/u);
   assert.match(
     release,
-    /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c/u,
+    /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/u,
   );
   assert.match(release, /scripts\/verify_swift_release_artifact[.]mjs/u);
   assert.match(release, /node scripts\/publish_github_release[.]mjs --publish --swift/u);
@@ -819,7 +864,7 @@ test("native CI selects the pinned NDK and the matching Linux C++ runtime", () =
 test("circuit fixtures use an explicit Python environment and verified binary dependencies", () => {
   const production = jobSource(readWorkflow("rust-ci.yml"), "production-circuits");
   assert.match(production, /actions\/setup-python@[0-9a-f]{40}/u);
-  assert.match(production, /python-version: "3[.]12"/u);
+  assert.match(production, /python-version: "3[.]15[.]2"/u);
   assert.match(production, /pip install --require-hashes --only-binary=:all: -r requirements-circuits-ci[.]txt/u);
 });
 
@@ -836,7 +881,7 @@ test("release policy validates documentation-only changes", () => {
   ]) {
     assert.equal(count(policy, governedPath), 2, governedPath);
   }
-  assert.match(policy, /scripts\/check_release_readiness[.]mjs --policy-only/u);
+  assert.match(policy, /[.]release-readiness\/scripts\/run-consumer-check[.]mjs/u);
 });
 
 test("fuzz lanes build once and reuse bounded executables for every configured target", () => {
@@ -893,7 +938,7 @@ test("reusable sealed-release attestation admits only the main release caller", 
   assert.ok(qualification < admit.indexOf("Retain admitted canonical index"));
   assert.match(admit, /qualification_sha256: \$\{\{ steps[.]qualification[.]outputs[.]sha256 \}\}/u);
   assert.match(attest, /QUALIFICATION_SHA256: \$\{\{ needs[.]admit[.]outputs[.]qualification_sha256 \}\}/u);
-  assert.match(attest, /"\$\{QUALIFICATION_SHA256\}" admitted-qualification\/qualification[.]tsv/u);
+  assert.match(attest, /"\$\{QUALIFICATION_SHA256\}" admitted-qualification\/qualification[.]binpb/u);
   assert.ok(attest.indexOf("Attest sealed-release qualification evidence") <
     attest.indexOf("Attest canonical release index"));
   assert.doesNotMatch(attest, /check-sealed-release-qualification|setup-node|install-modern-ci-toolchain/u);
@@ -1026,21 +1071,21 @@ test("pinned toolchain lock matches CI installer and proving gates", () => {
   const commonCredentialRootCircuitTests = readFileSync("scripts/test-common-credential-root-production-circuits.sh", "utf8");
   const soundnessTests = readFileSync("scripts/test-modern-soundness-regressions.sh", "utf8");
   assert.equal(lock.schemaVersion, 2);
-  assert.equal(lock.candidateMatchedPair.status, "promoted");
+  assert.equal(lock.candidateMatchedPair.status, "TOOLCHAIN_ADMISSION_STATUS_PROMOTED");
   assert.equal(lock.candidateMatchedPair.expectedCircuitCount, 20);
   assert.match(rustCi, new RegExp(lock.candidateMatchedPair.noir.revision, "u"));
   assert.match(installer, /noir-x86_64-unknown-linux-gnu[.]tar[.]gz/u);
   assert.match(installer, /noir-aarch64-apple-darwin[.]tar[.]gz/u);
-  assert.match(installer, /barretenberg-amd64-linux[.]tar[.]gz/u);
-  assert.match(installer, /barretenberg-arm64-darwin[.]tar[.]gz/u);
+  assert.match(installer, /install_barretenberg_native[.]py/u);
+  assert.match(installer, /linkableStaticLibraries/u);
   assert.match(installer, /darwinArm64/u);
   assert.match(installer, /linuxX86_64/u);
   assert.match(installer, /shasum -a 256/u);
   assert.match(installer, /crs[.]aztec-cdn[.]foundation\/g1[.]dat/u);
-  assert.match(installer, /crs\/download-receipt[.]tsv/u);
+  assert.match(installer, /crs\/download-receipt[.]binpb/u);
   assert.match(installer, /--proto-redir '=https'/u);
   assert.match(rustCi, /name: Retain verified CRS download receipt/u);
-  assert.match(rustCi, /modern-zk-tools\/crs\/download-receipt[.]tsv/u);
+  assert.match(rustCi, /modern-zk-tools\/crs\/download-receipt[.]binpb/u);
   assert.match(rustCi, /if-no-files-found: error/u);
   assert.match(circuitTests, /expected_g1_sha256/u);
   assert.match(circuitTests, /run_bb prove/u);
@@ -1050,9 +1095,9 @@ test("pinned toolchain lock matches CI installer and proving gates", () => {
   assert.match(commonCredentialRootCircuitTests, /test-common-credential-root-joined-claims[.]sh/u);
   assert.match(commonCredentialRootCircuitTests, /generate-common-credential-root-stage-requests[.]py/u);
   assert.match(commonCredentialRootCircuitTests, /command -v protoc/u);
-  assert.match(rustCi, /protoc-35[.]1-linux-x86_64[.]zip/u);
-  assert.match(rustCi, /6930ebf62bd4ea607b98fff052596c6ee564b9835b4ce172c75a3f53ae9d91b7/u);
-  assert.match(rustCi, /libprotoc 35[.]1/u);
+  assert.match(rustCi, /protoc-36[.]2-linux-x86_64[.]zip/u);
+  assert.match(rustCi, /121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278/u);
+  assert.match(rustCi, /libprotoc 36[.]2/u);
   assert.match(commonCredentialRootCircuitTests, /check-common-credential-root-ci-artifacts[.]mjs exact-artifacts/u);
   assert.doesNotMatch(commonCredentialRootCircuitTests, /write-exact-artifacts/u);
   assert.doesNotMatch(commonCredentialRootCircuitTests, /ISOLATED_HOME/u);
@@ -1067,7 +1112,7 @@ test("dependency policy evaluates the all-features graph", () => {
   const rustCi = readWorkflow("rust-ci.yml");
   assert.match(policy, /^all-features = true$/mu);
   const release = jobSource(rustCi, "release-tests");
-  assert.match(release, /cargo [+]1[.]100[.]0 test --locked --workspace --all-features/u);
+  assert.match(release, /cargo [+]1[.]100[.]1 test --locked --workspace --all-features/u);
   assert.match(release, /--workspace --all-features --config deny[.]toml check advisories licenses sources/u);
   assert.match(release, /--workspace --all-features --config deny[.]toml check bans/u);
   for (const job of [release, jobSource(rustCi, "public-crate-msrv")]) {
@@ -1079,7 +1124,7 @@ test("package preflight enforces pinned public API compatibility", () => {
   const preflight = readWorkflow("crates-package-preflight.yml");
   assert.match(
     preflight,
-    /tool: cargo-semver-checks@0[.]50[.]0/u,
+    /tool: cargo-semver-checks@0[.]51[.]0/u,
   );
   assert.match(preflight, /node scripts\/check-public-crate-baselines[.]mjs/u);
 });

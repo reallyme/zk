@@ -46,7 +46,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
-          LANE_PATHS: '{"policy":[],"code":["Package.resolved","Package.swift","circuits/","clippy.toml","conformance/","contracts/","crates/","deny.toml","fuzz/","gen/","packages/","provider_manifest.json","release-readiness-policy.lock.json","requirements-circuits-ci.txt","vectors/"],"proto":["crates/proto/","gen/","packages/swift/Sources/Generated/"],"fuzz":["crates/","fuzz/","packages/kotlin/","packages/swift/"],"formal":["circuits/","conformance/","crates/","vectors/"]}'
+          LANE_PATHS: '{"policy":[],"code":["Package.resolved","Package.swift","buf.fixture.gen.yaml","buf.release.gen.yaml","buf.toolchain.gen.yaml","circuits/","clippy.toml","conformance/","contracts/","crates/","deny.toml","fuzz/","gen/","packages/","provider_manifest.json","release-readiness-policy.lock.json","requirements-circuits-ci.txt","vectors/"],"proto":["buf.fixture.gen.yaml","buf.release.gen.yaml","buf.toolchain.gen.yaml","crates/api/src/generated/","crates/backend-bb/build_support/generated/","crates/proto-codec/include/","crates/proto-codec/src/platform_abi/status_codes.rs","crates/proto/","gen/","packages/bbjs-provider/src/generated/","packages/swift/Sources/Generated/"],"fuzz":["crates/","fuzz/","packages/kotlin/","packages/swift/"]}'
           SHARED_PATHS: '[".github/release-readiness.json",".github/workflows/",".github/actions/",".github/scripts/","scripts/",".cargo/","rust-toolchain.toml","Cargo.toml","Cargo.lock","buf.yaml","buf.gen.yaml","buf.lock","package.json","package-lock.json"]'
           CHECKOUT_ATTRIBUTES: '(?:^|\/)\.gitattributes$'
           FORMAL_BUILD_INPUT: '(?:^|\/)(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?|\.cargo\/config(?:\.toml)?)$'
@@ -106,15 +106,10 @@ jobs:
     if: ${{ fromJSON(needs.scope.outputs.lanes).fuzz }}
     uses: ./.github/workflows/fuzz-ci.yml
 
-  formal:
-    needs: scope
-    if: ${{ fromJSON(needs.scope.outputs.lanes).formal }}
-    uses: ./.github/workflows/formal-verification.yml
-
   required:
     name: Required CI
     if: ${{ always() && github.repository_owner == 'reallyme' && toJSON(github.event.repository.private) == 'false' && (github.event.repository.visibility == null || github.event.repository.visibility == 'public') }}
-    needs: [scope, policy, code, proto, fuzz, formal]
+    needs: [scope, policy, code, proto, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

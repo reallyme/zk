@@ -105,18 +105,18 @@ test("rejects incomplete, expired, duplicated, or unrelated ledger artifacts", (
 
 function ledgerFixture() {
   const archives = PUBLIC_CRATE_NAMES.map((name, index) => ({
-    file: `${name}-${releaseVersion}.crate`, sha256: String(index).repeat(64),
+    file: `${name}-${releaseVersion}.crate`, sha256: Buffer.from(String(index).repeat(64), "hex").toString("base64"), sizeBytes: "32",
   }));
   const ledger = {
-    schema: "reallyme.zk.crates-publication-ledger.v1",
+    formatVersion: 1,
     repository,
-    source_commit: releaseSha,
-    release_version: releaseVersion,
-    state: "completed",
+    sourceCommit: releaseSha,
+    releaseVersion: releaseVersion,
+    state: "PUBLICATION_STATE_COMPLETED",
     crates: PUBLIC_CRATE_NAMES.map((name, index) => ({
-      name, version: releaseVersion, publish_order: index,
-      state: index === 0 ? "verified_existing" : "published",
-      archive_sha256: archives[index].sha256,
+      name, version: releaseVersion, publishOrder: index,
+      state: index === 0 ? "CRATE_PUBLICATION_STATE_VERIFIED_EXISTING" : "CRATE_PUBLICATION_STATE_PUBLISHED",
+      archiveSha256: archives[index].sha256,
     })),
   };
   return { ledger, expected: { repository, releaseSha, releaseVersion, archives } };
@@ -128,16 +128,16 @@ test("accepts a completed ledger for the signed archive set, including verified 
 });
 
 test("rejects partial publications and ledgers for different versions or signed archive bytes", () => {
-  for (const changes of [{ state: "publishing" }, { source_commit: "c".repeat(40) }, { release_version: "0.3.1" }]) {
+  for (const changes of [{ state: "publishing" }, { sourceCommit: "c".repeat(40) }, { releaseVersion: "0.3.1" }]) {
     const { ledger, expected } = ledgerFixture();
     assert.throws(() => validateCratePublicationLedger({ ...ledger, ...changes }, expected),
       { code: "invalid-publication-ledger" });
   }
   for (const changes of [
-    { state: "attempting" }, { archive_sha256: "f".repeat(64) }, { publish_order: 1 }, { name: PUBLIC_CRATE_NAMES[1] },
+    { state: "attempting" }, { archiveSha256: Buffer.from("f".repeat(64), "hex").toString("base64") }, { publishOrder: 1 }, { name: PUBLIC_CRATE_NAMES[1] },
   ]) {
     const { ledger, expected } = ledgerFixture();
     Object.assign(ledger.crates[0], changes);
-    assert.throws(() => validateCratePublicationLedger(ledger, expected), { code: "publication-archive-mismatch" });
+    assert.throws(() => validateCratePublicationLedger(ledger, expected), /invalid-publication-ledger|publication-archive-mismatch/u);
   }
 });

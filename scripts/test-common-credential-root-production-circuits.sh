@@ -39,13 +39,7 @@ case "$(uname -s):$(uname -m)" in
   *) fail "the pinned toolchain has no binary identity for this platform" ;;
 esac
 lock_value() {
-  node -e '
-const fs = require("node:fs");
-const lock = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-const value = process.argv[2].split("/").reduce((current, key) => current?.[key], lock);
-if (typeof value !== "string" && typeof value !== "number") process.exit(2);
-process.stdout.write(String(value));
-' "${ROOT}/circuits/toolchain-lock.json" "$1"
+  node "${ROOT}/scripts/toolchain-catalog.mjs" "${ROOT}/circuits/toolchain-lock.json" "$1"
 }
 sha256_file() {
   shasum -a 256 "$1" | awk '{ print $1 }'
@@ -55,7 +49,7 @@ identity_key="candidateMatchedPair/localBinaryIdentities/${platform}"
   fail "NARGO hash differs from the pinned toolchain"
 [[ "$(sha256_file "${BB_BIN}")" == "$(lock_value "${identity_key}/barretenbergExecutableSha256")" ]] ||
   fail "BB hash differs from the pinned toolchain"
-crs_key="candidateMatchedPair/barretenberg/crsIdentities/bn254FullProver1048577Points"
+crs_key="candidateMatchedPair/barretenberg/crsIdentities/bn254FullProver1179648Points"
 [[ "$(sha256_file "${BB_CRS_DIR}/bn254_g1.dat")" == "$(lock_value "${crs_key}/g1SourceSha256")" ]] ||
   fail "G1 CRS hash differs from the pinned toolchain"
 [[ "$(sha256_file "${BB_CRS_DIR}/bn254_g2.dat")" == "$(lock_value "${crs_key}/g2Sha256")" ]] ||

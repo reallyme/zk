@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "documents": [
+    {
+      "path": "PACKAGING.md",
+      "kind": "reference",
+      "purpose": "Describe package distribution for maintainers and integrators."
+    },
+    {
+      "path": "PROVIDER_POLICY.md",
+      "kind": "reference",
+      "purpose": "Describe provider compatibility for maintainers and integrators."
+    },
+    {
+      "path": "SECURITY_MEMORY_MODEL.md",
+      "kind": "reference",
+      "purpose": "Describe security Memory Model for maintainers and integrators."
+    },
+    {
+      "path": "contracts/CONTRACT.md",
+      "kind": "contract",
+      "purpose": "Describe contract for maintainers and integrators."
+    },
+    {
+      "path": "docs/common-credential-root-persona-presentations.md",
+      "kind": "reference",
+      "purpose": "Describe common-credential-root credential presentations for maintainers and integrators."
+    },
+    {
+      "path": "docs/common-credential-root-v1-proof-contract.md",
+      "kind": "contract",
+      "purpose": "Describe common credential root v1 proof contract for maintainers and integrators."
+    },
+    {
+      "path": "docs/formal-verification.md",
+      "kind": "reference",
+      "purpose": "Describe formal verification for maintainers and integrators."
+    },
+    {
+      "path": "docs/noir-production-security-profile.md",
+      "kind": "reference",
+      "purpose": "Describe noir source and toolchain security profile for maintainers and integrators."
+    },
+    {
+      "path": "docs/open-stack-integration.md",
+      "kind": "reference",
+      "purpose": "Describe open Stack Integration for maintainers and integrators."
+    },
+    {
+      "path": "docs/openid4vp-presentation-binding.md",
+      "kind": "reference",
+      "purpose": "Describe openID4VP ZK presentation binding for maintainers and integrators."
+    },
+    {
+      "path": "docs/persona-credential-privacy.md",
+      "kind": "reference",
+      "purpose": "Describe credential claims and personas for maintainers and integrators."
+    },
+    {
+      "path": "docs/platform-binding-contract.md",
+      "kind": "contract",
+      "purpose": "Describe platform Binding Contract for maintainers and integrators."
+    },
+    {
+      "path": "docs/platform-builds.md",
+      "kind": "reference",
+      "purpose": "Describe platform builds and fixtures for maintainers and integrators."
+    },
+    {
+      "path": "docs/protobuf.md",
+      "kind": "contract",
+      "purpose": "Describe protobuf for maintainers and integrators."
+    },
+    {
+      "path": "docs/provenance/toolchain-artifact-provenance.md",
+      "kind": "reference",
+      "purpose": "Describe toolchain and artifact provenance for maintainers and integrators."
+    },
+    {
+      "path": "docs/provenance/upstream-secret-erasure-review.md",
+      "kind": "reference",
+      "purpose": "Describe upstream witness memory erasure for maintainers and integrators."
+    },
+    {
+      "path": "docs/rust-publishing.md",
+      "kind": "reference",
+      "purpose": "Describe rust Publishing for maintainers and integrators."
+    },
+    {
+      "path": "docs/sealed-release-attestation.md",
+      "kind": "reference",
+      "purpose": "Describe sealed Release Attestation for maintainers and integrators."
+    },
+    {
+      "path": "docs/security-memory-model.md",
+      "kind": "reference",
+      "purpose": "Describe memory Ownership and Residual Risk for maintainers and integrators."
+    },
+    {
+      "path": "docs/verification-migration-0.3.0.md",
+      "kind": "reference",
+      "purpose": "Describe verification integration for 0.3.0 for maintainers and integrators."
+    },
+    {
+      "path": "docs/workspace-alignment.md",
+      "kind": "reference",
+      "purpose": "Describe architecture and package ownership for maintainers and integrators."
+    },
+    {
+      "path": "packages/swift/Sources/ReallyMeZK/Documentation.docc/ReallyMeZKKit.md",
+      "kind": "reference",
+      "purpose": "Describe ``ReallyMeZKKit`` for maintainers and integrators."
+    }
+  ]
+}

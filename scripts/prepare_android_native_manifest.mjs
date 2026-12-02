@@ -58,7 +58,7 @@ function main() {
       PLATFORM_FFI_DIR: resolve(artifactRoot, "android-platform-ffi/arm64-v8a"),
       OUTPUT_ROOT: resolve(artifactRoot, "android-platform-jni"),
       OUTPUT_DIR: resolve(artifactRoot, "android-platform-jni/arm64-v8a"),
-      METADATA_PATH: resolve(artifactRoot, "android-platform-jni/ReallyMeZKPlatformJNI.build.tsv"),
+      METADATA_PATH: resolve(artifactRoot, "android-platform-jni/ReallyMeZKPlatformJNI.build.binpb"),
       EXPECTED_CARGO_FEATURES: "native",
     },
     stdio: "inherit", timeout: 120_000,

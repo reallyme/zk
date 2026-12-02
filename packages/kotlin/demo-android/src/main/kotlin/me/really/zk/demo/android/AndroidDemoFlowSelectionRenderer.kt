@@ -70,31 +70,49 @@ internal class AndroidDemoFlowSelectionRenderer(
         commonCredentialRootButton.visibility = if (commonCredentialRoot) View.VISIBLE else View.GONE
         flowTitleView.text =
             when (selectedSubject) {
-                Subject.CLAIM -> "Credential subject claim"
-                Subject.COMMON_CREDENTIAL_ROOT ->
+                Subject.CLAIM -> {
+                    "Credential subject claim"
+                }
+
+                Subject.COMMON_CREDENTIAL_ROOT -> {
                     "Common credential root · " +
                         "${if (privatePersona) "private" else "public"} persona"
-                Subject.PERSONA ->
+                }
+
+                Subject.PERSONA -> {
                     "${if (privatePersona) "Private" else "Public"} persona · " +
                         (if (prepared) "prepared" else "request-bound")
+                }
             }
         flowDescriptionView.text =
             when (selectedSubject) {
-                Subject.CLAIM -> "Prove a claim for this request without presenting a persona."
-                Subject.COMMON_CREDENTIAL_ROOT ->
+                Subject.CLAIM -> {
+                    "Prove a claim for this request without presenting a persona."
+                }
+
+                Subject.COMMON_CREDENTIAL_ROOT -> {
                     "Prove that two issuer credentials share one assured root. " +
                         commonCredentialRootVisibility +
                         "This sample generates and verifies nine request-bound proofs."
-                Subject.PERSONA ->
+                }
+
+                Subject.PERSONA -> {
                     when {
-                        !privatePersona ->
+                        !privatePersona -> {
                             "Prepare public proof stages once and recheck the same sample proofs. " +
                                 "The sample does not fetch current issuer status or sign a live request."
-                        prepared ->
+                        }
+
+                        prepared -> {
                             "Prepare a private proof sample, then check it once without new proving. " +
                                 "The fixed sample key is not a one-time token stock."
-                        else -> "Generate a fresh proof while keeping the persona hidden."
+                        }
+
+                        else -> {
+                            "Generate a fresh proof while keeping the persona hidden."
+                        }
                     }
+                }
             }
     }
 }

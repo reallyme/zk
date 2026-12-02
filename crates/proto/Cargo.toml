@@ -4,7 +4,7 @@
 
 [package]
 name = "reallyme-zk-proto"
-version = "0.3.2"
+version = "0.4.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -15,7 +15,7 @@ categories = ["encoding", "authentication"]
 publish = true
 description = "ReallyMe ZK protobuf contracts generated with Buffa."
 include = [
-    "/proto/**/*.proto",
+    "/proto/reallyme/zk/v1/*.proto",
     "/src/**/*.rs",
     "/tests/**/*",
     "/Cargo.toml",

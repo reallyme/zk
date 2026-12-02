@@ -8,21 +8,12 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 scopes=(claim split-authorization private-claim baseline-paired status-qualified-paired bundle bundle-hash prepared common-root)
 
-# Reconciliation uses the same selections that drive the sealed checks.
+# The machine-readable inventory is generated from the canonical Rust registry.
 if [[ "$#" -eq 1 && "$1" == --list-obligations ]]; then
-  for scope in "${scopes[@]}"; do
-    "$root/scripts/check-claim-acir.sh" --list-circuits "$scope" |
-      awk -F / -v scope="$scope" '
-        NF != 4 || $2 != "families" { exit 1 }
-        { printf "%s\t%s:%s:%s:v1\n", scope, $1, $3, $4 }
-      '
-  done
-  exit 0
+  exec "$root/scripts/release-evidence.sh" qualification-obligations
 fi
-
-if [[ "$#" -ne 4 || ! "${4:-}" =~ ^[0-9a-f]{64}$ ]]; then
-  printf 'usage: %s <pinned-nargo> <sealed-release-root> <release-version> <reviewed-index-sha256>\n' "$0" >&2
-  printf '       %s --list-obligations\n' "$0" >&2
+if [[ "$#" -ne 5 || ! "${4:-}" =~ ^[0-9a-f]{64}$ || ! -d "${5:-}" ]]; then
+  printf 'usage: %s <pinned-nargo> <sealed-release-root> <release-version> <reviewed-index-sha256> <private-output-directory>\n' "$0" >&2
   exit 2
 fi
 
@@ -30,13 +21,10 @@ export REALLYME_ZK_ACIR_RELEASE_ROOT="$2"
 export REALLYME_ZK_ACIR_RELEASE_VERSION="$3"
 export REALLYME_ZK_ACIR_INDEX_SHA256="$4"
 
-# Hold all records until every obligation has passed against the reviewed
-# release. A subset of passing scopes is insufficient release evidence.
-stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/reallyme-release-acir.XXXXXXXX")"
-trap 'rm -rf -- "$stage_dir"' EXIT
+# The caller owns this staging directory. A failed scope never becomes a final
+# report: only the generated Rust reconciler can publish the complete record.
 for scope in "${scopes[@]}"; do
-  "$root/scripts/check-claim-acir.sh" "$1" "$scope" |
-    tee -a "$stage_dir/checks.log" |
-    awk -F '\t' '$1 != "acir-v1" { print }' >&2
+  output="$5/$scope.binpb"
+  [[ ! -e "$output" ]] || { printf 'qualification staging file already exists\n' >&2; exit 2; }
+  "$root/scripts/check-claim-acir.sh" "$1" "$scope" > "$output"
 done
-awk -F '\t' '$1 == "acir-v1" { print }' "$stage_dir/checks.log"

@@ -11,6 +11,7 @@ mod generation;
 mod process;
 mod proof_cycle;
 mod proof_material;
+pub mod release_evidence;
 mod runner;
 
 pub use artifact_compatibility::{

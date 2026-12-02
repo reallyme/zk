@@ -9,9 +9,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 STACK_ROOT="${REALLYME_ZK_LOCAL_ARTIFACT_ROOT:-${ROOT}/build/native}"
 BUILD_DIR="${ROOT}/build/swift"
 FRAMEWORK_SOURCE="${STACK_ROOT}/apple-platform-ffi/ReallyMeZKPlatformFFI.xcframework"
-FRAMEWORK_BUILD_METADATA_SOURCE="${STACK_ROOT}/apple-platform-ffi/ReallyMeZKPlatformFFI.xcframework.build.tsv"
+FRAMEWORK_BUILD_METADATA_SOURCE="${STACK_ROOT}/apple-platform-ffi/ReallyMeZKPlatformFFI.xcframework.build.binpb"
 CHECKSUM_PATH="${BUILD_DIR}/ReallyMeZKPlatformFFI.xcframework.checksum"
-BUILD_METADATA_PATH="${BUILD_DIR}/ReallyMeZKPlatformFFI.xcframework.build.tsv"
+BUILD_METADATA_PATH="${BUILD_DIR}/ReallyMeZKPlatformFFI.xcframework.build.binpb"
 
 fail() {
   echo "Swift XCFramework build failed: $1" >&2

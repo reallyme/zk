@@ -41,18 +41,21 @@ const expected = Object.freeze({
   releaseVersion: "0.2.1",
 });
 const attestation = (overrides = {}) => ({
-  schema: "reallyme.zk.crates_preflight.v4",
-  crates: PUBLIC_CRATE_NAMES.map((name, index) => ({
-    file: `${name}-${expected.releaseVersion}.crate`, sha256: String(index + 1).repeat(64), size: 101 + index,
-  })),
+  formatVersion: 1,
   repository: expected.repository,
   workflow: "crates-package-preflight.yml",
-  run_id: expected.runId,
-  run_attempt: 1,
-  release_sha: releaseSha,
-  version: expected.releaseVersion,
+  runId: String(expected.runId),
+  runAttempt: 1,
+  sourceCommit: releaseSha,
+  releaseVersion: expected.releaseVersion,
+  crates: PUBLIC_CRATE_NAMES.map((name, index) => ({
+    file: `${name}-${expected.releaseVersion}.crate`,
+    sha256: Buffer.from(String(index + 1).repeat(64), "hex").toString("base64"),
+    sizeBytes: String(101 + index),
+  })),
   ...overrides,
 });
+
 const workflowRun = (overrides = {}) => ({
   workflow_id: 456,
   id: expected.runId,
@@ -90,8 +93,9 @@ function runVerificationCli({ attempt = 2, evidenceAttempt = attempt, detailAtte
       writeFileSync(join(archives, `${name}-${expected.releaseVersion}.crate`), name);
     }
     const document = attestation({
-      run_attempt: evidenceAttempt,
-      crates: localPackageArchives(expected.releaseVersion, { RELEASE_ATTESTATION_CRATE_DIRECTORY: archives }),
+      runAttempt: evidenceAttempt,
+      crates: localPackageArchives(expected.releaseVersion, { RELEASE_ATTESTATION_CRATE_DIRECTORY: archives })
+        .map((archive) => ({ file: archive.file, sha256: Buffer.from(archive.sha256, "hex").toString("base64"), sizeBytes: String(archive.size) })),
     });
     const documentPath = join(root, "attestation.json");
     writeFileSync(documentPath, JSON.stringify(document));
@@ -113,7 +117,9 @@ const record = (value) => {
   writeFileSync(${JSON.stringify(callsPath)}, JSON.stringify(calls));
 };
 Atomics.wait = () => { record(["wait"]); throw new Error("unexpected-test-wait"); };
-childProcess.spawnSync = (command, args) => {
+const originalSpawn = childProcess.spawnSync;
+childProcess.spawnSync = (command, args, options) => {
+  if (command.endsWith("/release-evidence")) return originalSpawn(command, args, options);
   record([command, ...args]);
   if (command !== "gh" || args[0] !== "api") return { status: 99, stdout: "", stderr: "" };
   const endpoint = args[1];
@@ -188,7 +194,7 @@ test("terminal preflight failures fail promptly instead of polling for the wait 
 
 test("attempt identifiers must be positive safe integers", () => {
   for (const attempt of [undefined, 0, -1, "2", 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.throws(() => verifyAttestationDocument(attestation({ run_attempt: attempt }), expected), ReleaseAttestationError);
+    assert.throws(() => verifyAttestationDocument(attestation({ runAttempt: attempt }), expected), ReleaseAttestationError);
     assert.throws(() => verifyWorkflowRun(workflowRun({ run_attempt: attempt }), {
       workflowId: 456, runId: expected.runId, runAttempt: attempt, releaseSha,
     }), ReleaseAttestationError);
@@ -328,7 +334,7 @@ test("package attestation is produced without global CI prerequisite run IDs", (
       assert.equal(result.status, 0, result.stderr);
       const document = JSON.parse(readFileSync(documentPath, "utf8"));
       assert.equal(Object.hasOwn(document, "prerequisites"), false);
-      assert.equal(document.run_attempt, attempt);
+      assert.equal(document.runAttempt, attempt);
       verifyAttestationDocument(document, {
         ...expected, runAttempt: attempt,
         packageArchives: localPackageArchives(expected.releaseVersion, { CARGO_TARGET_DIR: join(root, "target") }),
@@ -341,11 +347,11 @@ test("package attestation is produced without global CI prerequisite run IDs", (
 
 test("attestation rejects mismatched inputs and unreviewed fields", () => {
   for (const candidate of [
-    attestation({ version: "0.1.0" }),
-    attestation({ release_sha: "b".repeat(40) }),
-    attestation({ run_id: 124 }),
+    attestation({ releaseVersion: "0.1.0" }),
+    attestation({ sourceCommit: "b".repeat(40) }),
+    attestation({ runId: 124 }),
     attestation({ extra: true }),
-    attestation({ schema: "reallyme.zk.crates_preflight.v3" }),
+    attestation({ formatVersion: 2 }),
     attestation({ prerequisites: { fuzz: 11 } }),
     attestation({ crates: [{ file: "wrong.crate", sha256: "1".repeat(64), size: 1 }] }),
   ]) {

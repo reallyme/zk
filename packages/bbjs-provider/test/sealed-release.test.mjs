@@ -1,3 +1,4 @@
+import { readToolchainCatalog } from "../../../scripts/toolchain-catalog.mjs";
 // SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
@@ -8,6 +9,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { inspectQualification } from "../../../scripts/release-evidence.mjs";
 
 import { ReallyMeZkBbjsErrorReason } from "../src/index.mjs";
 import { FIELD_BYTES, verifySealedCircuit } from "./support/sealed-release-verification.mjs";
@@ -76,18 +79,20 @@ async function readReviewedReport(root) {
   const reviewedIndex = process.env.REALLYME_ZK_BBJS_TEST_INDEX_SHA256;
   assert.match(reviewedReport, SHA256_HEX);
   assert.match(reviewedIndex, SHA256_HEX);
-  const bytes = await readFile(join(root, "reconciled.tsv"));
+  const bytes = await readFile(join(root, "reconciled.binpb"));
   assert.equal(sha256(bytes), reviewedReport);
 
-  const rows = bytes.toString("utf8").trimEnd().split("\n")
-    .filter((line) => line.startsWith("linked-v1\t"));
+  const report = inspectQualification(join(root, "reconciled.binpb"), reviewedIndex);
   const records = new Map();
-  for (const row of rows) {
-    const columns = row.split("\t");
-    assert.equal(columns.length, 10);
-    const [, coordinate, index, , program, key, inputs, proof] = columns;
+  for (const row of report.linkedProofs) {
+    const ref = row.circuitRef;
+    const lane = ref.credentialHashAlgorithm.replace(/^ZK_CREDENTIAL_HASH_ALGORITHM_/u, "").toLowerCase();
+    const family = ref.family.replace(/^ZK_CIRCUIT_FAMILY_/u, "").toLowerCase();
+    const stage = ref.stage.replace(/^ZK_CIRCUIT_STAGE_(?:EVIDENCE_)?/u, "").toLowerCase();
+    const coordinate = `${lane}:${family}:${stage}:v${ref.circuitRevision}`;
     assert.match(coordinate, CIRCUIT_COORDINATE);
-    assert.equal(index, reviewedIndex);
+    const [program, key, inputs, proof] = [row.bytecodeSha256, row.verificationKeySha256,
+      row.publicInputsSha256, row.proofSha256].map((value) => Buffer.from(value, "base64").toString("hex"));
     assert.ok([program, key, inputs, proof].every((digest) => SHA256_HEX.test(digest)));
     assert.equal(records.has(coordinate), false);
     records.set(coordinate, { coordinate, program, key, inputs, proof });
@@ -102,11 +107,9 @@ async function readReviewedReport(root) {
 
 async function readPinnedCrs(root) {
   assert.ok(root, "the pinned CRS directory is required");
-  const lock = JSON.parse(await readFile(
-    new URL("../../../circuits/toolchain-lock.json", import.meta.url), "utf8",
-  ));
+  const lock = readToolchainCatalog(new URL("../../../circuits/toolchain-lock.json", import.meta.url));
   const identity = lock.candidateMatchedPair.barretenberg.crsIdentities
-    .bn254FullProver1048577Points;
+    .bn254FullProver1179648Points;
   const g1 = await readFile(join(root, "bn254_g1.dat"));
   const g2Point = await readFile(join(root, "bn254_g2.dat"));
   const pointsBuf = g1.subarray(0, identity.g1PrefixBytes);

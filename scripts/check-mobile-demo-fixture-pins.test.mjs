@@ -43,11 +43,11 @@ test("both demo verifier policies agree with the session and issuer in every shi
 // These are independent app admission boundaries. A regenerated fixture must
 // update both platforms; otherwise an app compiles but rejects its own assets.
 for (const [manifest, consumers] of [
-  ["vectors/common-credential-root-stage-requests-v1.sha256.tsv", [
+  ["vectors/common-credential-root-stage-requests-v1.inventory.binpb", [
     [`${swift}ReallyMeZKDemoCommonCredentialRootRunner.swift`, "expectedStageManifestSha256"],
     [`${kotlin}AndroidDemoCommonCredentialRootAssets.kt`, "COMMON_CREDENTIAL_ROOT_STAGE_MANIFEST_SHA256"],
   ]],
-  ["vectors/persona-credential-evidence-mobile-requests-v1/sha256.tsv", [
+  ["vectors/persona-credential-evidence-mobile-requests-v1/inventory.binpb", [
     [`${swift}ReallyMeZKDemoPersonaCredentialEvidenceRunner.swift`, "expectedManifestSha256"],
     [`${kotlin}AndroidDemoPersonaCredentialEvidenceAssets.kt`, "PERSONA_CREDENTIAL_EVIDENCE_MANIFEST_SHA256"],
   ]],

@@ -198,7 +198,8 @@ private func validateBytes32(_ data: Data) throws(ReallyMeZKError) {
   }
 }
 
-private func bundleKindName(_ bundleKind: ZKClaimProofBundleKind) throws(ReallyMeZKError) -> String {
+private func bundleKindName(_ bundleKind: ZKClaimProofBundleKind) throws(ReallyMeZKError) -> String
+{
   switch bundleKind {
   case .credentialSubjectClaim:
     return "flow_credential_subject_claim_v1"

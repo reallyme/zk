@@ -117,7 +117,7 @@ fn check_compact() -> Result<(), ZkError> {
             stage,
             artifact_ref,
             ArtifactManifestPin::try_new(ZkProofSuite::PRODUCTION, artifact_id)?,
-            ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+            ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
             model_capabilities(artifact_ref)?,
             ArtifactDigests {
                 noir_source_sha256: Digest32::from_bytes([4; 32]),

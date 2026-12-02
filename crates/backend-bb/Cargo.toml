@@ -4,7 +4,7 @@
 
 [package]
 name = "reallyme-zk-backend-bb"
-version = "0.3.2"
+version = "0.4.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -20,6 +20,7 @@ include = [
     "/native/*.cc",
     "/native/*.h",
     "/toolchain-lock.json",
+    "/build_support/**/*",
 ]
 description = "Hash-pinned linked Barretenberg prover and verifier adapter for ReallyMe ZK."
 
@@ -43,8 +44,8 @@ required-features = ["native", "dev-cli"]
 base64 = { workspace = true }
 flate2 = { workspace = true, optional = true }
 libc = { workspace = true, optional = true }
-reallyme-zk-artifacts = { path = "../artifacts", version = "0.3.2", default-features = false }
-reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
+reallyme-zk-artifacts = { path = "../artifacts", version = "0.4.0", default-features = false }
+reallyme-zk-api = { path = "../api", version = "0.4.0", default-features = false }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true, optional = true }
@@ -55,10 +56,14 @@ crypto-p256 = { workspace = true, features = ["native"] }
 # The private witness harness is deliberately omitted from the normalized
 # registry manifest. It is never a runtime backend dependency.
 reallyme-zk-noir-witness-core = { path = "../noir-witness-core", default-features = false }
-reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.3.2", default-features = false, features = ["native"] }
+reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.4.0", default-features = false, features = ["native"] }
 thiserror = { workspace = true }
 
 [build-dependencies]
+reallyme-zk-proto = { path = "../proto", version = "0.4.0", default-features = false, features = ["generated"] }
+buffa = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
 cc = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

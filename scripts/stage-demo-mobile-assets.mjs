@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { createHash } from "node:crypto";
+import { inspectFixtureInventory } from "./release-evidence.mjs";
 import {
   copyFileSync,
   closeSync,
@@ -37,7 +38,7 @@ const expectedReleaseIndexSha256 =
 const expectedPublicCircuitArchiveSha256 =
   "74990876329b137dc0bc073360423d64d08b8f0a50872639c4ed0dbfcffe89a9";
 const expectedG1PrefixSha256 =
-  "0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5";
+  "2aefa0bc53704a61d887ff316d56b6f8bed968859b8b894c3677f11797779dac";
 const expectedG2Sha256 =
   "01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f";
 const expectedCommonCredentialRootSourceLockSha256 =
@@ -66,12 +67,12 @@ const commonCredentialRootFixtures = new Map([
   ["common-credential-root-poseidon2-private.pb", "0ca57395f3a6d5124433ba932e93bed467dc56be2764b3c5a6b2c2513d547b2a"],
   ["common-credential-root-poseidon2-public.pb", "4bdd5f4fdc2cbcd71b54ecbc543ca7b3d84efe729aa444b01fcf018376f99a2c"],
 ]);
-const commonCredentialRootStageRequestManifest = "vectors/common-credential-root-stage-requests-v1.sha256.tsv";
+const commonCredentialRootStageRequestManifest = "vectors/common-credential-root-stage-requests-v1.inventory.binpb";
 const commonCredentialRootStageRequestDirectory = "vectors/common-credential-root-stage-requests-v1";
 const personaCredentialEvidenceRequestDirectory =
   "vectors/persona-credential-evidence-mobile-requests-v1";
 const commonCredentialRootStageCount = 9;
-const proverG1PrefixBytes = 67_108_928;
+const proverG1PrefixBytes = 75_497_472;
 const g2Bytes = 128;
 const allowedTargets = new Set([
   resolve(localArtifactRoot, "ios-demo-resources/zk_demo"),
@@ -352,12 +353,8 @@ function verifyCommonCredentialRootArtifacts(targetArtifactRoot) {
 }
 
 function stageCommonCredentialRootStageRequests(targetRoot) {
-  const lines = readFileSync(join(root, commonCredentialRootStageRequestManifest), "utf8")
-    .trimEnd()
-    .split("\n");
-  if (lines.shift() !== "filename\tsha256" || lines.length !== 36) {
-    fail("common-credential-root stage request manifest has an invalid header or row count");
-  }
+  const lines = inspectFixtureInventory(join(root, commonCredentialRootStageRequestManifest)).files;
+  if (lines.length !== 36) fail("common-credential-root inventory is incomplete");
   const expectedNames = new Set();
   for (const lane of ["sha256", "poseidon2"]) {
     for (const mode of ["private", "public"]) {
@@ -368,13 +365,10 @@ function stageCommonCredentialRootStageRequests(targetRoot) {
   }
   const targetDirectory = join(targetRoot, "common-credential-root-stage-requests-v1");
   mkdirSync(targetDirectory, { recursive: true });
-  copyFileSync(join(root, commonCredentialRootStageRequestManifest), join(targetDirectory, "sha256.tsv"));
+  copyFileSync(join(root, commonCredentialRootStageRequestManifest), join(targetDirectory, "inventory.binpb"));
   for (const line of lines) {
-    const fields = line.split("\t");
-    if (fields.length !== 2) {
-      fail("common-credential-root stage request manifest row is malformed");
-    }
-    const [name, expectedDigest] = fields;
+    const name = line.filename;
+    const expectedDigest = Buffer.from(line.sha256, "base64").toString("hex");
     if (!expectedNames.delete(name) || !/^[a-f0-9]{64}$/.test(expectedDigest)) {
       fail("common-credential-root stage request manifest contains an unexpected entry");
     }
@@ -395,12 +389,8 @@ function stageCommonCredentialRootStageRequests(targetRoot) {
 
 function stagePreparedRequests(targetRoot) {
   const sourceRoot = join(root, personaCredentialEvidenceRequestDirectory);
-  const lines = readFileSync(join(sourceRoot, "sha256.tsv"), "utf8")
-    .trimEnd()
-    .split("\n");
-  if (lines.shift() !== "filename\tsha256" || lines.length !== 20) {
-    fail("prepared sample request manifest has an invalid header or row count");
-  }
+  const lines = inspectFixtureInventory(join(sourceRoot, "inventory.binpb")).files;
+  if (lines.length !== 20) fail("prepared sample inventory is incomplete");
   const expectedNames = new Set();
   for (const lane of ["sha256", "poseidon2"]) {
     for (const persona of ["public", "private"]) {
@@ -415,11 +405,8 @@ function stagePreparedRequests(targetRoot) {
   );
   mkdirSync(targetDirectory, { recursive: true });
   for (const line of lines) {
-    const fields = line.split("\t");
-    if (fields.length !== 2) {
-      fail("prepared sample request manifest row is malformed");
-    }
-    const [name, expectedDigest] = fields;
+    const name = line.filename;
+    const expectedDigest = Buffer.from(line.sha256, "base64").toString("hex");
     if (!expectedNames.delete(name) || !/^[a-f0-9]{64}$/.test(expectedDigest)) {
       fail("prepared sample request manifest contains an unexpected entry");
     }
@@ -436,7 +423,7 @@ function stagePreparedRequests(targetRoot) {
   if (expectedNames.size !== 0) {
     fail("prepared sample request manifest is incomplete");
   }
-  copyFileSync(join(sourceRoot, "sha256.tsv"), join(targetDirectory, "sha256.tsv"));
+  copyFileSync(join(sourceRoot, "inventory.binpb"), join(targetDirectory, "inventory.binpb"));
 }
 
 function stage(targetRoot) {

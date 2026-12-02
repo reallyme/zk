@@ -8,49 +8,10 @@ import ReallyMeZkProtoGenerated
 
 func verifiedClaimProofBundle(
   from verificationInput: Reallyme_Zk_V1_ZkPresentationBoundClaimBundleVerification,
-  request: ReallyMeZKPresentationBoundClaimBundleVerifyRequest,
-  claimProofBundle: Reallyme_Zk_V1_ZkClaimProofBundle
+  request: ReallyMeZKPresentationBoundClaimBundleVerifyRequest
 ) throws(ReallyMeZKError) -> ReallyMeZKPresentationBoundClaimBundleVerification {
   var verification = verificationInput
-  guard verification.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa,
-    claimProofBundle.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  guard claimProofBundle.formatVersion == reallyMeZKClaimProofBundleFormatVersion,
-    verification.verifiedStageCount == UInt32(ZKClaimProofBundleStage.allCases.count),
-    claimProofBundle.stages.count == ZKClaimProofBundleStage.allCases.count
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  guard claimProofBundle.sessionBinding == request.expectedSessionBinding else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  guard verification.statement.hasIssuer,
-    trustedIssuersContain(verification.statement.issuer, request.trustedIssuers)
-  else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  let remainingLifetime = verification.statement.presentationExpiryUnix
-    .subtractingReportingOverflow(request.verificationTimeUnix)
-  guard remainingLifetime.overflow == false, remainingLifetime.partialValue > 0 else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  guard remainingLifetime.partialValue <= reallyMeZKMaxPresentationLifetimeSeconds else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  guard verification.statement.claimNameHash.count == 32,
-    verification.statement.credentialBinding.count == 32,
-    verification.statement.sessionLinkCommitment.count == 32,
-    UInt64(verification.statement.claimValueLength)
-      <= UInt64(verification.statement.claimValue.count)
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
   let bundleKind = try flowBundleKind(from: verification.bundleKind)
-  guard claimProofBundle.bundleKind == verification.bundleKind else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
   let persona = verification.statement.hasPersona ? verification.statement.persona : nil
   let claimNameHash = try ReallyMeZKSensitiveBytes(verification.statement.claimNameHash)
   let claimValue = try ReallyMeZKSensitiveBytes(verification.statement.claimValue)
@@ -77,73 +38,13 @@ func verifiedClaimProofBundle(
   )
 }
 
-/// Accepts a five-proof report only when it agrees with the bundle that was
-/// dispatched and with the verifier's request. Every failure is typed; no
-/// partially validated value is returned.
+/// Projects the five-proof result after independent Rust exchange validation.
 func verifiedStatusQualifiedClaimProofBundle(
   from verificationInput: Reallyme_Zk_V1_ZkStatusQualifiedClaimProofBundleVerification,
-  request: ReallyMeZKStatusQualifiedClaimBundleVerifyRequest,
-  statusQualifiedClaimProofBundle: Reallyme_Zk_V1_ZkStatusQualifiedClaimProofBundle
+  request: ReallyMeZKStatusQualifiedClaimBundleVerifyRequest
 ) throws(ReallyMeZKError) -> ReallyMeZKStatusQualifiedClaimBundleVerification {
   var verification = verificationInput
-  guard statusQualifiedClaimProofBundle.hasClaimProofBundle,
-    statusQualifiedClaimProofBundle.hasIssuerCredentialStatus,
-    verification.hasStatement
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  let claimProofBundle = statusQualifiedClaimProofBundle.claimProofBundle
-  guard verification.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa,
-    claimProofBundle.proofSuite == .barretenbergUltraHonkKeccakZkNoIpa,
-    statusQualifiedClaimProofBundle.issuerCredentialStatus.proofSuite
-      == .barretenbergUltraHonkKeccakZkNoIpa
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  guard claimProofBundle.formatVersion == reallyMeZKClaimProofBundleFormatVersion,
-    verification.verifiedProofCount == reallyMeZKStatusQualifiedVerifiedProofCount,
-    claimProofBundle.stages.count == ZKClaimProofBundleStage.allCases.count
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  switch verification.statusPurpose {
-  case .revocation, .suspension:
-    break
-  case .unspecified, .UNRECOGNIZED:
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  guard verification.statusPurpose == request.currentIssuerStatus.purpose else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
-  guard claimProofBundle.sessionBinding == request.expectedSessionBinding else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  guard verification.statement.hasIssuer,
-    verification.statement.issuer == request.expectedIssuer,
-    trustedIssuersContain(verification.statement.issuer, request.trustedIssuers)
-  else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  let remainingLifetime = verification.statement.presentationExpiryUnix
-    .subtractingReportingOverflow(request.verificationTimeUnix)
-  guard remainingLifetime.overflow == false, remainingLifetime.partialValue > 0 else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  guard remainingLifetime.partialValue <= reallyMeZKMaxPresentationLifetimeSeconds else {
-    throw ReallyMeZKError.providerRejected(.proofRejected)
-  }
-  guard verification.statement.claimNameHash.count == 32,
-    verification.statement.credentialBinding.count == 32,
-    verification.statement.sessionLinkCommitment.count == 32,
-    UInt64(verification.statement.claimValueLength)
-      <= UInt64(verification.statement.claimValue.count)
-  else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
   let bundleKind = try flowBundleKind(from: verification.bundleKind)
-  guard claimProofBundle.bundleKind == verification.bundleKind else {
-    throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
-  }
   let persona = verification.statement.hasPersona ? verification.statement.persona : nil
   let claimNameHash = try ReallyMeZKSensitiveBytes(verification.statement.claimNameHash)
   let claimValue = try ReallyMeZKSensitiveBytes(verification.statement.claimValue)
@@ -169,15 +70,6 @@ func verifiedStatusQualifiedClaimProofBundle(
     sessionLinkCommitment: sessionLinkCommitment,
     presentationExpiryUnix: verification.statement.presentationExpiryUnix
   )
-}
-
-private func trustedIssuersContain(
-  _ issuer: Reallyme_Zk_V1_ZkP256PublicKey,
-  _ trustedIssuers: [Reallyme_Zk_V1_ZkP256PublicKey]
-) -> Bool {
-  trustedIssuers.contains { trusted in
-    trusted.x == issuer.x && trusted.y == issuer.y
-  }
 }
 
 private func flowBundleKind(

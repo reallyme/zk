@@ -54,7 +54,7 @@ use zeroize::Zeroizing;
 const EVIDENCE_ENV: &str = "REALLYME_PREPARED_LINKED_EVIDENCE";
 const CRS_ENV: &str = "BB_CRS_DIR";
 const EXPECTED_PROOFS: usize = 20;
-const PROVER_G1_BYTES: usize = 67_108_928;
+const PROVER_G1_BYTES: usize = 75_497_472;
 const VERIFIER_G2_BYTES: usize = 128;
 
 #[derive(Debug, Error)]

@@ -38,10 +38,12 @@ internal class AndroidDemoResultRenderer(
                 headlineView.text = "Generating common-credential-root presentation..."
                 detailView.text = "Synthetic credentials and a fixed sample verifier request."
             }
+
             prepared -> {
                 headlineView.text = "Working on prepared proofs..."
                 detailView.text = "The selected proof stages run locally on this phone."
             }
+
             else -> {
                 headlineView.text = AndroidDemoStrings.runningHeadline
                 detailView.text = AndroidDemoStrings.runningDetail
@@ -116,6 +118,7 @@ internal class AndroidDemoResultRenderer(
                 }
                 progressCaptionView.text = "5 of 5 stages complete"
             }
+
             is DemoSuccess.CommonCredentialRoot -> {
                 val result = success.result
                 headlineView.text = "Nine proofs generated and verified"
@@ -132,6 +135,7 @@ internal class AndroidDemoResultRenderer(
                 progressCaptionView.text =
                     completedProgressCaption(result.verifiedProofCount, result.verifiedProofCount)
             }
+
             is DemoSuccess.Bundle -> {
                 val timingSummary =
                     AndroidDemoStrings.timingSummary(

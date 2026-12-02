@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertPublicationAllowed } from "./repository-privacy.mjs";
 
 const VERSION = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
@@ -146,6 +147,7 @@ const discoverReleases = (root, request) => {
 export function publishGitHubRelease({
   mode, assetPaths = [], swiftVersionAlias = false,
   env = process.env, request = requestGitHub, upload = uploadGitHub,
+  checkPrivacy = assertPublicationAllowed,
 } = {}) {
   const repository = env.GITHUB_REPOSITORY;
   const sha = env.RELEASE_SHA;
@@ -159,6 +161,12 @@ export function publishGitHubRelease({
       (mode === "publish" && assetPaths.length === 0)) fail("invalid-publication-input");
   const assets = assetPaths.map(inspectAsset);
   if (new Set(assets.map((asset) => asset.name)).size !== assets.length) fail("duplicate-asset-name");
+  // Validate before creating even a draft or tag; those are public references
+  // to source history even when no release asset has been uploaded yet.
+  if (mode !== "check") {
+    try { checkPrivacy(assets.map((asset) => asset.path)); }
+    catch { fail("repository-privacy-check-failed"); }
+  }
   const root = `repos/${repository}`;
   const requireMain = () => {
     const main = request("GET", `${root}/git/ref/heads/main`);

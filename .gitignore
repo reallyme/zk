@@ -43,8 +43,14 @@ keystore.properties
 signing.properties
 
 # Local developer state
-/.release-readiness/
-/.agents/
+# These exclusions apply at every directory depth, including nested projects.
+.release-readiness/
+.agents/
+.claude/
+.codex/
+.local/
+AGENTS.md
+**/AGENTS.md
 llms.txt
 LLMS.txt
 
@@ -86,6 +92,8 @@ proptest-regressions/
 !crates/proto/src/generated/**
 !crates/api/src/generated/
 !crates/api/src/generated/error_reason_codes.rs
+!crates/release-process/src/release_evidence/generated/
+!crates/release-process/src/release_evidence/generated/**
 !packages/swift/Sources/Generated/
 !packages/swift/Sources/Generated/**
 **/src/pb
@@ -182,8 +190,6 @@ externalNativeBuild/
 .cxx/
 **/.cxx/
 
-AGENTS.md
-
 # Python fixture generators and conformance helpers
 __pycache__/
 *.py[cod]
@@ -197,3 +203,18 @@ artifacts/uploads/
 *.dylib
 *.wasm
 reallyme-maven-central-*.zip
+
+# Published protobuf bindings for native admission and the optional JS adapter.
+!crates/backend-bb/build_support/generated/
+!crates/backend-bb/build_support/generated/*.rs
+!packages/bbjs-provider/src/generated/
+!packages/bbjs-provider/src/generated/failures.mjs
+!packages/bbjs-provider/src/generated/failures.d.mts
+
+# Local owners stay excluded even beneath an explicitly public generated tree.
+AGENTS.md
+.agents/
+.claude/
+.codex/
+.local/
+.build/

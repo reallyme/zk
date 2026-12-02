@@ -14,32 +14,16 @@
 
 namespace {
 
-constexpr uint32_t kReallyMeZkPlatformStatusOk = 0;
-constexpr uint32_t kReallyMeZkPlatformStatusNullArgument = 1;
-constexpr uint32_t kReallyMeZkPlatformStatusInternalFailure = 5;
-constexpr uint32_t kReallyMeZkPlatformStatusInvalidContext = 7;
-constexpr uint32_t kReallyMeZkPlatformStatusInvalidMode = 8;
-constexpr uint32_t kReallyMeZkErrorReasonArtifactMismatch = 10;
-constexpr uint32_t kReallyMeZkErrorReasonBackendFailure = 12;
-constexpr uint32_t kReallyMeZkErrorReasonMalformedProtobuf = 21;
-constexpr uint32_t kReallyMeZkErrorReasonMessageTooLarge = 25;
+constexpr uint32_t kReallyMeZkPlatformStatusOk = REALLYME_ZK_PLATFORM_STATUS_OK;
+constexpr uint32_t kReallyMeZkPlatformStatusNullArgument = REALLYME_ZK_PLATFORM_STATUS_NULL_ARGUMENT;
+constexpr uint32_t kReallyMeZkPlatformStatusInternalFailure = REALLYME_ZK_PLATFORM_STATUS_INTERNAL_PANIC;
+constexpr uint32_t kReallyMeZkPlatformStatusInvalidContext = REALLYME_ZK_PLATFORM_STATUS_INVALID_CONTEXT;
+constexpr uint32_t kReallyMeZkErrorReasonBackendFailure = REALLYME_ZK_ERROR_REASON_BACKEND_FAILURE;
+constexpr uint32_t kReallyMeZkErrorReasonMalformedProtobuf = REALLYME_ZK_ERROR_REASON_MALFORMED_PROTOBUF;
+constexpr uint32_t kReallyMeZkErrorReasonMessageTooLarge = REALLYME_ZK_ERROR_REASON_MESSAGE_TOO_LARGE;
 constexpr jsize kReallyMeMaxNativeOutputBytes = 4 * 1024 * 1024;
 constexpr jsize kReallyMeMaxProviderOperationBytes =
     (256 * 1024 * 4) + (4 * 1024 * 1024 * 4) + (3 * 1024 * 1024);
-constexpr jsize kReallyMeMaxPlatformPathBytes = 4096;
-constexpr jsize kReallyMeMaxReleaseIndexBytes = 1024 * 1024;
-constexpr jsize kReallyMeDigestSha256Bytes = 32;
-constexpr jsize kReallyMeVerifierCrsG1Bytes = 64;
-constexpr jsize kReallyMeVerifierCrsG2Bytes = 128;
-constexpr jsize kReallyMeFullProverCrsG1Bytes = 67'108'928;
-constexpr jsize kReallyMeContextInputCount = 5;
-constexpr jsize kReallyMeContextInputArtifactRoot = 0;
-constexpr jsize kReallyMeContextInputReleaseIndex = 1;
-constexpr jsize kReallyMeContextInputReleaseIndexSha256 = 2;
-constexpr jsize kReallyMeContextInputCrsG1 = 3;
-constexpr jsize kReallyMeContextInputCrsG2 = 4;
-constexpr jint kReallyMeCrsModeVerifierOnly = 1;
-constexpr jint kReallyMeCrsModeFullProver = 2;
 
 void wipe_bytes(uint8_t *ptr, size_t len) noexcept {
   if (ptr == nullptr) {
@@ -135,26 +119,6 @@ bool copy_byte_array(JNIEnv *env,
   return true;
 }
 
-bool copy_byte_array_from_object_array(JNIEnv *env,
-                                       jobjectArray inputs,
-                                       jsize index,
-                                       jsize minimum_len,
-                                       jsize maximum_len,
-                                       WipingBytes *output) {
-  if (inputs == nullptr || output == nullptr) {
-    return false;
-  }
-  jobject element = env->GetObjectArrayElement(inputs, index);
-  if (env->ExceptionCheck() == JNI_TRUE || element == nullptr) {
-    return false;
-  }
-  jbyteArray bytes = reinterpret_cast<jbyteArray>(element);
-  const bool copied =
-      copy_byte_array(env, bytes, minimum_len, maximum_len, output);
-  env->DeleteLocalRef(element);
-  return copied;
-}
-
 jobject make_dispatch_result(JNIEnv *env,
                              uint32_t status_code,
                              uint32_t reason_code,
@@ -219,188 +183,27 @@ reallyme_zk_platform_context_t *context_from_handle(jlong handle) noexcept {
 }  // namespace
 
 extern "C" JNIEXPORT jlongArray JNICALL
-Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreate(
-    JNIEnv *env,
-    jobject,
-    jobjectArray inputs,
-    jint crs_mode_code) {
+Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreateFromConfiguration(
+    JNIEnv *env, jobject, jbyteArray configuration, jbyteArray crs_g1, jbyteArray crs_g2) {
   try {
-    jsize expected_crs_g1_len = 0;
-    if (crs_mode_code == kReallyMeCrsModeVerifierOnly) {
-      expected_crs_g1_len = kReallyMeVerifierCrsG1Bytes;
-    } else if (crs_mode_code == kReallyMeCrsModeFullProver) {
-      expected_crs_g1_len = kReallyMeFullProverCrsG1Bytes;
-    } else {
-      return make_context_result(env,
-                                 kReallyMeZkPlatformStatusInvalidMode,
-                                 kReallyMeZkErrorReasonArtifactMismatch,
-                                 nullptr);
+    WipingBytes config;
+    WipingBytes g1;
+    WipingBytes g2;
+    // Semantic mode, paths, digests and exact CRS sizes are validated in Rust.
+    // These bounds only prevent the JNI adapter allocating unbounded storage.
+    if (!copy_byte_array(env, configuration, 1, 2 * 1024 * 1024, &config) ||
+        !copy_byte_array(env, crs_g1, 0, 128 * 1024 * 1024, &g1) ||
+        !copy_byte_array(env, crs_g2, 0, 128, &g2)) {
+      return make_context_result(env, kReallyMeZkPlatformStatusNullArgument,
+                                 kReallyMeZkErrorReasonMalformedProtobuf, nullptr);
     }
-    if (inputs == nullptr ||
-        env->GetArrayLength(inputs) != kReallyMeContextInputCount) {
-      return make_context_result(env,
-                                 kReallyMeZkPlatformStatusNullArgument,
-                                 kReallyMeZkErrorReasonMalformedProtobuf,
-                                 nullptr);
-    }
-    WipingBytes artifact_root_bytes;
-    WipingBytes release_index_bytes;
-    WipingBytes release_index_sha256_bytes;
-    WipingBytes crs_g1_bytes;
-    WipingBytes crs_g2_bytes;
-    if (!copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputArtifactRoot,
-                                           1,
-                                           kReallyMeMaxPlatformPathBytes,
-                                           &artifact_root_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputReleaseIndex,
-                                           1,
-                                           kReallyMeMaxReleaseIndexBytes,
-                                           &release_index_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputReleaseIndexSha256,
-                                           kReallyMeDigestSha256Bytes,
-                                           kReallyMeDigestSha256Bytes,
-                                           &release_index_sha256_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputCrsG1,
-                                           expected_crs_g1_len,
-                                           expected_crs_g1_len,
-                                           &crs_g1_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputCrsG2,
-                                           kReallyMeVerifierCrsG2Bytes,
-                                           kReallyMeVerifierCrsG2Bytes,
-                                           &crs_g2_bytes)) {
-      return make_context_result(env,
-                                 kReallyMeZkPlatformStatusNullArgument,
-                                 kReallyMeZkErrorReasonMalformedProtobuf,
-                                 nullptr);
-    }
-
-    reallyme_zk_platform_context_result_t result =
-        reallyme_zk_platform_context_create(
-            artifact_root_bytes.bytes.data(),
-            artifact_root_bytes.bytes.size(),
-            release_index_bytes.bytes.data(),
-            release_index_bytes.bytes.size(),
-            release_index_sha256_bytes.bytes.data(),
-            release_index_sha256_bytes.bytes.size(),
-            crs_g1_bytes.bytes.data(),
-            crs_g1_bytes.bytes.size(),
-            crs_g2_bytes.bytes.data(),
-            crs_g2_bytes.bytes.size(),
-            static_cast<uint32_t>(crs_mode_code));
-
-    return make_context_result(env,
-                               result.status_code,
-                               result.error_reason_code,
-                               result.context);
+    const auto result = reallyme_zk_platform_context_create_from_configuration(
+        config.bytes.data(), config.bytes.size(), g1.bytes.data(), g1.bytes.size(),
+        g2.bytes.data(), g2.bytes.size());
+    return make_context_result(env, result.status_code, result.error_reason_code, result.context);
   } catch (...) {
-    if (env->ExceptionCheck() == JNI_TRUE) {
-      env->ExceptionClear();
-    }
-    return make_context_result(env,
-                               kReallyMeZkPlatformStatusInternalFailure,
-                               kReallyMeZkErrorReasonBackendFailure,
-                               nullptr);
-  }
-}
-
-extern "C" JNIEXPORT jlongArray JNICALL
-Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreateWithCrsFiles(
-    JNIEnv *env,
-    jobject,
-    jobjectArray inputs,
-    jint crs_mode_code) {
-  try {
-    if (crs_mode_code != kReallyMeCrsModeVerifierOnly &&
-        crs_mode_code != kReallyMeCrsModeFullProver) {
-      return make_context_result(env,
-                                 kReallyMeZkPlatformStatusInvalidMode,
-                                 kReallyMeZkErrorReasonArtifactMismatch,
-                                 nullptr);
-    }
-    if (inputs == nullptr ||
-        env->GetArrayLength(inputs) != kReallyMeContextInputCount) {
-      return make_context_result(env,
-                                 kReallyMeZkPlatformStatusNullArgument,
-                                 kReallyMeZkErrorReasonMalformedProtobuf,
-                                 nullptr);
-    }
-    WipingBytes artifact_root_bytes;
-    WipingBytes release_index_bytes;
-    WipingBytes release_index_sha256_bytes;
-    WipingBytes crs_g1_path_bytes;
-    WipingBytes crs_g2_path_bytes;
-    if (!copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputArtifactRoot,
-                                           1,
-                                           kReallyMeMaxPlatformPathBytes,
-                                           &artifact_root_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputReleaseIndex,
-                                           1,
-                                           kReallyMeMaxReleaseIndexBytes,
-                                           &release_index_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputReleaseIndexSha256,
-                                           kReallyMeDigestSha256Bytes,
-                                           kReallyMeDigestSha256Bytes,
-                                           &release_index_sha256_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputCrsG1,
-                                           1,
-                                           kReallyMeMaxPlatformPathBytes,
-                                           &crs_g1_path_bytes) ||
-        !copy_byte_array_from_object_array(env,
-                                           inputs,
-                                           kReallyMeContextInputCrsG2,
-                                           1,
-                                           kReallyMeMaxPlatformPathBytes,
-                                           &crs_g2_path_bytes)) {
-      return make_context_result(env,
-                                 kReallyMeZkPlatformStatusNullArgument,
-                                 kReallyMeZkErrorReasonMalformedProtobuf,
-                                 nullptr);
-    }
-
-    reallyme_zk_platform_context_result_t result =
-        reallyme_zk_platform_context_create_with_crs_files(
-            artifact_root_bytes.bytes.data(),
-            artifact_root_bytes.bytes.size(),
-            release_index_bytes.bytes.data(),
-            release_index_bytes.bytes.size(),
-            release_index_sha256_bytes.bytes.data(),
-            release_index_sha256_bytes.bytes.size(),
-            crs_g1_path_bytes.bytes.data(),
-            crs_g1_path_bytes.bytes.size(),
-            crs_g2_path_bytes.bytes.data(),
-            crs_g2_path_bytes.bytes.size(),
-            static_cast<uint32_t>(crs_mode_code));
-
-    return make_context_result(env,
-                               result.status_code,
-                               result.error_reason_code,
-                               result.context);
-  } catch (...) {
-    if (env->ExceptionCheck() == JNI_TRUE) {
-      env->ExceptionClear();
-    }
-    return make_context_result(env,
-                               kReallyMeZkPlatformStatusInternalFailure,
-                               kReallyMeZkErrorReasonBackendFailure,
-                               nullptr);
+    return make_context_result(env, kReallyMeZkPlatformStatusInternalFailure,
+                               kReallyMeZkErrorReasonBackendFailure, nullptr);
   }
 }
 
@@ -489,3 +292,5 @@ Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextDestroy(
                        kReallyMeZkErrorReasonBackendFailure);
   }
 }
+
+#include "protocol_exchange_jni.h"

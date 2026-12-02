@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "candidateMatchedPair": {
-    "status": "promoted",
-    "source": "official_aztec_packages_release",
-    "proofSuite": "barretenberg_ultra_honk_keccak_zk_no_ipa",
+    "status": "TOOLCHAIN_ADMISSION_STATUS_PROMOTED",
+    "source": "TOOLCHAIN_ADMISSION_SOURCE_OFFICIAL_AZTEC_PACKAGES_RELEASE",
+    "proofSuite": "ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_KECCAK_ZK_NO_IPA",
     "expectedCircuitCount": 20,
     "gateExecutableIdentityPlatforms": [
       "darwinArm64",
@@ -12,11 +12,11 @@
     "localBinaryIdentities": {
       "darwinArm64": {
         "nargoExecutableSha256": "f675c85e512d8bead65cf876d5e32bed3d394db3653f6feb90ccef2b2d2f34c9",
-        "barretenbergExecutableSha256": "f3af6634d08980744f6c9d18010f65b4fd2bbcf23f99e62fd81078ca9b35aa7e"
+        "barretenbergExecutableSha256": "6c1fa5ffb814d3357def52ac567783d0af514eaa580030f64e81f03e40ec6c09"
       },
       "linuxX86_64": {
         "nargoExecutableSha256": "30707a7f7b372413a07c54a6376ac408418b4453901b3c479d3590eb1ec47842",
-        "barretenbergExecutableSha256": "97242cb29cab39f22f001dfd9d7fa5937d414fd0ae326b000759ffb7a4544f31"
+        "barretenbergExecutableSha256": "919eef4cbdc2e7318ca696e7e5804b89a375b5c587e00276fcabe9f9d01b0586"
       }
     },
     "noir": {
@@ -51,191 +51,553 @@
       }
     },
     "barretenberg": {
-      "aztecPackagesVersion": "6.0.0",
-      "aztecPackagesTag": "v6.0.0",
+      "aztecPackagesVersion": "6.1.0",
+      "aztecPackagesTag": "v6.1.0",
       "repository": "AztecProtocol/aztec-packages",
-      "releaseUrl": "https://github.com/AztecProtocol/aztec-packages/releases/tag/v6.0.0",
-      "downloadBaseUrl": "https://github.com/AztecProtocol/aztec-packages/releases/download/v6.0.0/",
-      "releaseTagObjectSha": "0219f11d8133970df3974fe5ae65e006bf8c193a",
+      "releaseUrl": "https://github.com/AztecProtocol/aztec-packages/releases/tag/v6.1.0",
+      "downloadBaseUrl": "https://github.com/AztecProtocol/aztec-packages/releases/download/v6.1.0/",
+      "releaseTagObjectSha": "583fceba9912d8a460d5b7ff5644d7626183c847",
       "releaseTagVerification": "lightweight_ref_to_github_verified_commit",
-      "releaseCommit": "0219f11d8133970df3974fe5ae65e006bf8c193a",
+      "releaseCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
       "releaseCommitVerification": "github_verified_valid",
-      "publishedAt": "2026-10-22T12:20:46Z",
+      "publishedAt": "2026-11-19T10:59:01Z",
       "releaseNotesNoirCompiler": "1.0.0-rc.3",
       "cliArchives": {
         "barretenberg-arm64-darwin.tar.gz": {
-          "size": 8865873,
-          "sha256": "48bd18a7d53781a2820e7538dfd89584ca5b4d76c7908e8be4910ce994e7c35e"
+          "size": 8868403,
+          "sha256": "ae98e57a3a8ad0623276325808a72771ad23afbf119c1725efbdeba9b1fa9a3d"
         },
         "barretenberg-amd64-linux.tar.gz": {
-          "size": 10562528,
-          "sha256": "6a310ede6457cf47e6dcf11f8d6b59dd709328c272a70c03afb1417c5a798b67"
+          "size": 10588706,
+          "sha256": "6146d8a9fbe15f6b200397bddd29dde4dc154ae9736be7a4040fb0783ada5ceb"
         }
       },
       "archives": {
         "barretenberg-static-amd64-darwin.tar.gz": {
-          "size": 16927289,
-          "sha256": "9321bff6c6f68036d8ed651cdf4d09824892c9f7ccfed37e255115fb60b7716d"
+          "size": 16991339,
+          "sha256": "55a7a09701c2bb1adad1f1f91504574dccb1b9b3d947ddf46810f46509b2e9c3"
         },
         "barretenberg-static-amd64-linux.tar.gz": {
-          "size": 18573700,
-          "sha256": "4040c25d374f20d0641824642db328abaf3847959e503a835060fb03a5a95d9f"
+          "size": 18643887,
+          "sha256": "a3f46c3744684bec5adf6ce32c950c9ae298b7115a9ec4017f4f528b1e7fa2f8"
         },
         "barretenberg-static-arm64-android.tar.gz": {
-          "size": 20854945,
-          "sha256": "f861c899bc617807b3b55dddbf0e88cb80297e356831ca813f32b3c3115112d3"
+          "size": 20903296,
+          "sha256": "116609660e1ae91f36dce2ae2d0a32fbcada2b51c61a072b6a8f08f3e82389ba"
         },
         "barretenberg-static-arm64-darwin.tar.gz": {
-          "size": 17930689,
-          "sha256": "310b2baaee0f8c8a96725d9cc246ffd41243ed8606965ad0c87f99428288d964"
+          "size": 17988257,
+          "sha256": "b1272fde8bb5e373c35fadc5c41cb7cae246e6c6f85414e7aaf759ed1d878ac6"
         },
         "barretenberg-static-arm64-ios.tar.gz": {
-          "size": 17901605,
-          "sha256": "c7350fb21963da64d59d1b94835dfcdf71a78ea05752ed56af7004e5fa7f671d"
+          "size": 17951551,
+          "sha256": "7cc826399c6fdd125e252d673106eddab4a53675c5c312b598e8656731f21422"
         },
         "barretenberg-static-arm64-ios-sim.tar.gz": {
-          "size": 17904144,
-          "sha256": "5ca108540b0cf88731cb6e6c3017eb630efbcfa3091c234971b78f0fb012f494"
+          "size": 17949893,
+          "sha256": "84228b1928166dcc17ca3cfac26e7c53eda484749fa2e0ddbfbc87d7c7f6268a"
         },
         "barretenberg-static-arm64-linux.tar.gz": {
-          "size": 20710168,
-          "sha256": "1e66295cd42ebaa62112c13ae9e689b1818d493deff7fea63a14408a7044fa19"
+          "size": 20765147,
+          "sha256": "c3359a4b1ad4c153184b94edf7abbf075d0d0ef4956ad5d5f597b98db86c55c5"
         },
         "barretenberg-static-x86_64-android.tar.gz": {
-          "size": 19428666,
-          "sha256": "85fba8c73d66206f1b2322a92fd854c98bfe9bc6b17b63e453d9532069516f76"
+          "size": 19488490,
+          "sha256": "7c58b5ce80e5b016857de8cc093674ced7837b3d90dea933d12dc86c19fea69b"
         }
       },
       "extractedStaticLibraries": {
         "darwinArm64": {
           "fileName": "libbb-external.a",
-          "size": 72002016,
-          "sha256": "c554fc906e3d306946cb0620b2f5ee1d434fc0f7c02d9b2a56abd6b64b65ef87"
+          "size": 71994080,
+          "sha256": "a3f7d07b732cbc92f3d5f55ccb5e484a6479f321423c8f9eed4c534ba3c99aef"
         },
         "darwinX86_64": {
           "fileName": "libbb-external.a",
-          "size": 113381848,
-          "sha256": "442ba823c8f5e9ab1ebfc7838344f0c935b72ce52adb7829a1b4efb9dfcd9106"
+          "size": 113957752,
+          "sha256": "0b424d2f9f20708ce1a8c6f2a23e316e546af93ca341f01c211160995a2a2bf6"
         },
         "linuxAmd64": {
           "fileName": "libbb-external.a",
-          "size": 133641198,
-          "sha256": "942e3da3c37ed78835834f82e13496a83e9bd1bf506e9db2839ad61a565df973"
+          "size": 134216512,
+          "sha256": "9de4d06ae7cd06a92984086d9c1e8dc33cbe8aed789d2aa83b7442e6517fc6da"
         },
         "iosArm64": {
           "fileName": "libbb-external.a",
-          "size": 72229800,
-          "sha256": "5f6fce5ef64354e0307a1adcde0e7ac7349ddc6164c43d75f1471b39ae1fdde3"
+          "size": 72220408,
+          "sha256": "192cc11d753bf202d8a6750a49db1539e98a4b1d489c3bd7da0aa4a7072981e8"
         },
         "iosSimulatorArm64": {
           "fileName": "libbb-external.a",
-          "size": 72229800,
-          "sha256": "68ac9359b2a859a8e975e2db4c91e188280711b13b4bf70e632a96497520511b"
+          "size": 72220408,
+          "sha256": "7bdf8dc789871a4aed64c24ee4803f77b64e8d88950e190389cae6eb44e8c1a0"
         },
         "androidX86_64": {
           "fileName": "libbb-external.a",
-          "size": 101717870,
-          "sha256": "0635a168bfdda0bf9b0fc09b99f87c344f5a11f115d7c2b5a901890f6123ea65"
+          "size": 101739058,
+          "sha256": "83f56b4bc0cd81bf77317e6b4ccc96f689fde120a1aa83756e07330fa965d386"
         }
       },
       "linkableStaticLibraries": {
         "androidArm64": {
           "fileName": "libbb-external.a",
-          "size": 103270542,
-          "sha256": "cc13d44bba54876d8d1faff871e41182865f09bdf0980c53ca61f3963d589033",
-          "source": "verified_source_archive",
-          "sourceCommit": "0219f11d8133970df3974fe5ae65e006bf8c193a",
-          "sourceArchiveName": "aztec-packages-v6.0.0.tar.gz",
-          "sourceArchiveUrl": "https://codeload.github.com/AztecProtocol/aztec-packages/tar.gz/refs/tags/v6.0.0",
-          "sourceArchiveSha256": "740199f8752d94639172803ea62f4e5e4be501b2eb73690736615b751d227f03",
-          "sourceArchiveSize": 15958428,
-          "sourceArchiveRootDirectory": "aztec-packages-6.0.0",
-          "sourceSubdirectory": "barretenberg/cpp",
+          "size": 103874238,
+          "sha256": "4e8395578ed6ae3e3f7bacba4dcb0aa996d2866c06e1c16ab204ca7a244cc1c4",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
           "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
-          "androidNdkVersion": "28.2.13676358",
-          "androidApiLevel": 26,
-          "androidAbi": "arm64-v8a",
-          "androidStl": "c++_shared",
-          "cmakeVersion": "4.4.5",
-          "ninjaVersion": "1.13.2",
-          "cmakeGenerator": "Ninja",
-          "buildType": "Release",
-          "buildOptions": {
-            "AVM": false,
-            "BB_LITE": true,
-            "ENABLE_PIC": true
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/androidArm64/d23187a00ff2975fbb302df1cd8ff98c65baafbc62bc25ae9d7548fd6afe6aeb/barretenberg-native.tar.gz",
+            "size": 22849590,
+            "sha256": "d23187a00ff2975fbb302df1cd8ff98c65baafbc62bc25ae9d7548fd6afe6aeb",
+            "files": [
+              {
+                "fileName": "build.binpb",
+                "size": 327,
+                "sha256": "055b73f094aa43a0775c22f5527c94e89d1db2f04dc593e31b0ef79a8ffd9946"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 103874238,
+                "sha256": "4e8395578ed6ae3e3f7bacba4dcb0aa996d2866c06e1c16ab204ca7a244cc1c4"
+              },
+              {
+                "fileName": "libdeflate.a",
+                "size": 111034,
+                "sha256": "856c9b16f159364b42ea7f7977316cdb082c8162f1dc3b03465cfae04eb6689e"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
+              }
+            ]
           },
-          "postProcessing": "android_ndk_llvm_strip_strip_debug",
-          "fetchContentPins": [
-            {
-              "name": "benchmark",
-              "commit": "7638387d2727853d970fc9420dcf95cf3e9bd112"
-            },
-            {
-              "name": "googletest",
-              "commit": "b796f7d44681514f58a683a3a71ff17c94edb0c1"
-            },
-            {
-              "name": "httplib",
-              "commit": "5c00bbf36ba8ff47b4fb97712fc38cb2884e5b98"
-            },
-            {
-              "name": "libdeflate",
-              "commit": "96836d7d9d10e3e0d53e6edb54eb908514e336c4"
-            },
-            {
-              "name": "msgpack-c",
-              "commit": "c0334576ed657fb3b3c49e8e61402989fb84146d"
-            },
-            {
-              "name": "nlohmann_json",
-              "commit": "9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03"
-            },
-            {
-              "name": "tracy",
-              "commit": "5d542dc09f3d9378d005092a4ad446bd405f819a"
-            }
-          ],
-          "reproducibleBuildScript": "scripts/build_android_barretenberg_static_archive.sh",
           "companionStaticLibraries": [
             {
               "fileName": "libdeflate.a",
-              "size": 118274,
-              "sha256": "5cbcdd3829708e3235985f582d06ba92f3088544ffa0855b8dcfa49e457cd25b",
-              "source": "verified_source_archive",
-              "repository": "https://github.com/ebiggers/libdeflate.git",
-              "tag": "v1.24",
-              "commit": "96836d7d9d10e3e0d53e6edb54eb908514e336c4",
-              "sourceArchiveName": "libdeflate-v1.24.tar.gz",
-              "sourceArchiveUrl": "https://github.com/ebiggers/libdeflate/archive/refs/tags/v1.24.tar.gz",
-              "sourceArchiveSize": 197668,
-              "sourceArchiveSha256": "ad8d3723d0065c4723ab738be9723f2ff1cb0f1571e8bfcf0301ff9661f475e8",
-              "buildTarget": "libdeflate_static",
-              "pathMapFlags": "-ffile-prefix-map=<build-root>=. -fmacro-prefix-map=<build-root>=. -fdebug-prefix-map=<build-root>=.",
-              "reproducibleBuildEvidence": {
-                "independentBuilds": 2,
-                "result": "byte_identical"
-              },
-              "postProcessing": "android_ndk_llvm_strip_strip_debug"
+              "size": 111034,
+              "sha256": "856c9b16f159364b42ea7f7977316cdb082c8162f1dc3b03465cfae04eb6689e"
             }
-          ],
-          "reproducibleBuildEvidence": {
-            "independentBuilds": 2,
-            "result": "byte_identical"
-          },
-          "status": "verified_reproducible_android_ndk_source_build",
-          "linuxSourceBuild": {
-            "size": 103270542,
-            "sha256": "b96bea854cec9079a2427ba7edac3f36c92cba91be1b809dea84abbffc6b1f8f",
-            "companionStaticLibraries": [
+          ]
+        },
+        "iosArm64": {
+          "fileName": "libbb-external.a",
+          "size": 78020704,
+          "sha256": "cb13d67d9becd4b833b96ff3f1ec806e46b64d754e845268e702411cc6230ede",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+          "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/iosArm64/4142dd09d97084dc7fae20c44f342a92faa2883899290aa8677fea1c8402c183/barretenberg-native.tar.gz",
+            "size": 18804821,
+            "sha256": "4142dd09d97084dc7fae20c44f342a92faa2883899290aa8677fea1c8402c183",
+            "files": [
+              {
+                "fileName": "build.binpb",
+                "size": 291,
+                "sha256": "d774ce2c33ba2e593d90a58d9caed0e378f557915eb499fdae588d308faebe46"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 78020704,
+                "sha256": "cb13d67d9becd4b833b96ff3f1ec806e46b64d754e845268e702411cc6230ede"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
+              }
+            ]
+          }
+        },
+        "iosSimulatorArm64": {
+          "fileName": "libbb-external.a",
+          "size": 77821968,
+          "sha256": "cc93823901f3bf0891607757d3754c904c591e3862c2e8a2ac248350295fe22c",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+          "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/iosSimulatorArm64/0228e55b8ec103543a53a98800670f1735bf9f4fc8ea75511c231a6558a91e9c/barretenberg-native.tar.gz",
+            "size": 18846103,
+            "sha256": "0228e55b8ec103543a53a98800670f1735bf9f4fc8ea75511c231a6558a91e9c",
+            "files": [
+              {
+                "fileName": "build.binpb",
+                "size": 291,
+                "sha256": "de429ee0f238ba123ae4cc3d493fbe94c45c39f1b5be5f4ac648dacfb115851a"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 77821968,
+                "sha256": "cc93823901f3bf0891607757d3754c904c591e3862c2e8a2ac248350295fe22c"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
+              }
+            ]
+          }
+        },
+        "darwinX86_64": {
+          "fileName": "libbb-external.a",
+          "size": 119520984,
+          "sha256": "cbdf71072fae76590c3d8b2ed705733307545739a2254f7e3380b60579ebf067",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+          "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/darwinX86_64/10f7d4150a8665824812bc9df0e6ed04890ab1403d9e567bcf6768ea24d4d641/barretenberg-native.tar.gz",
+            "size": 17998333,
+            "sha256": "10f7d4150a8665824812bc9df0e6ed04890ab1403d9e567bcf6768ea24d4d641",
+            "files": [
+              {
+                "fileName": "build.binpb",
+                "size": 291,
+                "sha256": "32561c51e6c80c76f7036c7ce8faf946b5dab0e13a2b5e3ebdf8805b3052353f"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 119520984,
+                "sha256": "cbdf71072fae76590c3d8b2ed705733307545739a2254f7e3380b60579ebf067"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
+              }
+            ]
+          }
+        },
+        "androidX86_64": {
+          "fileName": "libbb-external.a",
+          "size": 142364640,
+          "sha256": "69df7137da5393b0bfebe2587a2f96d010d13b34c8fea646cc44b4387db97c0a",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+          "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/androidX86_64/2237f46d63936adef73417add1756102a725f83dc3a20c2595d03b39f1ccccf5/barretenberg-native.tar.gz",
+            "size": 19817285,
+            "sha256": "2237f46d63936adef73417add1756102a725f83dc3a20c2595d03b39f1ccccf5",
+            "files": [
+              {
+                "fileName": "build.binpb",
+                "size": 327,
+                "sha256": "fc0253ac4010dcc70e408bd421bb81c280879f52b9b0aa8c91859f06529f284d"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 142364640,
+                "sha256": "69df7137da5393b0bfebe2587a2f96d010d13b34c8fea646cc44b4387db97c0a"
+              },
               {
                 "fileName": "libdeflate.a",
-                "size": 118274,
-                "sha256": "b498017ff17aa277f09fb7f0913c087404c0739bf6323b18ab44b118b5efc51a"
+                "size": 128578,
+                "sha256": "a2078efafa54af3225da6ee8a7241dea2a5cfaca9ec4655c3bf4692b3552920c"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
               }
-            ],
-            "reviewedDifference": "Only ELF compiler comments differ: Linux NDK records +bolt/+mlgo; Darwin NDK records -bolt/-mlgo. All other archive bytes are identical.",
-            "independentBuilds": 1
+            ]
+          },
+          "companionStaticLibraries": [
+            {
+              "fileName": "libdeflate.a",
+              "size": 128578,
+              "sha256": "a2078efafa54af3225da6ee8a7241dea2a5cfaca9ec4655c3bf4692b3552920c"
+            }
+          ]
+        },
+        "darwinArm64": {
+          "fileName": "libbb-external.a",
+          "size": 77959864,
+          "sha256": "ac562b913f9e7f94ea7b28fd5b79958e5f00b40c2f0c9254ec3d19689573af7f",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+          "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/darwinArm64/a52f3e9a254aa15017c6cc537e982ec99741a5bdd36a27ebb37ff297683b1413/barretenberg-native.tar.gz",
+            "size": 30317392,
+            "sha256": "a52f3e9a254aa15017c6cc537e982ec99741a5bdd36a27ebb37ff297683b1413",
+            "files": [
+              {
+                "fileName": "bb",
+                "size": 40346064,
+                "sha256": "6c1fa5ffb814d3357def52ac567783d0af514eaa580030f64e81f03e40ec6c09"
+              },
+              {
+                "fileName": "build.binpb",
+                "size": 330,
+                "sha256": "5bc490023ab726f017fd79f85a2165b92a68285a0def12e58e17711cdce0129c"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 77959864,
+                "sha256": "ac562b913f9e7f94ea7b28fd5b79958e5f00b40c2f0c9254ec3d19689573af7f"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
+              }
+            ]
+          }
+        },
+        "linuxAmd64": {
+          "fileName": "libbb-external.a",
+          "size": 139581090,
+          "sha256": "bae67bfc20558313be49f1e1be89c8105991d17ca5a14507b0c0cda263a46c31",
+          "source": "TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE",
+          "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+          "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+          "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+          "httplibVersion": "0.67.0",
+          "httplibCommit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "reproducibleBuildScript": "scripts/build_barretenberg_source.py",
+          "status": "TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD",
+          "package": {
+            "fileName": "barretenberg-native.tar.gz",
+            "url": "https://static.reallyme.net/zk/native/linuxAmd64/fedc6ffd2e2b75872373e6169da1d432d7aeb1c8706b4ce5066414094db2e3d3/barretenberg-native.tar.gz",
+            "size": 31871852,
+            "sha256": "fedc6ffd2e2b75872373e6169da1d432d7aeb1c8706b4ce5066414094db2e3d3",
+            "files": [
+              {
+                "fileName": "bb",
+                "size": 74014584,
+                "sha256": "919eef4cbdc2e7318ca696e7e5804b89a375b5c587e00276fcabe9f9d01b0586"
+              },
+              {
+                "fileName": "build.binpb",
+                "size": 332,
+                "sha256": "14b43796838493bfff5856686aa1b9812d65cd506f6e9ec0d84727d1583621fa"
+              },
+              {
+                "fileName": "libbb-external.a",
+                "size": 139581090,
+                "sha256": "bae67bfc20558313be49f1e1be89c8105991d17ca5a14507b0c0cda263a46c31"
+              },
+              {
+                "fileName": "licenses/barretenberg.txt",
+                "size": 11352,
+                "sha256": "677540d945f4d7b296a885c1a08c0af3e53dcfe66f591c88c507d1a8c5cf1ea7"
+              },
+              {
+                "fileName": "licenses/cpp-httplib.txt",
+                "size": 1075,
+                "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+              },
+              {
+                "fileName": "licenses/libdeflate.txt",
+                "size": 1078,
+                "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+              },
+              {
+                "fileName": "licenses/msgpack.txt",
+                "size": 1338,
+                "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+              },
+              {
+                "fileName": "licenses/nlohmann-json.txt",
+                "size": 1076,
+                "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+              },
+              {
+                "fileName": "licenses/tracy.txt",
+                "size": 1618,
+                "sha256": "b04d971f616a03d75b51ae90bc1db6a3dd9ae195b68636d481539c008e013594"
+              }
+            ]
           }
         }
       },
@@ -248,16 +610,78 @@
           "bbapiNumPoints": 1,
           "admission": "verifier_only_processes_may_initialize_this_before_verify; prover_processes_must_initialize_a_full_prover_crs_before_any_verify"
         },
-        "bn254FullProver1048577Points": {
-          "g1PrefixBytes": 67108928,
-          "g1PrefixSha256": "0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5",
+        "bn254FullProver1179648Points": {
+          "g1PrefixBytes": 75497472,
+          "g1PrefixSha256": "2aefa0bc53704a61d887ff316d56b6f8bed968859b8b894c3677f11797779dac",
           "g1SourceBytes": 134217792,
           "g1SourceSha256": "ea6069e3563ad79f186d1c0088499309cbdaeb54254346760ffec7fe15ae49cd",
           "g2Bytes": 128,
           "g2Sha256": "01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f",
-          "bbapiNumPoints": 1048577,
+          "bbapiNumPoints": 1179648,
           "admission": "prover_processes_must_initialize_this_full_crs_before_any_prove_or_verify; verifier_only_crs_reinitialization_is_rejected"
         }
+      },
+      "sourceBuild": {
+        "sourceCommit": "6595672787600ce14bb6dd0dd612b2ae6219b061",
+        "sourceArchiveName": "aztec-packages-v6.1.0.tar.gz",
+        "sourceArchiveUrl": "https://codeload.github.com/AztecProtocol/aztec-packages/tar.gz/refs/tags/v6.1.0",
+        "sourceArchiveSha256": "3a0666e491b9e61ce9c365ff375ed9a2f5e52a7b110167425577eff0dbd7141b",
+        "sourceArchiveSize": 15988224,
+        "sourceArchiveRootDirectory": "aztec-packages-6.1.0",
+        "sourceSubdirectory": "barretenberg/cpp",
+        "generatedConstantsSha256": "6367ab71dbdf5d3362289ed1cf3dd4517a94c9e8113f5fed10378aa49a730873",
+        "androidNdkVersion": "30.0.16248370",
+        "androidApiLevel": 26,
+        "androidStl": "c++_shared",
+        "cmakeVersion": "4.5.1",
+        "ninjaVersion": "1.13.2",
+        "buildType": "Release",
+        "buildOptions": {
+          "AVM": false,
+          "BB_LITE": true,
+          "ENABLE_PIC": true
+        },
+        "fetchContentPins": [
+          {
+            "name": "benchmark",
+            "commit": "7638387d2727853d970fc9420dcf95cf3e9bd112"
+          },
+          {
+            "name": "googletest",
+            "commit": "b796f7d44681514f58a683a3a71ff17c94edb0c1"
+          },
+          {
+            "name": "httplib",
+            "commit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515"
+          },
+          {
+            "name": "libdeflate",
+            "commit": "96836d7d9d10e3e0d53e6edb54eb908514e336c4"
+          },
+          {
+            "name": "msgpack-c",
+            "commit": "c0334576ed657fb3b3c49e8e61402989fb84146d"
+          },
+          {
+            "name": "nlohmann_json",
+            "commit": "9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03"
+          },
+          {
+            "name": "tracy",
+            "commit": "5d542dc09f3d9378d005092a4ad446bd405f819a"
+          }
+        ],
+        "httplib": {
+          "version": "0.67.0",
+          "commit": "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "sourceArchiveUrl": "https://codeload.github.com/yhirose/cpp-httplib/tar.gz/7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "sourceArchiveName": "cpp-httplib-0.67.0.tar.gz",
+          "sourceArchiveRootDirectory": "cpp-httplib-7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+          "sourceArchiveSha256": "8beaabb8cc95c44fd34be63403d1076252ad224b9052775b6f1a937d8c9375b1",
+          "sourceArchiveSize": 2090476,
+          "headerSha256": "3ec770608b295d12bf7bb6cca47f4b8249f6e15261e2587ba0b288f4bfc397ce"
+        },
+        "reproducibleBuildScript": "scripts/build_barretenberg_source.py"
       }
     },
     "requiredPromotionGate": [

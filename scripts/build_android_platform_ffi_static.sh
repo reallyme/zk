@@ -12,7 +12,7 @@ ANDROID_NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-${HOME}/Library/Android/sdk}}"
 LOCAL_ARTIFACT_ROOT="${REALLYME_ZK_LOCAL_ARTIFACT_ROOT:-${ROOT}/build/native}"
 OUTPUT_DIR="${OUTPUT_DIR:-${LOCAL_ARTIFACT_ROOT}/android-platform-ffi/arm64-v8a}"
-METADATA_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.build.tsv"
+METADATA_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.build.binpb"
 CARGO_PROFILE="${CARGO_PROFILE:-mobile-release}"
 PLATFORM_FFI_FEATURES="${PLATFORM_FFI_FEATURES:-native}"
 TARGET_DIR="${CARGO_TARGET_DIR:-${ROOT}/target}"
@@ -23,7 +23,9 @@ if [[ -z "${HOME:-}" || "${HOME}" != /* ]]; then
   echo "android platform ffi build failed: HOME must be an absolute path for source remapping" >&2
   exit 2
 fi
-SOURCE_REMAP_FLAG="--remap-path-prefix=${HOME}=source-root"
+# Keep panic locations and embedded source paths independent of the checkout.
+# Rust uses the last matching map, so the repository map follows the home map.
+SOURCE_REMAP_FLAG="--remap-path-prefix=${HOME}=source-root --remap-path-prefix=${ROOT}=reallyme-zk"
 TOOLCHAIN_LOCK="${ROOT}/circuits/toolchain-lock.json"
 CRATE="reallyme-zk-platform-ffi"
 TARGET="aarch64-linux-android"
@@ -41,7 +43,7 @@ source_closure_file_hash_lines() {
   (
     cd "${ROOT}"
     {
-      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json
+      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json rust-toolchain.toml
       find \
         crates/api \
         crates/artifacts \
@@ -69,18 +71,7 @@ source_closure_sha256() {
 }
 
 lock_value() {
-  node -e '
-const fs = require("fs");
-const lock = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-let value = lock;
-for (const part of process.argv[2].split(".")) {
-  value = Array.isArray(value) ? value[Number(part)] : value[part];
-  if (value === undefined) {
-    process.exit(3);
-  }
-}
-process.stdout.write(typeof value === "object" ? JSON.stringify(value) : String(value));
-' "${TOOLCHAIN_LOCK}" "$1" || fail "missing lock value $1"
+  node "${ROOT}/scripts/toolchain-catalog.mjs" "${TOOLCHAIN_LOCK}" "$1" || fail "missing lock value $1"
 }
 
 ANDROID_LOCK_PATH="candidateMatchedPair.barretenberg.linkableStaticLibraries.androidArm64"
@@ -109,15 +100,7 @@ actual_bb_lib_sha256="$(
   shasum -a 256 "${ANDROID_ARM64_BB_LIB_DIR}/libbb-external.a" | awk '{print $1}'
 )"
 if [[ "${actual_bb_lib_sha256}" != "${EXPECTED_ANDROID_BB_LIB_SHA256}" ]]; then
-  # Host compiler comments distinguish the reviewed Linux reproduction from
-  # the Darwin release input. Require the matching companion archive as well.
-  linux_identity="${ANDROID_LOCK_PATH}.linuxSourceBuild"
-  [[ "${actual_bb_lib_sha256}" == "$(lock_value "${linux_identity}.sha256")" ]] ||
-    fail "ANDROID_ARM64_BB_LIB_DIR libbb-external.a SHA-256 does not match the toolchain lock"
-  [[ "${actual_bb_lib_size}" == "$(lock_value "${linux_identity}.size")" ]] ||
-    fail "Android Linux source archive size does not match the toolchain lock"
-  EXPECTED_ANDROID_LIBDEFLATE_SIZE="$(lock_value "${linux_identity}.companionStaticLibraries.0.size")"
-  EXPECTED_ANDROID_LIBDEFLATE_SHA256="$(lock_value "${linux_identity}.companionStaticLibraries.0.sha256")"
+  fail "ANDROID_ARM64_BB_LIB_DIR libbb-external.a SHA-256 does not match the toolchain lock"
 fi
 actual_libdeflate_size="$(wc -c <"${ANDROID_ARM64_BB_LIB_DIR}/libdeflate.a" | tr -d '[:space:]')"
 if [[ "${actual_libdeflate_size}" != "${EXPECTED_ANDROID_LIBDEFLATE_SIZE}" ]]; then
@@ -200,19 +183,11 @@ if strings "${OUTPUT_DIR}/libreallyme_zk_platform_ffi.a" | grep -F "${ROOT}" >/d
   fail "Android platform archive contains an unremapped repository source path"
 fi
 
-{
-  printf 'key\tvalue\n'
-  printf 'format\tandroid-platform-ffi-v1\n'
-  printf 'cargo_profile\t%s\n' "${CARGO_PROFILE}"
-  printf 'cargo_features\t%s\n' "${PLATFORM_FFI_FEATURES}"
-  printf 'source_path_remapping\thome-to-source-root-v1\n'
-  printf 'source_closure_sha256\t%s\n' "$(source_closure_sha256)"
-  printf 'platform_archive_sha256\t%s\n' \
-    "$(sha256_file "${OUTPUT_DIR}/libreallyme_zk_platform_ffi.a")"
-  printf 'platform_header_sha256\t%s\n' \
-    "$(sha256_file "${OUTPUT_DIR}/reallyme_zk_platform_abi.h")"
-  printf 'platform_libdeflate_sha256\t%s\n' "$(sha256_file "${OUTPUT_DIR}/libdeflate.a")"
-} >"${METADATA_PATH}"
+"${ROOT}/scripts/release-evidence.sh" native-build-create android-platform \
+  "${CARGO_PROFILE}" "${PLATFORM_FFI_FEATURES}" "$(source_closure_sha256)" \
+  "$(sha256_file "${OUTPUT_DIR}/libreallyme_zk_platform_ffi.a")" \
+  "$(sha256_file "${OUTPUT_DIR}/reallyme_zk_platform_abi.h")" \
+  "$(sha256_file "${OUTPUT_DIR}/libdeflate.a")" >"${METADATA_PATH}"
 
 "${ROOT}/scripts/check-platform-ffi-symbols.sh" \
   android \

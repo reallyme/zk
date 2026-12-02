@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readToolchainCatalog } from "./toolchain-catalog.mjs";
 // SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
@@ -30,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { normalizeModernProgram } from "./normalize-modern-program.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const lock = JSON.parse(readFileSync(join(root, "circuits/toolchain-lock.json"), "utf8"));
+const lock = readToolchainCatalog(join(root, "circuits/toolchain-lock.json"));
 const pair = lock.candidateMatchedPair;
 const candidate = resolve(process.argv[2] ?? "");
 const artifactRoot = resolve(process.env.REALLYME_ZK_LOCAL_ARTIFACT_ROOT ??
@@ -100,7 +101,7 @@ function platformIdentity() {
 }
 
 function verifyPinnedCrs() {
-  const pin = pair.barretenberg.crsIdentities.bn254FullProver1048577Points;
+  const pin = pair.barretenberg.crsIdentities.bn254FullProver1179648Points;
   const g1 = join(crs, "bn254_g1.dat");
   const g2 = join(crs, "bn254_g2.dat");
   if (!statSync(g1).isFile() || lstatSync(g1).isSymbolicLink() ||

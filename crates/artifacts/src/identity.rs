@@ -8,6 +8,7 @@ use reallyme_zk_api::{
     errors::{ZkError, ZkErrorReason},
     proofs::ZkProofSuite,
 };
+use zeroize::Zeroizing;
 
 /// Maximum byte length of one canonical artifact toolchain version token.
 pub const MAX_ARTIFACT_VERSION_BYTES: usize = 64;
@@ -138,16 +139,30 @@ pub fn exact_source_artifact_identity(
     bytecode_sha256: Digest32,
     verification_key_sha256: Digest32,
 ) -> Result<ZkArtifactSetIdentity, ZkError> {
-    let mut hasher = Sha256::new();
-    for segment in exact_source_artifact_preimage(
+    let segments = exact_source_artifact_preimage(
         circuit_ref,
         &source_closure_sha256,
         &bytecode_sha256,
         &verification_key_sha256,
-    ) {
-        hasher.update(segment);
+    );
+    let length = segments.iter().try_fold(0_usize, |length, segment| {
+        length
+            .checked_add(segment.len())
+            .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))
+    })?;
+    // The shared SHA-256 implementation accepts a complete transcript. Reserve
+    // its exact size so assembling the fixed registry fields cannot relocate
+    // partially copied identity material.
+    let mut preimage = Zeroizing::new(Vec::new());
+    preimage
+        .try_reserve_exact(length)
+        .map_err(|_| ZkError::new(ZkErrorReason::ResourceExhausted))?;
+    for segment in segments {
+        preimage.extend_from_slice(segment);
     }
-    Ok(ZkArtifactSetIdentity::from_bytes(hasher.finalize().into()))
+    Ok(ZkArtifactSetIdentity::from_bytes(
+        crypto_sha2_256::digest(&preimage).into_bytes(),
+    ))
 }
 
 fn exact_source_artifact_preimage<'a>(

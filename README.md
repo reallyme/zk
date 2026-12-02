@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/reallyme/zk/actions/workflows/ci.yml/badge.svg)](https://github.com/reallyme/zk/actions/workflows/ci.yml)
 [![Fuzz](https://github.com/reallyme/zk/actions/workflows/fuzz.yml/badge.svg)](https://github.com/reallyme/zk/actions/workflows/fuzz.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.99-475569)](Cargo.toml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-475569)](Cargo.toml)
 [![Maven Central](https://img.shields.io/maven-central/v/me.really/zk?label=Maven%20Central)](https://central.sonatype.com/artifact/me.really/zk)
 [![Security Policy](https://img.shields.io/badge/security-policy-0f766e)](SECURITY.md)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
@@ -54,7 +54,7 @@ and [circuit reference](circuits/README.md).
 
 ## Quick start: build and test
 
-With the pinned Rust 1.100.0 toolchain, build and test the public Rust contracts:
+With the pinned Rust 1.100.1 toolchain, build and test the public Rust contracts:
 
 ```sh
 cargo test --locked -p reallyme-zk-api -p reallyme-zk-proto -p reallyme-zk-artifacts
@@ -168,9 +168,9 @@ for Rust, Swift, and Kotlin API names and acceptance requirements.
 
 ## Compatibility
 
-ReallyMe ZK is pre-1.0. All five public Rust crates share version `0.3.2`.
+ReallyMe ZK is pre-1.0. All five public Rust crates share version `0.4.0`.
 Circuit semantics, protobuf contracts, artifact identities, and conformance vectors
-form one compatibility set. Swift and Kotlin SDK versions are managed separately.
+form one compatibility set. Swift and Kotlin SDKs use the coordinated release version.
 
 Use matching circuit artifacts and provider versions. A circuit listed in the
 API is not necessarily supported by every provider. See

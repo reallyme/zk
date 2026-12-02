@@ -22,7 +22,7 @@ const coreUrl = usesExternalCore
 const { createReleaseReadinessContext } = await import(coreUrl);
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const releaseReadinessVersion = "0.9.5";
+const releaseReadinessVersion = "0.9.12";
 
 const supportedArguments = new Set([
   "--generated-freshness",
@@ -163,6 +163,7 @@ readiness.assertRepositoryShapePolicy({
   optionalLanes: ["vectors", "fuzz", "packages", "gen"],
   exceptions: [
     { path: "circuits", reason: "organization-specific" },
+    { path: ".githooks", reason: "organization-specific" },
   ],
   crates: [
     { path: "crates/api", role: "domain" },
@@ -188,7 +189,11 @@ readiness.assertRepositoryShapePolicy({
 });
 readiness.assertRustSourcePolicy({
   roots: ["."],
-  generatedPrefixes: ["crates/proto/src/generated"],
+  generatedPrefixes: [
+    "crates/proto/src/generated",
+    "crates/backend-bb/build_support/generated",
+    "crates/release-process/src/release_evidence/generated",
+  ],
   baselinePath: null,
   productionTargetLines: 500,
   productionHardLines: 500,
@@ -271,7 +276,7 @@ if (existsSync(resolve(repoRoot, "packages/swift"))) {
   readiness.assertSwiftSourcePolicy({
     roots: ["packages/swift/Sources", "packages/swift/Tests", "packages/swift/Examples"],
     facadeFiles: ["packages/swift/Sources/ReallyMeZK/ReallyMeZK.swift"],
-    generatedPrefixes: ["packages/swift/Sources/Generated/ReallyMeZkProtoGenerated"],
+    generatedPrefixes: ["packages/swift/Sources/Generated/ReallyMeZkProtoGenerated", "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated"],
     baselinePath: null,
     productionTargetLines: 500,
     productionHardLines: 500,
@@ -488,6 +493,7 @@ if (existsSync(resolve(repoRoot, "packages/kotlin"))) {
   });
 }
 readiness.runNodeCheck("scripts/harden-zk-generated.mjs", ["--check-idempotent"]);
+readiness.runNodeCheck("scripts/harden-release-evidence-generated.mjs", ["--check"]);
 readiness.runNodeCheck("scripts/check-proto-first-boundaries.mjs");
 readiness.runNodeCheck("scripts/check-provider-manifest.mjs");
 readiness.runNodeCheck("scripts/check-modern-circuit-source-lock.mjs");
@@ -512,6 +518,7 @@ readiness.runNodeCheck("scripts/verify_release_attestation.test.mjs");
 readiness.runNodeCheck("scripts/verify_sealed_release_candidate.test.mjs");
 readiness.runNodeCheck("scripts/package-inventory-policy.test.mjs");
 assertNoDocumentationSpdxHeaders();
+runRepositoryCommand("Repository privacy", "python3", ["scripts/check-repository-privacy.py", "--index"]);
 readiness.runNodeCheck("scripts/check-spdx-headers.mjs");
 readiness.assertSpdxHeaders({
   names: [],
@@ -536,19 +543,29 @@ readiness.assertSpdxHeaders({
     ".yml",
   ],
   exclusions: [
+    { path: ".github/dependabot.yml", reason: "generated" },
     { path: ".github/workflows/ci.yml", reason: "generated" },
     { path: ".github/workflows/cla.yaml", reason: "vendored" },
     { path: "circuits/vendor/poseidon-v0.2.0", reason: "vendored" },
     { path: "crates/proto/src/generated", reason: "generated" },
+    { path: "crates/release-process/src/release_evidence/generated", reason: "generated" },
     { path: "gen/java/zk", reason: "generated" },
+    { path: "gen/java/zk-fixture", reason: "generated" },
     { path: "gen/kotlin/zk", reason: "generated" },
     { path: "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated", reason: "generated" },
+    { path: "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated", reason: "generated" },
     { path: "scripts/release-readiness/core.mjs", reason: "vendored" },
   ],
   requireExclusionsMatched: true,
   requireExclusionReasons: true,
   copyright:
     "SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved",
+  license: "SPDX-License-Identifier: MIT OR Apache-2.0",
+});
+readiness.assertSpdxHeaders({
+  names: ["dependabot.yml"],
+  extensions: [],
+  copyright: "SPDX-FileCopyrightText: 2026 ReallyMe Technologies Limited",
   license: "SPDX-License-Identifier: MIT OR Apache-2.0",
 });
 readiness.assertSpdxHeaders({
@@ -581,11 +598,11 @@ readiness.assertTextPolicy({
         'expect_used = "deny"',
         'panic = "deny"',
         'base64 = { version = "0.23.1"',
-        'buffa = { package = "reallyme-buffa", version = "=0.1.2"',
+        'buffa = { package = "reallyme-buffa", version = "=0.1.3"',
         'p256 = { version = "0.14.0"',
-        'reallyme-codec = { version = "0.4.3"',
-        'rust-version = "1.99"',
-        'sha2 = "0.11"',
+        'reallyme-codec = { version = "0.4.7"',
+        'rust-version = "1.100"',
+        'sha2 = "0.11.2"',
       ],
       forbidden: [
         '"crates/conformance"',
@@ -598,7 +615,7 @@ readiness.assertTextPolicy({
     {
       path: "rust-toolchain.toml",
       required: [
-        'channel = "1.100.0"',
+        'channel = "1.100.1"',
         '"wasm32-unknown-unknown"',
       ],
       forbidden: ['channel = "1.98.1"'],
@@ -630,16 +647,21 @@ readiness.assertTextPolicy({
     {
       path: "scripts/install_apple_barretenberg_static_archives.sh",
       required: [
-        "barretenberg-static-arm64-darwin.tar.gz",
-        "barretenberg-static-arm64-ios.tar.gz",
-        "barretenberg-static-arm64-ios-sim.tar.gz",
-        "310b2baaee0f8c8a96725d9cc246ffd41243ed8606965ad0c87f99428288d964",
-        "c7350fb21963da64d59d1b94835dfcdf71a78ea05752ed56af7004e5fa7f671d",
-        "5ca108540b0cf88731cb6e6c3017eb630efbcfa3091c234971b78f0fb012f494",
-        "c554fc906e3d306946cb0620b2f5ee1d434fc0f7c02d9b2a56abd6b64b65ef87",
-        "5f6fce5ef64354e0307a1adcde0e7ac7349ddc6164c43d75f1471b39ae1fdde3",
-        "68ac9359b2a859a8e975e2db4c91e188280711b13b4bf70e632a96497520511b",
+        "install_barretenberg_native.py",
+        "darwinArm64 iosArm64 iosSimulatorArm64",
       ],
+      forbidden: [],
+    },
+    {
+      path: "scripts/install_barretenberg_native.py",
+      required: ["verify(archive, package)", "verify_directory(destination, package)",
+        "http_fix_not_admitted", "invalid_archive_member", "unexpected_package_contents"],
+      forbidden: ["extractedStaticLibraries", "AZTEC_DOWNLOAD_BASE_URL"],
+    },
+    {
+      path: "scripts/build_barretenberg_source.py",
+      required: ["FETCHCONTENT_SOURCE_DIR_HTTPLIB", "headerSha256", "--remove-section=.comment",
+        "barretenberg-source", "qualification_requires_private_temporary_output"],
       forbidden: [],
     },
     {
@@ -672,6 +694,9 @@ readiness.assertTextPolicy({
         "static.reallyme.net/zk/swift",
         "reallyme_zk_platform_context_create",
         "reallyme_zk_platform_context_create_with_crs_files",
+        "reallyme_zk_platform_context_create_from_configuration",
+        "reallyme_zk_platform_validate_exchange",
+        "reallyme_zk_platform_validate_request",
         "reallyme_zk_platform_dispatch",
         "reallyme_zk_platform_context_destroy",
         "reallyme_zk_platform_buffer_destroy",
@@ -691,8 +716,9 @@ readiness.assertTextPolicy({
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "mobile-release",
-        "cargo_profile",
-        "apple-platform-ffi-xcframework-v4",
+        "CARGO_PROFILE",
+        "native-build-create",
+        "apple",
         "MACOSX_DEPLOYMENT_TARGET",
         "IPHONEOS_DEPLOYMENT_TARGET",
         "verify_archive_deployment_target",
@@ -711,10 +737,10 @@ readiness.assertTextPolicy({
         "ANDROID_API_LEVEL",
         "reallyme_zk_platform_abi.h",
         "libreallyme_zk_platform_ffi.a",
-        "ReallyMeZKPlatformFFI.build.tsv",
+        "ReallyMeZKPlatformFFI.build.binpb",
         "mobile-release",
-        "cargo_profile",
-        "android-platform-ffi-v1",
+        "CARGO_PROFILE",
+        "native-build-create android-platform",
         "source_closure_sha256",
         "check-platform-ffi-symbols.sh",
       ],
@@ -731,9 +757,9 @@ readiness.assertTextPolicy({
         "reallyme_zk_platform_jni.cc",
         "reallyme_zk_platform_jni.map",
         "libc++_shared.so",
-        "ReallyMeZKPlatformJNI.build.tsv",
-        "ReallyMeZKPlatformFFI.build.tsv",
-        "platform_metadata_sha256",
+        "ReallyMeZKPlatformJNI.build.binpb",
+        "ReallyMeZKPlatformFFI.build.binpb",
+        "native-build-create",
         "check-platform-ffi-symbols.sh",
         "android-jni",
       ],
@@ -745,23 +771,19 @@ readiness.assertTextPolicy({
     {
       path: "scripts/check-android-platform-jni-freshness.sh",
       required: [
-        "android-platform-jni-v1",
-        "android-platform-ffi-v1",
-        "mobile-release",
-        "android-platform-jni-source-closure.sh",
-        "source_closure_sha256",
-        "platform_archive_sha256",
-        "platform_metadata_sha256",
-        "platform_header_sha256",
-        "jni_library_sha256",
-        "libcxx_shared_sha256",
+        "native-build-verify", "android-platform", "android-jni", "mobile-release",
+        "android-platform-jni-source-closure.sh", "source_closure_sha256",
+        "PLATFORM_ARCHIVE", "PLATFORM_METADATA", "PLATFORM_HEADER", "JNI_LIBRARY", "LIBCXX_SHARED",
         "check-platform-ffi-symbols.sh",
-        "android-jni",
       ],
-      forbidden: [
-        "curl ",
-        "git clone",
-      ],
+      forbidden: ["curl ", "git clone"],
+    },
+    {
+      path: "crates/release-process/src/release_evidence/native_build.rs",
+      required: ["codec::binary_decode", "codec::binary_encode", "record != create(values)?",
+        "SourcePathRemapping::HomeToSourceRootV1", "platform_metadata_sha256", "source_closure_sha256",
+        "jni_library_sha256", "libcxx_shared_sha256", "barretenberg_library_sha256"],
+      forbidden: [],
     },
     {
       path: "scripts/android-platform-jni-source-closure.sh",
@@ -821,9 +843,9 @@ readiness.assertTextPolicy({
         "protoc-gen-reallyme-buffa",
         "protoc-gen-reallyme-buffa-packaging",
         "crates/proto/src/generated/buffa",
-        "buf.build/apple/swift:v1.39.0",
-        "buf.build/protocolbuffers/java:v35.1",
-        "buf.build/protocolbuffers/kotlin:v35.1",
+        "buf.build/apple/swift:v1.41.0",
+        "buf.build/protocolbuffers/java:v36.2",
+        "buf.build/protocolbuffers/kotlin:v36.2",
         "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated",
         "gen/java/zk",
         "gen/kotlin/zk",
@@ -869,7 +891,7 @@ readiness.assertTextPolicy({
       path: "crates/proto/Cargo.toml",
       required: [
         "publish = true",
-        '"/proto/**/*.proto"',
+        '"/proto/reallyme/zk/v1/*.proto"',
         '"/src/**/*.rs"',
         '"/tests/**/*"',
       ],
@@ -1216,7 +1238,7 @@ readiness.assertTextPolicy({
     },
     {
       path: "crates/proto-codec/src/vector/decoding.rs",
-      required: ["let canonical = Zeroizing::new(vector_set.encode_to_vec())"],
+      required: ["canonical::decode_generated::<pb::ZkProvingVectorSet>"],
       forbidden: ["let mut canonical = vector_set.encode_to_vec()"],
     },
     {
@@ -1226,7 +1248,7 @@ readiness.assertTextPolicy({
     },
     {
       path: "crates/proto-codec/src/verification_vector/decoding.rs",
-      required: ["let canonical = Zeroizing::new(vector_set.encode_to_vec())"],
+      required: ["canonical::decode_generated::<pb::ZkVerificationVectorSet>"],
       forbidden: ["let mut canonical = vector_set.encode_to_vec()"],
     },
     {
@@ -1283,7 +1305,7 @@ readiness.assertTextPolicy({
     {
       path: "docs/provenance/toolchain-artifact-provenance.md",
       required: [
-        "candidateMatchedPair.status = \"promoted\"",
+        "candidateMatchedPair.status = \"TOOLCHAIN_ADMISSION_STATUS_PROMOTED\"",
         "modern-circuit-source-lock.tsv",
         "verify_sealed_release_candidate.mjs",
         "exact source revision and sealed artifacts",
@@ -1641,7 +1663,7 @@ readiness.assertTextPolicy({
         "components: llvm-tools-preview",
         "REALLYME_ZK_ARTIFACT_TRANSPORT: r2",
         "scripts/release-artifact-cache.mjs --hydrate --distribution-only --swift-only",
-        "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv",
+        "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
         "scripts/check-apple-platform-ffi-freshness.sh",
         "swift-xcframework-${{ inputs.version }}-${{ needs.verify-source-sha.outputs.release_sha }}",
         "scripts/prepare_swift_binary_manifest.mjs",
@@ -1657,7 +1679,7 @@ readiness.assertTextPolicy({
       required: [
         "scripts/verify_swift_release_preflight.mjs",
         "SWIFT_PREFLIGHT_RUN_ID: ${{ needs.verify-release-sha.outputs.preflight_run_id }}",
-        "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+        "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
         "scripts/verify_swift_release_artifact.mjs",
         "scripts/verify_sdk_release_version.mjs",
         "--check-release swift publish",
@@ -1668,7 +1690,7 @@ readiness.assertTextPolicy({
         "node scripts/publish_github_release.mjs --publish --swift",
         "group: github-release-${{ github.repository }}",
         "scripts/release-artifact-manifest.mjs",
-        "build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv",
+        "build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
       ],
       forbidden: ["scripts/prepare_swift_binary_manifest.mjs", "gh release create"],
     },
@@ -1689,7 +1711,7 @@ readiness.assertTextPolicy({
     {
       path: ".github/workflows/rust-ci.yml",
       required: [
-        "toolchain: 1.100.0",
+        "toolchain: 1.100.1",
         "public-crate-msrv:",
         "lane: [native, default]",
         "node scripts/run_bounded_nextest.mjs",
@@ -1698,8 +1720,8 @@ readiness.assertTextPolicy({
         "env -u CARGO_TARGET_DIR cargo mutants --gitignore true",
         "cargo deny --locked --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check",
         "node scripts/check-public-crate-baselines.mjs",
-        "toolchain: 1.99.0",
-        "cargo +1.100.0 test --locked --workspace --all-features",
+        "toolchain: 1.100.1",
+        "cargo +1.100.1 test --locked --workspace --all-features",
         "--exclude reallyme-zk-root-status-authority",
         "--package reallyme-zk-api",
         "--package reallyme-zk-artifacts",
@@ -1720,11 +1742,11 @@ readiness.assertTextPolicy({
         "demo_stage_fixtures_dispatch_witness_release_prove_and_verify_through_platform_provider",
         "test demo_stage_fixtures_dispatch_witness_release_prove_and_verify_through_platform_provider ... ok",
         "repository: reallyme/ssi",
-        "ref: 78752d5dcd0184d4c8917308354ce5b932d55d4e",
+        "ref: 1cf3c36a7efe4c2cf44339b1678fcd4c7eb5915c",
         "repository: reallyme/openid4vci",
-        "ref: 9ba35e61057dbbe1c56515c400636721469ba4b7",
+        "ref: 34e0759d642b2c6a43cb291d963c457d6172d991",
         "repository: reallyme/openid4vp",
-        "ref: 90d5a5a7349268aed2d2945b1f9f96b7fe9bd8db",
+        "ref: bf6582d89b87fdf545ad9bef433af90b81dd7200",
         "REALLYME_ZK_REQUIRED_OPEN_STACK_CHECKOUTS: ssi,openid4vci,openid4vp",
       ],
       forbidden: [
@@ -1735,12 +1757,12 @@ readiness.assertTextPolicy({
     {
       path: ".github/workflows/crates-package-preflight.yml",
       required: [
-        "toolchain: 1.100.0",
-        '= "1.100.0"',
+        "toolchain: 1.100.1",
+        '= "1.100.1"',
         "node scripts/verify_release_source.mjs",
         "scripts/run-gitleaks.sh",
         "scripts/audit_committed_lockfiles.sh",
-        "node scripts/check_release_readiness.mjs --policy-only",
+        "node .release-readiness/scripts/run-consumer-check.mjs",
         "--check-release crates preflight",
         "name: Record verified CI",
         "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8",
@@ -1752,8 +1774,8 @@ readiness.assertTextPolicy({
       path: ".github/workflows/crates-release.yml",
       required: [
         "environment: crates-io",
-        "toolchain: 1.100.0",
-        '= "1.100.0"',
+        "toolchain: 1.100.1",
+        '= "1.100.1"',
         "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}",
         "--check-release crates publish",
         "bash scripts/verify_crate_provenance.sh",
@@ -1775,7 +1797,7 @@ readiness.assertTextPolicy({
     {
       path: ".github/workflows/protobuf-ci.yml",
       required: [
-        "toolchain: 1.100.0",
+        "toolchain: 1.100.1",
         "buf format --diff --exit-code crates/proto/proto",
         "buf breaking --against",
         "scripts/check-proto-breaking.sh",
@@ -1810,7 +1832,7 @@ readiness.assertTextPolicy({
         "check-release-index-attestation",
         "check-release-source-attestation",
         "reallyme-zk-release-assembly",
-        "actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26",
+        "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
       ],
       forbidden: [],
     },
@@ -1857,10 +1879,16 @@ if (classifiedScalars.size !== ZK_SCALAR_FIELD_CLASSIFICATIONS.length) {
 if (generatedFreshnessMode) {
   readiness.assertGeneratedArtifactsFresh({
     generatedPaths: [
+      "crates/api/src/generated",
+      "crates/backend-bb/build_support/generated",
+      "packages/bbjs-provider/src/generated",
       "crates/proto/src/generated/buffa",
+      "crates/release-process/src/release_evidence/generated",
       "gen/java/zk",
+      "gen/java/zk-fixture",
       "gen/kotlin/zk",
       "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated",
+      "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated",
     ],
     commands: [
       ["buf", ["lint"]],

@@ -5,3 +5,17 @@
 *.bat text eol=crlf
 *.pb -text -diff
 *.binpb -text -diff
+
+# Private instructions and local owner directories never belong in source exports.
+AGENTS.md export-ignore
+**/AGENTS.md export-ignore
+.agents export-ignore
+**/.agents/** export-ignore
+.claude export-ignore
+**/.claude/** export-ignore
+.codex export-ignore
+**/.codex/** export-ignore
+.local export-ignore
+**/.local/** export-ignore
+.build export-ignore
+**/.build/** export-ignore

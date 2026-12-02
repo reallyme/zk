@@ -140,6 +140,9 @@ try {
 const requiredSymbols = [
   "reallyme_zk_platform_context_create",
   "reallyme_zk_platform_context_create_with_crs_files",
+  "reallyme_zk_platform_context_create_from_configuration",
+  "reallyme_zk_platform_validate_request",
+  "reallyme_zk_platform_validate_exchange",
   "reallyme_zk_platform_dispatch",
   "reallyme_zk_platform_context_destroy",
   "reallyme_zk_platform_buffer_destroy",
@@ -160,7 +163,7 @@ try {
     });
     const path = join(temporaryDirectory, `slice-${index}.a`);
     writeFileSync(path, bytes, { mode: 0o600 });
-    const symbols = execFileSync(llvmNm, ["-g", path], {
+    const symbols = execFileSync(llvmNm, ["-g", "--defined-only", path], {
       encoding: "utf8",
       maxBuffer: 16_777_216,
       stdio: ["ignore", "pipe", "ignore"],

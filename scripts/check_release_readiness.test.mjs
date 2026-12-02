@@ -197,7 +197,7 @@ test("readiness preserves the promoted toolchain and current v1 provenance check
   const source = readFileSync("scripts/check_release_readiness.mjs", "utf8");
 
   assert.match(source, /candidateMatchedPair\.status =/u);
-  assert.match(source, /promoted/u);
+  assert.match(source, /TOOLCHAIN_ADMISSION_STATUS_PROMOTED/u);
   assert.match(source, /modern-circuit-source-lock\.tsv/u);
   assert.match(source, /verify_sealed_release_candidate\.mjs/u);
   assert.match(source, /exact source revision and sealed artifacts/u);

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "releaseReadinessVersion": "0.9.5",
+  "releaseReadinessVersion": "0.9.12",
   "hashedFiles": [
     {
       "path": "scripts/check_release_readiness.mjs",
       "role": "consumer release-readiness policy declaration",
-      "sha256": "33a851b50d88c03d6a34418df0c97b3afaee12ef8ededbe0c347b90adf80018e"
+      "sha256": "72713fa2ee29e2cdb24bbd35b4331e72e4664edf586ced74e50b3481273893e3"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",
@@ -15,37 +15,37 @@
     {
       "path": "scripts/check-platform-facade-pins.test.mjs",
       "role": "platform facade protobuf/runtime pin policy tests",
-      "sha256": "a0672e7ff89c2dfd26f9cb86e5ac7b3962a0b78f903a7d492b84230335139b26"
+      "sha256": "f86e3a28237f460bf6566be35fd78408a24ed429122b779f810346bf06fb74bd"
     },
     {
       "path": "scripts/check-release-readiness-policy-lock.mjs",
       "role": "reviewed policy lock verifier",
-      "sha256": "b57e44ee85f08fd4d9438bc54bc02830237a0ea3c66645ab84fd2b65b35680ac"
+      "sha256": "ff463201267df6d6ea22783e4f7d568d60eeb7de522f9582e77f6394f5b9c91f"
     },
     {
       "path": "scripts/check-release-readiness-policy-lock.test.mjs",
       "role": "reviewed policy lock verifier tests",
-      "sha256": "0f5f0a103216695987fbf4e938b0ba472be40b9848aa987bb970a779fb4087a1"
+      "sha256": "257bfd109fefa05b2783fa58d7811c24493412790d50f24b0bd292ac71edd6ae"
     },
     {
       "path": "scripts/check_release_readiness.test.mjs",
       "role": "consumer policy declaration tests",
-      "sha256": "e8fbd23382a68fb7b99612e0ce94bfc7b4b0a3adb1ea5f7c7b64b64ec58eae03"
+      "sha256": "b27a72b2ab6e12ea38f45e6338f96f74c11676f011731e2877e53bcae1cec8ed"
     },
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "7893eef87468ee48490ccd78f4f3212e4a5c12a8b39a16f1931a8eb88c107f04"
+      "sha256": "00f8f51727073e28eee41918f0b80bf007ea9d8a8a00f28df9bfdabfbbd60dd1"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
       "role": "Swift binary artifact builder",
-      "sha256": "dd215d3cd560257dc3fd09714656fba7f036101d3c0a05b60c908e7f67595061"
+      "sha256": "94910d026ac0edca2f58496adb899083e0a91edb2541036e993e62a9a33500c7"
     },
     {
       "path": "scripts/install_apple_barretenberg_static_archives.sh",
       "role": "Apple Barretenberg static archive installer",
-      "sha256": "e1f6d32f48dea633cfb8be3793c7599237e1d46f913737eda37f03a18ae2d88e"
+      "sha256": "d0d299833f23d96dabd9e34e6cec8977f860e1dcf9a0062e25109c0f94197f24"
     },
     {
       "path": "scripts/prepare_swift_binary_manifest.mjs",
@@ -60,7 +60,7 @@
     {
       "path": "scripts/verify_swift_release_artifact.mjs",
       "role": "Swift binary artifact verifier",
-      "sha256": "342c0fd3b3e87f21c21341253bfffc47b99552ed5f56c5c7ccec4f1aa3eb31b0"
+      "sha256": "fc335dee8a003ced4d55be657f72495c828f3a283f69a919d242fee3f54c803d"
     },
     {
       "path": "scripts/verify_swift_release_preflight.mjs",
@@ -74,53 +74,53 @@
     },
     {
       "path": "scripts/release-readiness/core.mjs",
-      "role": "Release Readiness 0.9.5 core at upstream commit 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f",
-      "sha256": "3f351bd201ed2f1068cbdd87884fb07759a7ae1f1f0148099df046d9580cecb6"
+      "role": "Release Readiness 0.9.12 core at upstream commit 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d",
+      "sha256": "9dedc519becfd603a797bd97d892fac35b0f74f7bcec8aa9b910a325f2fa8850"
     },
     {
       "path": "scripts/check-generated-protos.sh",
       "role": "pinned generator freshness comparison",
-      "sha256": "9d0be2803ff5f29a6541b498a9de170b7ac46041c4a94ec3e39ea6f8ffd78532"
+      "sha256": "38d87b0b190bbb6323f029733d275dd47b485e337061eda469b8442a4525a6ca"
     },
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "309657b96958baedbb396e4d5e8dbcd70a33a39fb99cd81f73918adc1c989402"
+      "sha256": "754b7ae33111952659759f9803dad9663a1149e504ee6e9f03cc113116c2f44d"
     },
     {
       "path": ".github/workflows/fuzz.yml",
       "role": "fuzz policy workflow",
-      "sha256": "6d32c40920c826f245989b200013540a5385322f70e74052e55e671a57d0b7ca"
+      "sha256": "219b40f69a2f6d6f13867da9e8f2c582fc59b24a8b14ecf0a865dc2fe47a56dd"
     },
     {
       "path": ".github/workflows/sealed-release-attestation-policy.yml",
       "role": "release policy workflow",
-      "sha256": "867b74e1dfa3ed159416751fcc43f02d41b8af55babdc5fb69bbf5be0fd1f0ad"
+      "sha256": "8e18eab6b270187212ff919875bf994b0741394b4a03cc09ade5d7f2e70092d9"
     },
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "9101895750f7c365c718416adbd759c31c954456f76dce2090f057c55f0a484f"
+      "sha256": "d1767c77847ecc5414059d78e124537a6e7aa6fb30d7e98612447033d988c267"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
       "role": "generated-freshness workflow",
-      "sha256": "833271f60700a252aa041f98a35773034a571bb04c99c3709d22636e022fbc83"
+      "sha256": "53ed45ad31e85ade403221c7dcf35e9d22a1b2b5ada510e811c46064ffd9c115"
     },
     {
       "path": ".github/workflows/swift-package-preflight.yml",
       "role": "Swift binary package preflight workflow",
-      "sha256": "d2da61bf9dffeb398583075f73c1c14024e80eed2c94a3e96298fb6f8fb78750"
+      "sha256": "0d1d28679f2572402a5b384d96c612b17a55804bc9eed087c5d01ad90eb5aff8"
     },
     {
       "path": ".github/workflows/swift-package-release.yml",
       "role": "Swift binary package release workflow",
-      "sha256": "56170a2f94a0c9c49e052a6153cee3528f99c13c80aabf2fdd1887cf37e85b4b"
+      "sha256": "069cd37c3c4a3c09eac9a0bbaed03e955aef74334c601b7b140b3e1d1de6b7cf"
     },
     {
       "path": "scripts/test-modern-soundness-regressions.sh",
       "role": "pinned Noir and Barretenberg soundness regressions",
-      "sha256": "198b1dced32c56f528179007f9cd84f7373dbac51484d2efcd4863fe79d4628a"
+      "sha256": "a749093517add9be9ec766155644ec3cc95f2450da56c48e40763d9e8a759aa2"
     },
     {
       "path": "scripts/soundness-regression-assertions.sh",
@@ -145,22 +145,22 @@
     {
       "path": ".gitleaks.toml",
       "role": "scoped public-value secret scanner policy",
-      "sha256": "74656e6e04ae5c690035d21f87ddd46bc28c0b070d9736c1c4de511d8806343b"
+      "sha256": "bbe338f042d47e5c2548736cf051e79420010056cfff8cdf5c14eab92e6810ce"
     },
     {
       "path": "scripts/check-gitleaks-policy.mjs",
       "role": "secret scanner positive detection verification",
-      "sha256": "b2e3d9cc6e71aa7a43353eb347fc5f5bfe9605b4f345832ea2805bb1ea039139"
+      "sha256": "fcc46d7108d4118666395161ec0b03c09efbc8b252092cfe5744cb5f88f4eb38"
     },
     {
       "path": "requirements-circuits-ci.txt",
       "role": "hash-pinned circuit fixture dependency graph",
-      "sha256": "16d61707e62588c2c12fb5935803a9fa271d2efe6a2942e5fd69543688102539"
+      "sha256": "ed2ce8efb31a5032d3d8a9d0eaf26fbfc757c355ff08a6d7c0291c0f5bb4be1d"
     },
     {
       "path": "scripts/prepare_android_native_manifest.mjs",
       "role": "current-source Android CI manifest binder",
-      "sha256": "3b203995fcf067929465d62c4d0ae733fdb403afa993ea53c333c560535919bb"
+      "sha256": "a366f4e0492023266e8f913c6fb90b137fdfeea8644e192e35341a6c57a1292f"
     },
     {
       "path": "scripts/prepare_android_native_manifest.test.mjs",
@@ -170,22 +170,22 @@
     {
       "path": "scripts/release-artifact-cache.mjs",
       "role": "distribution manifest and artifact admission",
-      "sha256": "8ad31cdc4a5580ffcd27a95f96a4905c9a22e76858856ea3b8e378691311c3bc"
+      "sha256": "da8df551ce50f469814c86c9991f357af6e1219728aad13f726c2745801e1019"
     },
     {
       "path": "scripts/release-artifact-cache.test.mjs",
       "role": "artifact admission and authenticated transport tests",
-      "sha256": "b51db95a357e18358ebddf90289c7bbb1bd7c56861344b785992ad4e7a35b627"
+      "sha256": "6f4ed71f1e06f2cfbc9e84943cd8051e35ba1562381077df0bbcfb9a84cebe48"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
       "role": "native ABI visibility admission",
-      "sha256": "d7bcd60651b382a90d5b49acc258bf1612d256c5b8794357ac2ce5388154d617"
+      "sha256": "c907d99faf166ccd8c1166d8f5c69f1647d1ff2458f3e077fb4cb344ae249a5c"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.test.mjs",
       "role": "native ABI tool discovery and visibility tests",
-      "sha256": "1ee1f30ac5e6eae71f7973ef799e66c05f1d7da363988e56cfc9b9cbf8504469"
+      "sha256": "3828f046aa4c51d932f15922da94e874724afb659965bcc98667e9a0bab106a6"
     },
     {
       "path": "scripts/r2-artifact-source.mjs",
@@ -240,32 +240,32 @@
     {
       "path": "scripts/test-modern-production-circuits.sh",
       "role": "single-pass CI and repeated promotion proving",
-      "sha256": "57b5588399c049d55183326ef69c7531d9437e77d5a7d16a4699f794f6cc2ea2"
+      "sha256": "a03324ad448f6ec26e177f6819c16cddfeffb604334f15c9414ade514a701598"
     },
     {
       "path": "scripts/build_android_barretenberg_static_archive.sh",
       "role": "pinned Android upstream builder and cache admission",
-      "sha256": "b15756946f234bd6d6a7d0befc34d9b3918c5c73bcf3cb8f529cb918f312e609"
+      "sha256": "1a8b5a9d0ba5df3f3a41a9a191698f7d43dfacdae6299cd0f30e3d5c6e5f490d"
     },
     {
       "path": "scripts/android-upstream-cache.test.mjs",
       "role": "Android cache tampering and compiler-free admission tests",
-      "sha256": "2ef49a7156dc53a81d3b3734e19c18e79e7ccd31a6fa22ee8e7ab2d47631a7c5"
+      "sha256": "615bd37ca94edef72c48bc745669fd6884085567f1d8e70fe19ac93c15c5294e"
     },
     {
       "path": "scripts/release-artifact-manifest.mjs",
       "role": "runtime artifact identities and canonical build paths",
-      "sha256": "b461c5cb758b8a41321121460c6eece66c18c5ec90e291dc7b0b94e6b02dc831"
+      "sha256": "4060eea4a8f72c4740ada851d47182e9d2ce9cc85020ec1d52fba969d35d94c0"
     },
     {
       "path": "scripts/release-artifact-manifest.test.mjs",
       "role": "canonical artifact key and output path regressions",
-      "sha256": "22b5f9cd012d9b79c8df8f03a687c74de53d6632944f94d7f4be9fd7f989d3f2"
+      "sha256": "b33a8a11bf1f845625c577bbe09e94f64245b574656d8924750265dff31ca8c4"
     },
     {
       "path": "scripts/build_apple_platform_ffi_xcframework.sh",
       "role": "native Apple framework build and metadata normalization",
-      "sha256": "f812c227121185a8869284b2c4cdc2d1551c3c4aa5222d6427843ff36e84ac3c"
+      "sha256": "88ae3dd4b548be6aee834894a2e62f1d5e9e64ee267fda9b59dbdb6e36dc61ab"
     },
     {
       "path": "scripts/normalize_xcframework_info.py",
@@ -280,17 +280,17 @@
     {
       "path": ".github/workflows/crates-release.yml",
       "role": "reviewed crate publication workflow",
-      "sha256": "2a93ea2e475c7381d9b5bd44f8b82493945c0ee32da38d4738c0d256883b7509"
+      "sha256": "957c0cbe0604f2f5572b2fa8dd17e5bcc2fa09b889058d892bc9554ec832fa5f"
     },
     {
       "path": "scripts/publish_github_release.mjs",
       "role": "canonical GitHub release publisher",
-      "sha256": "c5f74df845cedcf309358f654154509ef3aafb58f2ac686ac189fd6e81c97e34"
+      "sha256": "c1173e8aa92eead09216a8a330e2c9921e891e204e6eba8529efdbf2925dabd9"
     },
     {
       "path": "scripts/publish_github_release.test.mjs",
       "role": "canonical release identity and asset admission tests",
-      "sha256": "68ff3a2af4642748700cd0077ca3c133d9e79115cf97940427f7e7aad366721e"
+      "sha256": "f196fde8315a174e381222fd988e340e21dd4172491765e23a5a314414ca79de"
     },
     {
       "path": "scripts/public-crates.mjs",
@@ -310,12 +310,12 @@
     {
       "path": "scripts/publish-crates-in-order.mjs",
       "role": "ordered package inspection and publication",
-      "sha256": "da508f29849b4e4c5bdf4be80fee759c232089becc12df2bafacceed55c95d23"
+      "sha256": "a745d88780f4df07e8c9d09ecd59f0dc01d20651e971bae95ac00d8270e96a9d"
     },
     {
       "path": "scripts/publish-crates-in-order.test.mjs",
       "role": "ordered publication rejection and retry tests",
-      "sha256": "ffdf82eb74b344dad3e706954258ca71ba21ff96e15714efd839fc38b25eedcd"
+      "sha256": "ca7e8b74ed6db11f8df9d94460261113734c54342772c3f1c88db50c096fb305"
     },
     {
       "path": "scripts/verify_release_source.mjs",
@@ -325,17 +325,17 @@
     {
       "path": "scripts/write_release_attestation.mjs",
       "role": "approved package archive attestation writer",
-      "sha256": "4f93f52383e243284fca4f9371e68fd9ad8851414c768f60eb15dc62fad4ab3d"
+      "sha256": "09cd25269bb16f41a1bd6f02b706da0a46cab42decf9f6d9fdf4e731ad41a109"
     },
     {
       "path": "scripts/verify_release_attestation.mjs",
       "role": "approved package archive attestation verifier",
-      "sha256": "52a356426f9061896666e6b8e78a5c25d901922731fc6303acd8812f5ee739d0"
+      "sha256": "6c5c1e615fb331e2db2580254ae507a97727a4c947acf039e5d0dd036f057d5d"
     },
     {
       "path": "scripts/verify_release_attestation.test.mjs",
       "role": "package attestation rejection tests",
-      "sha256": "43eb30106bdc7a1813abb840f83b1856c7a26a57ca067b07d50103ed9962edbe"
+      "sha256": "414a049973f9233e1a72c6b119a3f75e3809d29dbd513b134eee287f3d4555ff"
     },
     {
       "path": "scripts/check-public-crate-baselines.mjs",
@@ -350,7 +350,7 @@
     {
       "path": "scripts/package-inventory-policy.mjs",
       "role": "bounded package inventory admission",
-      "sha256": "1d4f659b99d9591c15315eafe2a4accd9823ad9c01c92a84ab90a937e7ad4a14"
+      "sha256": "bdfd68beb6f4edecf4642fe2206974e3d751c526532dba01ff2b6913992d4027"
     },
     {
       "path": "scripts/package-diagnostics.mjs",
@@ -365,7 +365,7 @@
     {
       "path": "scripts/package-inventory-policy.test.mjs",
       "role": "package inventory boundary and malformed input tests",
-      "sha256": "a52e2c34d90d4529eeee110ca9195233fe2abc89ef244f7d4f00e0f4084fe419"
+      "sha256": "ded782e21dfc7cf6dd58c6fa79a4ae6e6cac00f55a83ac32d6ca9d89154b81bf"
     },
     {
       "path": "scripts/crate-artifact-downloads.test.mjs",
@@ -375,32 +375,32 @@
     {
       "path": ".github/release-readiness.json",
       "role": "public CI lanes and coordinated release declaration",
-      "sha256": "999e3e969cb7a4bde9126c947100b7cb03154a5692d7aef959b740db7d9127e6"
+      "sha256": "6f4f66564e8b77a6f51f5ea6e1ab60fb61237a58bba3db24279b6c41bd8d7d9e"
     },
     {
       "path": ".github/workflows/ci.yml",
       "role": "canonical generated public CI and commit receipts",
-      "sha256": "9a8245238ca5dc74dd86387ea3c3325be8c011614d6360ba77994d0b58b17940"
+      "sha256": "e9f7589bc8949acac6cecccbe2e8c5b6a5d5475775566fe4f411d96726fe7ed3"
     },
     {
       "path": ".github/workflows/cla.yaml",
       "role": "canonical public CLA workflow",
-      "sha256": "3c5e89c5753d128643e5862e6baeb6b97c4f0ce1d6ef158cf46db3deeec6b955"
+      "sha256": "7330ffa42b9a514642b4c59755164fe8d612661d4c216590fc24d991f80c045b"
     },
     {
       "path": ".github/workflows/release-readiness.yml",
       "role": "pinned release-readiness policy lane",
-      "sha256": "f937fdd3ef2616c1ddc9d61e5263f6996d3c5112d06b32ef2941a10a6d5df653"
+      "sha256": "b3e0ce5ca14f7b478b42ec15f793405e46922b22bd50f8bb5e7411b34a5b5a2c"
     },
     {
       "path": ".github/workflows/fuzz-ci.yml",
       "role": "bounded fuzz lane and lockfile verification",
-      "sha256": "9a59a661b42a19c3dc86d729b81a273e3338b1b6efa5c0dfee05fa31c71a5a6e"
+      "sha256": "e09c41ffb674e2d68ef81c8fe15404cb5586a55e70625fd5cec1e9a1a2992532"
     },
     {
       "path": "scripts/check-spdx-headers.mjs",
       "role": "source and generated workflow SPDX header policy",
-      "sha256": "55fbc9e394b06e4ef7dc0843d397385517828f0536ac902c23cc5233e6190e89"
+      "sha256": "a51651b194793aca5de4d0453b743154220ab68b4be04753d04daef40c6077de"
     },
     {
       "path": "scripts/verify_crate_provenance.sh",
@@ -410,17 +410,17 @@
     {
       "path": "scripts/verify_crate_publication.mjs",
       "role": "Rust publication evidence admission for the combined release",
-      "sha256": "0ea0c1c444444e8b476074a06ae056c73a0cb195698ff3aa729bf14d03d372c2"
+      "sha256": "4a1341c03c501378ead3dd36f99dbb26c91603e8927883af702fabfa185da468"
     },
     {
       "path": "scripts/verify_crate_publication.test.mjs",
       "role": "Rust publication evidence admission tests",
-      "sha256": "79bb6e723ea647218996759d8b1061deeeb91a08c4299da3da212affd5799ba8"
+      "sha256": "b1fec6bc08b6c5d121762038a93674be6b7d5afd37ff0674ed3614a432905eeb"
     },
     {
       "path": "scripts/check-proto-first-boundaries.mjs",
       "role": "enforcement for protobuf-first boundaries",
-      "sha256": "2b3cc37a59267f2c6e66fdb7e5db0261c6a8e0aad05b02abc65ea0f5418bc987"
+      "sha256": "4fadef2930c66c3511c72d0552196f9b84945627d6cd1db7ebc2de953801da42"
     },
     {
       "path": "scripts/harden-zk-generated.mjs",
@@ -440,12 +440,752 @@
     {
       "path": "buf.gen.yaml",
       "role": "exact protobuf generator pins and native view policy",
-      "sha256": "f49c33f4bee75ff62a4d0c48ebb9dc835fc9a10cf4bf2f9f8dc8695cb572a3e4"
+      "sha256": "16f9efe1f158e52aaf402fdfccc2c3eb40609edf017fdea736336841ac1c35a5"
     },
     {
       "path": "scripts/proto-hardening/core.mjs",
       "role": "retained generated-code compatibility protections",
-      "sha256": "443abdb0c553ed5cb03938009873dc166b5f2c97af0a808cb99221ea5facd2ff"
+      "sha256": "a1d4b3008a2b1acda53987440ae98da87756e4362940b9e4b5f5cc20dbace621"
+    },
+    {
+      "path": "buf.release.gen.yaml",
+      "role": "release evidence protobuf generation",
+      "sha256": "4c50edba1be2a85a77c66657adb81c6ede82549c8396c9712378670a0541642f"
+    },
+    {
+      "path": "crates/proto/proto/reallyme/zk/release/v1/evidence.proto",
+      "role": "canonical release evidence wire contracts",
+      "sha256": "e7cd9009471b0264b2d8aa6156d94714fc86c3db701547a2b234e73bd73014e6"
+    },
+    {
+      "path": "scripts/json-boundary-policy.mjs",
+      "role": "reviewed generated JSON boundary ownership",
+      "sha256": "01e36a7084fb415ed5add87cdb787fb9c0f5003176ea91d6dce7b07336339fec"
+    },
+    {
+      "path": "scripts/json-boundary-policy.test.mjs",
+      "role": "JSON boundary coverage regressions",
+      "sha256": "77b645448337aa1e66f14f8c2421f3fe4410b5b9367f5b1b73e93519827251fc"
+    },
+    {
+      "path": "scripts/release-evidence.mjs",
+      "role": "release orchestration to generated record adapter",
+      "sha256": "60c5f28a6c1423734e26e0685b29686afa6fbacfdac23ccbe62563bc8f146dd6"
+    },
+    {
+      "path": "scripts/harden-release-evidence-generated.mjs",
+      "role": "strict generated release ProtoJSON decoding",
+      "sha256": "b3596536f1ba3ae27e0e1c20afa9752b99662fa46ccab72d161f94ab179b06d4"
+    },
+    {
+      "path": "scripts/generate-zk-platform-protos.sh",
+      "role": "pinned runtime and release protobuf generation",
+      "sha256": "054c69e86b7057bdc2890df41d87b8df6389767ff8f16e83c02032335af427ee"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/error.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "5bfcb6019d0514ddc71596f437d693213d3a5e154588c39652c08cf1115f63ae"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/command.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "f1ace8cc4f5dd366daf763e3d7a21aa01ab3e9db2c789bf991e4b0279bc8c7ee"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/validation.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "135ef183363f098a72632cb25e7a2f99938d4c1b092adf6c82f573cb4ecce28c"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/codec.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "850356c5aed8b2ca4ced26128d8fd89796920aa9ab89e5e271637a83d28f6202"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/tests.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "b8d0d64a7374f98ac16ab4d1a9058a288a4593bb5b5310ba38fe3be6dd4d55f0"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/storage.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "c40fd69cdc3dc200bbdfbad667abf5cebd36a4b75c51253de19c1caaf11be049"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.evidence.__view.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "fbf1979b73b1bf6084a0dea723053bbe23fa784d59ecae7bc975e3e528719d6e"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.mod.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "c5814ed3e5ec2ed06d1ddf0e7efaff159bb541e093621eb882eb34e1dfc5d956"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.evidence.rs",
+      "role": "schema-owned release evidence validation and persistence",
+      "sha256": "14877fe860295d5ecaf233bae5bdc58d822185b7982727267d790d808f5d0008"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence.rs",
+      "role": "release evidence command boundary",
+      "sha256": "1a4d28d0cc11632f25f5ec1c6dcf1c048655bb9adf36847b1c3a637e15e760ee"
+    },
+    {
+      "path": "crates/release-process/src/bin/release-evidence.rs",
+      "role": "release evidence command boundary",
+      "sha256": "ea164e2d9d283a82d3e70c918cc4c536c9aba9e243afb7836a1b66673c0fb05e"
+    },
+    {
+      "path": "scripts/check-proto-breaking.sh",
+      "role": "public and private protobuf compatibility baseline gate",
+      "sha256": "ab6fc53d341a881096b72f5068ccd1e358ac4c1b54b4faf7c3e8c7da9a0215fe"
+    },
+    {
+      "path": "scripts/check-proto-breaking.test.mjs",
+      "role": "protobuf baseline scope and failure regressions",
+      "sha256": "2580982e6e98df156db3b37a023a2a0965ea7b9b5d69a3933697200b98397f1c"
+    },
+    {
+      "path": "crates/proto/baselines/release-evidence-v1.binpb",
+      "role": "private persisted release-evidence v1 descriptor",
+      "sha256": "83d00bbf3fe2e43d164cf50460b13c04184575c7a35eb5a6778dd5268386ea42"
+    },
+    {
+      "path": ".github/workflows/sealed-release-attestation.yml",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "30942ccda906649ec7b347973cb9808bda9b50f40a8b070a2bf903ca47d7bcc8"
+    },
+    {
+      "path": "crates/proto/proto/reallyme/zk/release/v1/native_build.proto",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "1e8ef2ca443078227a026560203607fe2db77f46221e4b6522047135b845dd21"
+    },
+    {
+      "path": "crates/proto/proto/reallyme/zk/release/v1/qualification.proto",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "3d7f7e9008c78ba1682d525cc4b00524a6a7ab946832ccb0ca947b7c89adcf93"
+    },
+    {
+      "path": "crates/release-assembly/src/acir_evidence.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "b58976dcd109501aac107ac1a0b3f444d13e1ed3fb5e61d99ef062f7761d64e2"
+    },
+    {
+      "path": "crates/release-assembly/src/acir_evidence/linked.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "a8c7c75fc307d90704c5036c552226d986a4ddaf14c3eb9389bfe5f35180dcdf"
+    },
+    {
+      "path": "crates/release-assembly/src/bin/prepare-acir-evidence.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "b3df78dffab1737c171d046c46704304de26333e7497349f4150235087aec229"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/crs_download.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "0601c271e33281632afab3637fc5e96d176ec6697f4ae522761e67bb5ac3a49d"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/crs_download/tests.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "56db20f7d88d84b38e73a5ebc9c938acbe56672bd050c95a3b63d2889f9dc5d3"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.__oneof.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "2b82128d97361ff7c50597f42f10ee097aaca53b0bffcaf60b97ee75f82549ce"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.__view.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "5359b0b0794edc7104b64fa3c3c9bbdae51047eb78349901a712a7af9b32bfbe"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.__view_oneof.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "16903968c7a82c637372c7152d007be9173bcd5f4199370f6564f257a45c8903"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "746429670c8d9f0ad344b96fc113273411a9d6656a947986532d090cc48cd4be"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.__oneof.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "8ae289d1f36f7c4e31e361ae959da116707b22c6d91bfe31605b2bee6904786c"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.__view.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "9031b193ac1d2df87fad63df17bf8c3db3ff6c6c147dde3eeb71f127e55ff109"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.__view_oneof.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "a56c7b6ef7b6ffc225cb6f43929ed6bc5d5060077d103fb349eb0a8b631fd0ec"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "00a0799ce4a5cfb139ad3ca47122401fc41c258fc4664541a77fe293f78f726a"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/native_build.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "b3a3a8f43a2384b5d0b1dbd6715c8cbc9f150fbbd97a48d6975ad447865af511"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/native_build/tests.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "f1c40f156cd7bdeac1213ffa89b5663686fa36f8cd11a8c30555835204f564e0"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/qualification.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "2f8b2a7aecff0a3acc23311b7995136d630f962b8996d8291e2fbb4764eedbca"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/qualification/command.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "4c9fd10993551ca7d60940c44bb2f5e268264b87d3edd908c9dbea8cc5093441"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/qualification/tests.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "26b74a99b02b42f30a675bf406d4aeef224de3e2beeaf9f63d5529ae83e9474d"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/qualification/validation.rs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "38b5a96f5475691e846ae32e00a4d41570a335b6f456a50a5549f6a5975e2c87"
+    },
+    {
+      "path": "scripts/build_android_platform_ffi_static.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "13cf4b08eee2f5fc2127766bebd7501cb3e9b01c67436508b9a59daefd06b28a"
+    },
+    {
+      "path": "scripts/build_android_platform_jni.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "091dae2246fc6b541b7d5187a2b892793dc8d6813fd6c4c53216c0a271acdab4"
+    },
+    {
+      "path": "scripts/build_rust_cli_release.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "01c087961a6276b10c43e6a54e6c2124e9ea2e5e2a569df4cbccfd159f635667"
+    },
+    {
+      "path": "scripts/check-android-platform-jni-freshness.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "075cc447a7ec1592c8f4b9cc5cf623e82a01d5ed04e16f0a7e3de306c3bf47a2"
+    },
+    {
+      "path": "scripts/check-apple-platform-ffi-freshness.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "c7ec786e2801070489804ec1282862a3ad6376569c7a938e6f7378963ade579e"
+    },
+    {
+      "path": "scripts/check-claim-acir.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "e1f90cbe53d95d42c8adec8421f7992cbd82503953e502d585d68c4932245c33"
+    },
+    {
+      "path": "scripts/check-sealed-release-acir.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "b60f9df6ce2d9c740dd509fbdd9532198bd9151d980db4f0b176995af4183449"
+    },
+    {
+      "path": "scripts/check-sealed-release-qualification.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "a3afe0474a661e92a49296ccad073e7f509c31103f95f660554002f6d02c512d"
+    },
+    {
+      "path": "scripts/install-modern-ci-toolchain.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "6ea6e9434acc6aee408c5f1c627ef4c266e77db03f9d5e6551a908b0ea9b3048"
+    },
+    {
+      "path": "scripts/release-evidence.sh",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "cf7d11ce007e513e3f49e8123dfbeb6d27f6f391595bd6663df75e3fabdcac5c"
+    },
+    {
+      "path": "scripts/verify-sealed-qualification-report.mjs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "ea614a4bbcd72e987eb79f1ec2ebc7cd038207aa2859531b08f44fb17fcc88f6"
+    },
+    {
+      "path": "scripts/verify-sealed-qualification-report.test.mjs",
+      "role": "schema-owned release provenance production and validation",
+      "sha256": "e4cfc171fd6b6e11c8df375418a86a7e2d2831bb2055fc59f9a416ca8626571c"
+    },
+    {
+      "path": "buf.fixture.gen.yaml",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "1726f990b0be359086d83d56d11965820738fbcdca6a0c15b2eac37ce8810a71"
+    },
+    {
+      "path": "crates/proto/baselines/fixture-inventory-v1.binpb",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "84a003a72f857c52a1f99fd96292b107cfd09633178281dbc5102f641d52a56d"
+    },
+    {
+      "path": "crates/proto/proto/reallyme/zk/fixture/v1/inventory.proto",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "056bd71d8e733d0a77615702187dd32d1eb58ec9f9c3ccd78b819aa74315bda1"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/fixture_inventory.rs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "a536419152c76872eef1269bc52c827201b9d05f23f91636e9928d3c1b2f2a1a"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/fixture_inventory/tests.rs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "55b9c0f1853d31651153b6187aee1fd7a5d0a1f61c7392e3001397188b24086f"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/fixture/reallyme.zk.fixture.v1.inventory.__view.rs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "7628138f844c124fa3ad66467b272f9ea3089c5900e2aebe924879c328712b28"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/fixture/reallyme.zk.fixture.v1.inventory.rs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "42fe120229a8c945ffad066dee76fb8d1ad93aede5ce1cccd70fcecf4a19ad83"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/generated/fixture/reallyme.zk.fixture.v1.mod.rs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "6fbd16d7dda36aa209d5d877841485eaa70563360c974980d358126188ab353f"
+    },
+    {
+      "path": "gen/java/zk-fixture/reallyme/zk/fixture/v1/Inventory.java",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "718020840ae976d03a28b9a14f6059ce01508fd75eb9d3be021bff9b85f85f17"
+    },
+    {
+      "path": "packages/kotlin/android-native/build.gradle.kts",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "cbca3b4ddc70d67e0a0483630c7f93fe49ebbeab520324c42fc7eb17a65b836a"
+    },
+    {
+      "path": "packages/kotlin/demo-android/build.gradle.kts",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "4df4006bcdd6f7a140bd961ee72480dc9839f17cfb3ce25b18cb7efb32be3b95"
+    },
+    {
+      "path": "packages/kotlin/demo-android/src/main/kotlin/me/really/zk/demo/android/AndroidDemoCommonCredentialRootAssets.kt",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "9afbdc5ff44d6fef4f96e09f3a416525b12c81987c1ab661c544a004255c9980"
+    },
+    {
+      "path": "packages/kotlin/demo-android/src/main/kotlin/me/really/zk/demo/android/AndroidDemoPersonaCredentialEvidenceAssets.kt",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "4354a25ffe422c5c01595478cbbcedb34fbc38385aa4f5c275fcbad448ab544e"
+    },
+    {
+      "path": "packages/kotlin/demo-shared/build.gradle.kts",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "9b72278cbfd02ecf7afbb6e931ceb038e6f0bde80e9bbabb5c177103248dc0c3"
+    },
+    {
+      "path": "packages/kotlin/demo-shared/src/main/kotlin/me/really/zk/demo/shared/FixtureInventory.kt",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "5ada640b21492b3b1b04a59c9bd00d21c6cb8ee52757453ee42ac3c9212a8ed1"
+    },
+    {
+      "path": "packages/kotlin/demo-shared/src/test/kotlin/me/really/zk/demo/shared/FixtureInventoryTest.kt",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "e3c4b76c791bb97f0469a7942c6ab81adfe90850fbabf9cd707e4c62e0ba0f5b"
+    },
+    {
+      "path": "packages/swift/Examples/ReallyMeZKDemo/ReallyMeZKDemo/ReallyMeZKDemoCommonCredentialRootRunner.swift",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "f31cc1239084bc89028fe600887779b97c1f80b49015b1ed7bfa345d9d3b46f2"
+    },
+    {
+      "path": "packages/swift/Examples/ReallyMeZKDemo/ReallyMeZKDemo/ReallyMeZKDemoPersonaCredentialEvidenceRunner.swift",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "3b735efc6873421e46e4b604f9f1b4db9376c9f61bc3fb586979e07ac196c461"
+    },
+    {
+      "path": "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated/reallyme_zk_fixture_v1_inventory.pb.swift",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "6bf361ef26b9146af71bfa0cf456b7251c1346949e0e12ad786106958eca3098"
+    },
+    {
+      "path": "packages/swift/Sources/ReallyMeZKDemoSupport/FixtureInventory.swift",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "e5c6367406120ffb8ea19083e9b788e7b283e7f843a88336e6451f17f0a02946"
+    },
+    {
+      "path": "packages/swift/Tests/ReallyMeZKTests/FixtureInventoryTests.swift",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "584565212403e6b95e04d4411590f02becc67954e3cb4ed06555d2b1aee24e26"
+    },
+    {
+      "path": "scripts/check-common-credential-root-ci-artifacts.mjs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "3657ead2d74039e4a8ec91b801808a937cfc75b885b4077f37dcd66bc25abff0"
+    },
+    {
+      "path": "scripts/check-mobile-demo-fixture-pins.test.mjs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "1c93f8ca82a885a9f884b8c57f6e3a88578ef86f172696a659fad85a1b59bebb"
+    },
+    {
+      "path": "scripts/crate-build-cache.mjs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "645adfc00f30bb9e34925a9bd7d9a43dec2fda5f18b8c7b803d4855edaa662a1"
+    },
+    {
+      "path": "scripts/crate-build-cache.test.mjs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "3174fdcfcdfb621d7149d5cd1cfc6f9d541b9326e21e908f266513d39204a0fc"
+    },
+    {
+      "path": "scripts/generate-common-credential-root-stage-requests.py",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "65836cdf62bb50f3e27b7d97d02b57f23c022ffabb6ae151d17f43e27d916e46"
+    },
+    {
+      "path": "scripts/generate-persona-credential-evidence-mobile-sample-requests.py",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "cdbd8ba2b9c207c124c6a177fdf36bd7535cbecb11cd4297e2b3bb1afcf62c92"
+    },
+    {
+      "path": "scripts/normalize-zk-platform-generated-text.mjs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "39653227da4dc28e42b92e3b90d37abd197b85e29f5dcce1de63b52ed2eccc0d"
+    },
+    {
+      "path": "scripts/stage-demo-mobile-assets.mjs",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "25cc8e60b09f0b6c137822b207a3c58193fcf3f3f99d0c6b5898587bebd4a148"
+    },
+    {
+      "path": "vectors/common-credential-root-stage-requests-v1.inventory.binpb",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "ac0e3b4921525bf1209a2cb93b289265b3a7a1923f058449ab8c405f53d7dd46"
+    },
+    {
+      "path": "vectors/persona-credential-evidence-mobile-requests-v1/inventory.binpb",
+      "role": "protobuf fixture integrity and release validation",
+      "sha256": "c60869e2fe2e91ecb699ed23d805b9862db0b4fcc6b714a3ae33a5323789e553"
+    },
+    {
+      "path": ".gitignore",
+      "role": "repository-wide local-file exclusions",
+      "sha256": "29d1fb9ecf5da962e53d45f34debfa22245368ee7fa07795d62ab6b0bafe7f77"
+    },
+    {
+      "path": ".gitattributes",
+      "role": "source-export privacy exclusions",
+      "sha256": "e884051949315526aede83c84ea24d99c0d5730701f169896fbc68d259d3e854"
+    },
+    {
+      "path": ".githooks/pre-commit",
+      "role": "staged snapshot privacy hook",
+      "sha256": "bed73e9ae42ac625077096985064d463a1bb0ec4b684ee14b581fa25a7232a87"
+    },
+    {
+      "path": ".githooks/pre-push",
+      "role": "complete push ancestry privacy hook",
+      "sha256": "6cc75d2f0d429d77e1bc99b89d5026835702989fdada22e05f25931cfe53a166"
+    },
+    {
+      "path": "scripts/install-repository-hooks.sh",
+      "role": "non-destructive local hook installer",
+      "sha256": "890658eeef5b2fa6330f805cd120923af63eebc575732eaa9ae080a3d3b33d58"
+    },
+    {
+      "path": "scripts/repository_privacy.py",
+      "role": "Git snapshot and publication privacy enforcement",
+      "sha256": "182a0c1e07260a262ce5a90c0d3097570cba832d18dfba54a1fdc471a36cabc2"
+    },
+    {
+      "path": "scripts/check-repository-privacy.py",
+      "role": "privacy enforcement command boundary",
+      "sha256": "eafaa2497ce6a6db168719afec3c92b48b34277a92203027e3493c5f020a573f"
+    },
+    {
+      "path": "scripts/test_repository_privacy.py",
+      "role": "privacy enforcement regression tests",
+      "sha256": "1de61fa891286c71a9e49cd185062761d510cef33e38d155fc282e02c454b1d3"
+    },
+    {
+      "path": "scripts/repository-privacy.mjs",
+      "role": "publisher privacy enforcement adapter",
+      "sha256": "28f32c859e3fdf0601c049ab25ea860c30574aa575cb7bd52d0726e6a17b63f3"
+    },
+    {
+      "path": "scripts/repository-privacy.test.mjs",
+      "role": "publisher privacy adapter tests",
+      "sha256": "a9ccb68ba3e4e5ffcc53116559ac5933ee777d40481d050df37177336ac80971"
+    },
+    {
+      "path": ".github/workflows/repository-privacy.yml",
+      "role": "unconditional repository privacy workflow",
+      "sha256": "c67b5a91aa2ae8c87d270d6c723669cb3632bf3c157668148c13b46577a009aa"
+    },
+    {
+      "path": "packages/bbjs-provider/package.json",
+      "role": "public npm package privacy lifecycle",
+      "sha256": "39de4b926a1626dc4e8ed7b88911694dabb3fbd6a28825cf563e6f016fa4bce9"
+    },
+    {
+      "path": ".github/documentation-policy.json",
+      "role": "Maintained public documentation declarations",
+      "sha256": "09261286a70d531943d007c825dc6cfc3acf93193933bb2ab509ed9a3d39d886"
+    },
+    {
+      "path": "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
+      "role": "current Apple native build receipt",
+      "sha256": "37a07741db0d982b9f8a8700c7d6de508448aab16434f6763de38216c59dff79"
+    },
+    {
+      "path": "scripts/check-provider-manifest.mjs",
+      "role": "generated provider manifest admission adapter",
+      "sha256": "3a78052ec99567dc686b1b14e850a53ce2475b07ab1566dc73f50bbbf120a64b"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/provider_manifest.rs",
+      "role": "typed provider manifest policy",
+      "sha256": "5a38f508088b30670d88f6ab0c29fe87bf68366088aab2f31448274f222e6029"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/provider_manifest/tests.rs",
+      "role": "provider manifest admission tests",
+      "sha256": "cff8404ae9a5909a00689cef1bb51a604f8845280e20e4d3868d80e64c94b5a1"
+    },
+    {
+      "path": "scripts/build-rust-cli-release.test.mjs",
+      "role": "release CLI native backend admission test",
+      "sha256": "9091757c576799758798e7cb4fbdb0de22d50dafe681e17a19605fc4d60cf678"
+    },
+    {
+      "path": "scripts/build_barretenberg_source.py",
+      "role": "native backend source reproduction and qualification",
+      "sha256": "7547c680fd23006a5c3006f5b7707298ffe5bf61d98ba77bdbef6f097ef2330c"
+    },
+    {
+      "path": "scripts/install_barretenberg_native.py",
+      "role": "native package identity and HTTP dependency admission",
+      "sha256": "01b979e81dad8a30bb75d8b8ee369c3f7eebd56b86836a7e5f45012892d86170"
+    },
+    {
+      "path": "scripts/audit-native-dependencies.py",
+      "role": "effective native dependency advisory gate",
+      "sha256": "87e870e2af86d041e734c9357fecb5326cf988d8af4ce6a328b08475ad931fd3"
+    },
+    {
+      "path": "scripts/test_native_package_admission.py",
+      "role": "native package privacy and corruption tests",
+      "sha256": "fe4598bbb598833d6830b1415c050d71e7d345227ba12d3daea35d4d8c2a509c"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/barretenberg_source.rs",
+      "role": "schema-owned native source recipe validation",
+      "sha256": "a64b9f7996aabf65e291bba38ec251ea458dcbea81bca4efb09cc02ac4cfa103"
+    },
+    {
+      "path": "crates/release-process/src/release_evidence/barretenberg_source/tests.rs",
+      "role": "native source recipe and receipt regression tests",
+      "sha256": "2637b546b56253f75deec44ce9911c8ee6ed0f3c5742e262f7cb79451345c7b7"
+    },
+    {
+      "path": "buf.toolchain.gen.yaml",
+      "role": "native admission protobuf generator configuration",
+      "sha256": "9bd83cd79e1f0f4d8c770dac19e92e57619e8775a6be5155fc2f44d0d9addba0"
+    },
+    {
+      "path": "crates/proto/proto/reallyme/zk/v1/adapter.proto",
+      "role": "canonical adapter failure reasons",
+      "sha256": "62b7aa80b8b6bfda44cc857860bd0d97d6b7c85ecab87703b7d4516be3694810"
+    },
+    {
+      "path": "crates/proto/proto/reallyme/zk/toolchain/v1/catalog.proto",
+      "role": "native toolchain admission schema",
+      "sha256": "aaa413f4c3d4f1f88be8b3eda3cf0f6dddfcc648761a101a73950bb3a78555fb"
+    },
+    {
+      "path": "crates/proto/baselines/toolchain-admission-v1.binpb",
+      "role": "native toolchain compatibility baseline",
+      "sha256": "607d7641c64e393638d7c8807d929746cda7f434b8a8193ca1d829ace99d2ea9"
+    },
+    {
+      "path": "crates/backend-bb/build_support/catalog.rs",
+      "role": "shared generated catalog admission",
+      "sha256": "f5efc31f4f86e94ace0d2e0c50b1260fce914f49419525f2dd97483589e1cd2f"
+    },
+    {
+      "path": "crates/backend-bb/build_support/catalog_json.rs",
+      "role": "duplicate catalog key rejection",
+      "sha256": "562c1201705da0e0ea23d67b792085991219a13c16823ba2e4db1540edc27592"
+    },
+    {
+      "path": "crates/proto-codec/src/platform_context.rs",
+      "role": "canonical initialization decoder",
+      "sha256": "630ae4cf3950d6b9059ca7fd6546e7fd02ce9a5ebb965a1b6073490a1c0e63ef"
+    },
+    {
+      "path": "crates/proto-codec/src/platform_context/tests.rs",
+      "role": "initialization contract negative coverage",
+      "sha256": "53c28baee2c39c65c0b9e0371ca5d6ff76833465612fdf3c72e23782463743bf"
+    },
+    {
+      "path": "crates/proto-codec/src/platform_abi/status_codes.rs",
+      "role": "protobuf-derived ABI failure values",
+      "sha256": "594c172dffe2e440f20a2a54a9fb5897117ea4c1a52bdb1449e49979bd0b1152"
+    },
+    {
+      "path": "scripts/generate-platform-projections.mjs",
+      "role": "schema-derived native and JS projections",
+      "sha256": "ca13a7ffc139c05a547f4b4eed06d9528b05ad25376cdef2c2fd0b6c8650154d"
+    },
+    {
+      "path": "scripts/platform-contract-policy.mjs",
+      "role": "shared platform contract enforcement",
+      "sha256": "6d6ede5f719ffb019d571d65183590990d7ce449b4ad78033a80fec0e20f4cfb"
+    },
+    {
+      "path": "scripts/platform-contract-policy.test.mjs",
+      "role": "shared platform contract regression tests",
+      "sha256": "885b3167bdf2e406cb2d7a1689f26b5881fe97a5141298d3e0a5d3fc5f72e203"
+    },
+    {
+      "path": "scripts/toolchain-catalog.mjs",
+      "role": "JavaScript catalog admission adapter",
+      "sha256": "2462462991e274952551d82af84020d9bc25c3d3a963129a5359319dcd5a0258"
+    },
+    {
+      "path": "scripts/toolchain_catalog.py",
+      "role": "Python catalog admission adapter",
+      "sha256": "9dc824720e02495ef808d82d2b28581f448d229f32b8dec582523a8210e48915"
+    },
+    {
+      "path": "scripts/build-host-protocol-jni.sh",
+      "role": "shared Rust protocol validation for JVM tests",
+      "sha256": "b529694b41260a4810d024455a2f4ab58298faab294216d4fc3f69923921f147"
+    },
+    {
+      "path": "packages/kotlin/native/jni/protocol_exchange_jni.h",
+      "role": "trusted shared exchange validation JNI",
+      "sha256": "f3244b59020c2a784aa0e4020fe19d51b682e74508b0da489d7037d5a912cca6"
+    },
+    {
+      "path": "packages/bbjs-provider/src/generated/failures.mjs",
+      "role": "protobuf-derived JS failure mapping",
+      "sha256": "27e19e46c879faad15b214007d58ceb2444bbd20c33faa061b9c7ef492a4d24a"
+    },
+    {
+      "path": "packages/bbjs-provider/src/generated/failures.d.mts",
+      "role": "protobuf-derived JS failure declarations",
+      "sha256": "c5f1911aa0f653c755779f1573503e6adacddd953e0207f8c85ba7dbc7ce6651"
+    },
+    {
+      "path": "crates/release-process/tests/toolchain_catalog.rs",
+      "role": "catalog schema and admission regression tests",
+      "sha256": "4f25bc508b2237c830ddf263f83cd5d23c0b126f2b58d3a95edbb472c770ef56"
+    },
+    {
+      "path": "packages/swift/Sources/ReallyMeZK/ReallyMeZKNativeProvider.swift",
+      "role": "canonical platform contract implementation",
+      "sha256": "6f7a9f81ddb2a532ac054d1ddd8462267fdcdabf46258fc20bfb323438daa061"
+    },
+    {
+      "path": "packages/kotlin/src/main/kotlin/me/really/zk/ReallyMeZkNativeTransport.kt",
+      "role": "canonical platform contract implementation",
+      "sha256": "c7c6fa5344668b6c5abf005225d0ff2aa1f701bee2c3599acacd9e54710b598f"
+    },
+    {
+      "path": "crates/backend-bb/build.rs",
+      "role": "canonical platform contract implementation",
+      "sha256": "b227683045fb4fa2888452e7c92655b1dab96fb9a204f41f470b9208d9d256df"
+    },
+    {
+      "path": "packages/kotlin/build.gradle.kts",
+      "role": "canonical platform contract implementation",
+      "sha256": "74cd7d75f8a7a80143d56265c46ea948905823ad08b5d80461b66794606304ce"
+    },
+    {
+      "path": "crates/proto-codec/src/platform_abi.rs",
+      "role": "native request admission and exchange validation",
+      "sha256": "67b13e32d1ab1d9c5e8698487dd7980fa7319f8c456b5806a52491ad169d55ba"
+    },
+    {
+      "path": "crates/proto-codec/src/exchange.rs",
+      "role": "shared Rust protocol validation",
+      "sha256": "5327c613970ef3acc538794428bc0b20bd0258f522891f296456953e8449e302"
+    },
+    {
+      "path": "crates/proto-codec/include/reallyme_zk_platform_abi.h",
+      "role": "schema-derived native ABI constants and functions",
+      "sha256": "f678b45713a37d5f06435c559e7b93e320bc4bdb76c12189be5cc5bfcde25493"
+    },
+    {
+      "path": "packages/kotlin/src/main/kotlin/me/really/zk/ReallyMeZkNativeBridge.kt",
+      "role": "generated Kotlin configuration adapter",
+      "sha256": "ee6bd784e42acf6a7044f52d66f5a3b0a60c7e37fc8112a871f86ca516e447bb"
+    },
+    {
+      "path": "packages/kotlin/native/jni/reallyme_zk_platform_jni.cc",
+      "role": "native JVM adapter",
+      "sha256": "26cc993c44ba61cc1fce013a82420d997a94a106320677555b564257678b40a3"
+    },
+    {
+      "path": "packages/swift/Sources/ReallyMeZKPlatformNative/ReallyMeZKPlatformNative.swift",
+      "role": "generated Swift configuration adapter",
+      "sha256": "7988dd7de122fdee2c46867302e2d6d0a685de4b5a1200abb991087688d823c2"
+    },
+    {
+      "path": "crates/proto-codec/tests/support/contract_fixture.rs",
+      "role": "shared contract fixture qualification",
+      "sha256": "a61d9d126013b450025c8fbbbd701e82ac8706b097bf832516d5855d7b779c0e"
+    },
+    {
+      "path": "crates/proto-codec/tests/verification_vector_tests/client_fixtures.rs",
+      "role": "cross-language contract fixtures",
+      "sha256": "8ccae6c7a6589605d3b3ec9bab99529104f2b05a1c26243f3f05e6c8e5eaa031"
+    },
+    {
+      "path": "crates/proto-codec/src/persona_credential_evidence_presentation/tests/sdk_contracts.rs",
+      "role": "cross-language evidence fixtures",
+      "sha256": "81b134340980f7e752982efc56cd4859fbf0b359a537a921b5e4ca52337bc19a"
+    },
+    {
+      "path": "packages/kotlin/src/test/kotlin/me/really/zk/NativeContractFixtures.kt",
+      "role": "Kotlin contract fixture projection",
+      "sha256": "0687a1a23a635a53feba71def6454a0b11e4e11433381637ec04dd6320a7a773"
+    },
+    {
+      "path": "packages/kotlin/src/test/kotlin/me/really/zk/ReallyMeZkProtocolAdmissionTest.kt",
+      "role": "Kotlin native admission regression tests",
+      "sha256": "4bcc2f673c301f8bc0591bdebad9ce17e43aefe4970838076d3bbbaad1e64c55"
+    },
+    {
+      "path": "packages/swift/Tests/ReallyMeZKTests/NativeContractFixtures.swift",
+      "role": "Swift contract fixture projection",
+      "sha256": "a471bef35c3a2afc70742fab1b87bf03dfc20d7f310825b8d87b79fccba09aa3"
+    },
+    {
+      "path": "crates/proto-codec/src/exchange/admission.rs",
+      "role": "shared Rust production admission",
+      "sha256": "4a9932de1633846e5f6137fd5875155ca17363fd71f1802ae327727526be2ab2"
+    },
+    {
+      "path": ".github/dependabot.yml",
+      "role": "dependency update automation",
+      "sha256": "2581cc989f7a414a546baa81648d711402e96a63d4693c11879331e576aff3c0"
+    },
+    {
+      "path": "scripts/check-spdx-headers.test.mjs",
+      "role": "managed configuration SPDX regression checks",
+      "sha256": "d91e5175e41bea5c76298160bfb1e3132cac60a1ccf0fc86d0cfe6a818191019"
     }
   ],
   "requiredFragments": [
@@ -454,7 +1194,7 @@
       "contains": [
         "RELEASE_READINESS_CORE_URL",
         "assertReallyMeReleasePackagePolicy",
-        "releaseReadinessVersion = \"0.9.5\"",
+        "releaseReadinessVersion = \"0.9.12\"",
         "scripts/check-release-readiness-policy-lock.mjs",
         "scripts/check-platform-facade-pins.mjs",
         "scripts/check-platform-facade-pins.test.mjs",
@@ -485,7 +1225,7 @@
       "contains": [
         "release-readiness-policy.lock.json",
         "scripts/check-release-readiness-policy-lock.mjs",
-        "node scripts/check_release_readiness.mjs --policy-only"
+        "node .release-readiness/scripts/run-consumer-check.mjs"
       ]
     },
     {
@@ -493,7 +1233,7 @@
       "contains": [
         "--check-release crates preflight",
         "name: Record verified CI",
-        "node scripts/check_release_readiness.mjs --policy-only",
+        "node .release-readiness/scripts/run-consumer-check.mjs",
         "subject-path: release-attestation/crates-preflight.json",
         "subject-path: reviewed-crates/*.crate"
       ]
@@ -526,7 +1266,7 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "contains": [
-        "55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f",
+        "6846528ed9ada3f1d2a0d34004b01e9a8dcf053d",
         "node .release-readiness/scripts/run-consumer-check.mjs",
         "verified_sha:"
       ]
@@ -565,6 +1305,84 @@
         "strategy: all",
         "borrowed_views_only_in=.",
         "deny_view_json=.reallyme.zk.v1.ZkWitness"
+      ]
+    },
+    {
+      "path": "scripts/check-proto-breaking.sh",
+      "contains": [
+        "reallyme-zk-v1.binpb",
+        "release-evidence-v1.binpb",
+        "buf breaking --against",
+        "buf build",
+        "fixture-inventory-v1.binpb"
+      ]
+    },
+    {
+      "path": ".github/workflows/rust-ci.yml",
+      "contains": [
+        "python3 scripts/check-repository-privacy.py --ci"
+      ]
+    },
+    {
+      "path": ".github/workflows/repository-privacy.yml",
+      "contains": [
+        "name: Reject excluded files and history"
+      ]
+    },
+    {
+      "path": "scripts/publish_github_release.mjs",
+      "contains": [
+        "checkPrivacy = assertPublicationAllowed"
+      ]
+    },
+    {
+      "path": "scripts/publish-crates-in-order.mjs",
+      "contains": [
+        "assertPublicationAllowed([reviewedCrateDirectory])"
+      ]
+    },
+    {
+      "path": "packages/bbjs-provider/package.json",
+      "contains": [
+        "\"prepack\": \"python3 ../../scripts/check-repository-privacy.py --npm-package\""
+      ]
+    },
+    {
+      "path": "scripts/generate-zk-platform-protos.sh",
+      "contains": [
+        "--template buf.toolchain.gen.yaml"
+      ]
+    },
+    {
+      "path": "scripts/check-proto-first-boundaries.mjs",
+      "contains": [
+        "platformContractFailures"
+      ]
+    },
+    {
+      "path": "packages/swift/Sources/ReallyMeZK/ReallyMeZKNativeProvider.swift",
+      "contains": [
+        "reallyme_zk_platform_validate_exchange(",
+        "reallyme_zk_platform_validate_request("
+      ]
+    },
+    {
+      "path": "packages/kotlin/src/main/kotlin/me/really/zk/ReallyMeZkNativeTransport.kt",
+      "contains": [
+        "JniReallyMeZkPlatformNativeBridge.validateExchange(",
+        "JniReallyMeZkPlatformNativeBridge.validateRequest("
+      ]
+    },
+    {
+      "path": "crates/backend-bb/build.rs",
+      "contains": [
+        "catalog::decode(&bytes)"
+      ]
+    },
+    {
+      "path": "packages/kotlin/build.gradle.kts",
+      "contains": [
+        "buildHostProtocolJni"
       ]
     }
   ]

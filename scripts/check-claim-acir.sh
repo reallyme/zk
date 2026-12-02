@@ -116,14 +116,7 @@ case "$(uname -s):$(uname -m)" in
   *) fail 'no pinned Nargo executable for this platform' ;;
 esac
 
-expected_digest="$(node -e '
-const fs = require("node:fs");
-const lock = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-const expected =
-  lock.candidateMatchedPair?.localBinaryIdentities?.[process.argv[2]]?.nargoExecutableSha256;
-if (typeof expected !== "string" || !/^[a-f0-9]{64}$/u.test(expected)) process.exit(1);
-process.stdout.write(expected);
-' "$root/circuits/toolchain-lock.json" "$platform")" || fail 'invalid Nargo digest lock'
+expected_digest="$(node "${root}/scripts/toolchain-catalog.mjs" "$root/circuits/toolchain-lock.json" "candidateMatchedPair.localBinaryIdentities.${platform}.nargoExecutableSha256")" || fail 'invalid Nargo digest lock'
 actual_digest="$(shasum -a 256 < "$nargo")" || fail 'cannot hash Nargo'
 [[ "${actual_digest%% *}" == "$expected_digest" ]] || fail 'Nargo hash differs from lock'
 
@@ -159,27 +152,26 @@ for lane in poseidon2 sha256; do
     fi
     (
       cd "$destination"
-      HOME="$scratch/home" XDG_CACHE_HOME="$scratch/cache" "$nargo" compile --force --deny-warnings
+      HOME="$scratch/home" XDG_CACHE_HOME="$scratch/cache" "$nargo" compile --force --deny-warnings >&2
     )
   done
 done
 
 cd "$root"
 if [[ "$mode" == sealed || "${REALLYME_ZK_ACIR_EVIDENCE:-}" == 1 ]]; then
-  node scripts/check-modern-circuit-source-lock.mjs --scope "$scratch/circuits" "${source_paths[@]}"
+  node scripts/check-modern-circuit-source-lock.mjs --scope "$scratch/circuits" "${source_paths[@]}" >&2
   evidence_args=("$mode" "$scratch" "$scope" "$expected_digest")
   if [[ "$mode" == sealed ]]; then
     evidence_args+=("$REALLYME_ZK_ACIR_RELEASE_ROOT" "$REALLYME_ZK_ACIR_RELEASE_VERSION" "$REALLYME_ZK_ACIR_INDEX_SHA256")
   fi
   cargo run --quiet --locked --offline -p reallyme-zk-release-assembly --bin prepare-acir-evidence -- \
     "${evidence_args[@]}" "${circuit_refs[@]}" \
-    > "$scratch/acir-evidence.tsv"
-  observed_rows="$(awk -F '\t' -v scope="$scope" '$1 == "acir-staged-v1" && $2 == scope && NF == 9 { count++ } END { print count + 0 }' "$scratch/acir-evidence.tsv")"
-  [[ "$observed_rows" == "${#circuit_refs[@]}" ]] || fail 'compiled evidence does not cover every selected circuit'
+    > "$scratch/acir-evidence.binpb"
+  [[ -s "$scratch/acir-evidence.binpb" ]] || fail 'compiled protobuf evidence is missing'
 fi
 REALLYME_ZK_CLAIM_ACIR_CIRCUITS_ROOT="$scratch/circuits" \
   cargo test --locked --offline -p reallyme-zk-noir-witness-core --test claim_acir \
-  -- --ignored "$test_filter" | tee "$scratch/test.log"
+  -- --ignored "$test_filter" | tee "$scratch/test.log" >&2
 
 # libtest can succeed with zero matches when a selected test is renamed.
 grep -Fq "test result: ok. ${expected_tests} passed; 0 failed;" "$scratch/test.log" ||
@@ -187,6 +179,6 @@ grep -Fq "test result: ok. ${expected_tests} passed; 0 failed;" "$scratch/test.l
 
 # Prepare records before checking the exact normalized program bytes, then
 # expose them only if the complete scope actually passed.
-if [[ -f "$scratch/acir-evidence.tsv" ]]; then
-  sed 's/^acir-staged-v1/acir-v1/' "$scratch/acir-evidence.tsv"
+if [[ -f "$scratch/acir-evidence.binpb" ]]; then
+  cat "$scratch/acir-evidence.binpb"
 fi

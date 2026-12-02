@@ -12,7 +12,7 @@ import Testing
 struct ReallyMeZKCommonCredentialRootRequestTests {
   @Test
   func admitsCanonicalNineSlotShapeWithoutRenderingPrivatePolicy() throws {
-    let (presentation, policy) = makeCommonCredentialRootInput()
+    let (presentation, policy) = try makeCommonCredentialRootInput()
     let request = try ReallyMeZKCommonCredentialRootVerifyRequest(
       mode: .privatePersona,
       presentation: presentation,
@@ -25,8 +25,8 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
   }
 
   @Test
-  func rejectsReorderedProofSlots() {
-    var (presentation, policy) = makeCommonCredentialRootInput()
+  func rejectsReorderedProofSlots() throws {
+    var (presentation, policy) = try makeCommonCredentialRootInput()
     presentation.proofs.swapAt(2, 3)
 
     #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
@@ -39,8 +39,8 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
   }
 
   @Test
-  func rejectsVerifierBindingMismatch() {
-    let (presentation, originalPolicy) = makeCommonCredentialRootInput()
+  func rejectsVerifierBindingMismatch() throws {
+    let (presentation, originalPolicy) = try makeCommonCredentialRootInput()
     var policy = originalPolicy
     policy.challenge = Data(repeating: 9, count: 32)
 
@@ -54,8 +54,8 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
   }
 
   @Test
-  func rejectsOversizedProofBeforeNativeDispatch() {
-    var (presentation, policy) = makeCommonCredentialRootInput()
+  func rejectsOversizedProofBeforeNativeDispatch() throws {
+    var (presentation, policy) = try makeCommonCredentialRootInput()
     presentation.proofs[0].proof = Data(repeating: 1, count: 256 * 1_024 + 1)
 
     #expect(throws: ReallyMeZKError.providerRejected(.proofRejected)) {
@@ -69,7 +69,7 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
 
   @Test
   func nativeProviderAdmitsOnlyNineProofVerificationResult() async throws {
-    let (presentation, policy) = makeCommonCredentialRootInput()
+    let (presentation, policy) = try makeCommonCredentialRootInput()
     let request = try ReallyMeZKCommonCredentialRootVerifyRequest(
       mode: .privatePersona,
       presentation: presentation,
@@ -87,7 +87,7 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
 
   @Test
   func nativeProviderRejectsIncompleteVerificationResult() async throws {
-    let (presentation, policy) = makeCommonCredentialRootInput()
+    let (presentation, policy) = try makeCommonCredentialRootInput()
     let request = try ReallyMeZKCommonCredentialRootVerifyRequest(
       mode: .privatePersona,
       presentation: presentation,
@@ -96,14 +96,14 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
     let transport = RecordingNativeTransport(commonCredentialRootVerifiedProofCount: 8)
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
 
-    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.internalFailure)) {
       _ = try await provider.verifyCommonCredentialRoot(request: request)
     }
   }
 
   @Test
-  func rejectsMissingIssuerStatusPolicyBeforeNativeDispatch() {
-    let (presentation, originalPolicy) = makeCommonCredentialRootInput()
+  func rejectsMissingIssuerStatusPolicyBeforeNativeDispatch() throws {
+    let (presentation, originalPolicy) = try makeCommonCredentialRootInput()
     var policy = originalPolicy
     policy.issuerStatus.removeLast()
 
@@ -117,8 +117,8 @@ struct ReallyMeZKCommonCredentialRootRequestTests {
   }
 
   @Test
-  func rejectsMalformedIssuerStatusPolicyBeforeNativeDispatch() {
-    let (presentation, originalPolicy) = makeCommonCredentialRootInput()
+  func rejectsMalformedIssuerStatusPolicyBeforeNativeDispatch() throws {
+    let (presentation, originalPolicy) = try makeCommonCredentialRootInput()
     var policy = originalPolicy
     policy.issuerStatus[0].listID = Data()
 
@@ -369,70 +369,10 @@ private func commonCredentialRootStageOperation()
   return operation
 }
 
-private func makeCommonCredentialRootInput() -> (
+private func makeCommonCredentialRootInput() throws -> (
   Reallyme_Zk_V1_ZkCommonCredentialRootPresentation,
   Reallyme_Zk_V1_ZkCommonCredentialRootJoinPolicy
 ) {
-  let digest = Data(repeating: 1, count: 32)
-  let slots = commonCredentialRootProofSlots
-  var presentation = Reallyme_Zk_V1_ZkCommonCredentialRootPresentation()
-  presentation.personaMode = .privatePersonaV1
-  presentation.credentialHashAlgorithm = .sha256
-  presentation.proofSuite = .barretenbergUltraHonkKeccakZkNoIpa
-  presentation.sessionBinding.nonceHash = digest
-  presentation.sessionBinding.audienceHash = digest
-  presentation.sessionBinding.transactionDataHash = digest
-  presentation.proofs = slots.map { slot in
-    var circuitRef = Reallyme_Zk_V1_ZkCircuitRef()
-    circuitRef.credentialHashAlgorithm = .sha256
-    circuitRef.family = .commonCredentialRootV1
-    circuitRef.stage = .rootAttestation
-    circuitRef.circuitRevision = 1
-
-    var inputs = Reallyme_Zk_V1_ZkCommonCredentialRootRawPublicInputs()
-    inputs.personaMode = .privatePersonaV1
-    inputs.slot = slot
-    inputs.circuitRef = circuitRef
-    inputs.rawFields = Data(repeating: 0, count: 32)
-
-    var proof = Reallyme_Zk_V1_ZkCommonCredentialRootRawProofPackage()
-    proof.personaMode = .privatePersonaV1
-    proof.slot = slot
-    proof.circuitRef = circuitRef
-    proof.publicInputs = inputs
-    proof.proof = Data([1])
-    proof.proofSuite = .barretenbergUltraHonkKeccakZkNoIpa
-    proof.artifactSetIdentitySha256.value = digest
-    return proof
-  }
-
-  var signer = Reallyme_Zk_V1_ZkP256PublicKey()
-  signer.x = digest
-  signer.y = digest
-  var policy = Reallyme_Zk_V1_ZkCommonCredentialRootJoinPolicy()
-  policy.challenge = digest
-  policy.audienceHash = digest
-  policy.transactionDataHash = digest
-  policy.requestTimeUnix = 1
-  policy.attestationSigner = signer
-  policy.assurancePolicyID = digest
-  policy.statusRoot = digest
-  policy.claims = (0..<2).map { _ in
-    var claim = Reallyme_Zk_V1_ZkCommonCredentialRootClaimExpectation()
-    claim.issuer = signer
-    claim.claimNameHash = digest
-    claim.claimValue = Data([1])
-    claim.claimValueLength = 1
-    return claim
-  }
-  policy.issuerStatus = (0..<2).map { _ in
-    var status = Reallyme_Zk_V1_ZkCommonCredentialRootIssuerStatusExpectation()
-    status.root = digest
-    status.length = 1
-    status.listID = digest
-    status.urlHash = digest
-    status.purpose = .revocation
-    return status
-  }
-  return (presentation, policy)
+  let operation = try NativeContractFixtures.commonRoot()
+  return (operation.presentation, operation.joinPolicy)
 }

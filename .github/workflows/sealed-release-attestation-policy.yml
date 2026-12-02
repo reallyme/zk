@@ -60,14 +60,25 @@ jobs:
           persist-credentials: false
 
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
       - name: Install release Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
+
+      - name: Checkout release-readiness runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reallyme/release-readiness
+          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
+          path: .release-readiness
+          persist-credentials: false
+
+      - name: Build schema-owned release evidence codec
+        run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
 
       - name: Check locked release-readiness policy
-        run: node scripts/check_release_readiness.mjs --policy-only
+        run: node .release-readiness/scripts/run-consumer-check.mjs

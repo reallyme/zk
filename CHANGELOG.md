@@ -1,12 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+- Migrate the shared sample fixture inventories to a protobuf contract with
+  bounded Swift and Kotlin validation, preserving every existing request byte.
+- Reuse isolated archive build caches by complete archive-wave identity while
+  retaining package inventory, offline compilation, and dry-run publication checks.
+
+- Define sealed qualification and native build provenance in private protobuf
+  contracts, with canonical binary validation and complete evidence reconciliation.
+  New releases require fresh qualification and native receipts; historical artifacts
+  remain immutable.
 
 - The optional `stack-error` adapter returns `ZkStackError` projections.
   Callers map the projected fields into their host's generated
   `IdentityStackError` using the same domain, reason, and correlation values.
-- Adopt Release Readiness 0.9.5 and Rust 1.100.0 for release checks. Public Rust
-  packages continue to declare Rust 1.99 as their minimum supported version.
+- Align the five public Rust crates and Swift/Kotlin SDKs at `0.4.0`.
+- Adopt Release Readiness 0.9.12, ReallyMe Crypto 0.5.1 and Codec 0.4.7, and
+  ReallyMe Buffa 0.1.3. Public Rust packages now require Rust 1.100.
+- Update Gradle to 9.9.3 and Android Gradle plugin to 9.5.3; align
+  SwiftProtobuf generation and runtime on 1.41.0.
+- Run the formal verification suite through manual GitHub Actions dispatch.
+  Automatic Required CI retains source, circuit, SDK, dependency, and fuzz checks.
+- Define crate preflight attestations and publication ledgers in protobuf, with
+  generated Buffa owners and strict record validation. Existing in-flight
+  releases require a fresh preflight; published artifacts remain immutable.
+- Restrict public proto archives to the runtime schemas, pin a separate
+  compatibility descriptor for private release records, and extend serialization
+  boundary checks to handwritten Serde records.
 
 ## 0.3.2
 

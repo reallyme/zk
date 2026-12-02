@@ -4,6 +4,7 @@
 
 import CryptoKit
 import Foundation
+import ReallyMeZKDemoSupport
 import ReallyMeZKKit
 import ReallyMeZKPlatformNative
 import ReallyMeZkProtoGenerated
@@ -21,7 +22,7 @@ struct PersonaCredentialEvidenceSampleProofs: Sendable {
 
 enum ReallyMeZKDemoPersonaCredentialEvidenceRunner {
   private static let expectedManifestSha256 =
-    "83d1a4fea99dc405936b99e42af80452c22df2141bef48761931dc47346e6df8"
+    "c60869e2fe2e91ecb699ed23d805b9862db0b4fcc6b714a3ae33a5323789e553"
   private static let maxManifestBytes = 2 * 1_024
   private static let maxRequestBytes = 1_024 * 1_024
   private static let joinedFieldBytes = 194 * 32
@@ -175,17 +176,12 @@ enum ReallyMeZKDemoPersonaCredentialEvidenceRunner {
   {
     guard
       let url = bundle.url(
-        forResource: "sha256", withExtension: "tsv",
+        forResource: "inventory", withExtension: "binpb",
         subdirectory: "zk_demo/persona-credential-evidence-mobile-requests-v1"
       ), let bytes = try? Data(contentsOf: url),
       bytes.count <= maxManifestBytes,
-      digestHex(bytes) == expectedManifestSha256,
-      let contents = String(data: bytes, encoding: .utf8)
+      digestHex(bytes) == expectedManifestSha256
     else { throw .malformedFixture }
-    let lines = contents.split(separator: "\n")
-    guard lines.count == 21, lines.first == "filename\tsha256" else {
-      throw .malformedFixture
-    }
     var expected = Set<String>()
     for lane in ["sha256", "poseidon2"] {
       for mode in ["public", "private"] {
@@ -194,16 +190,9 @@ enum ReallyMeZKDemoPersonaCredentialEvidenceRunner {
         }
       }
     }
-    var digests = [String: String]()
-    for line in lines.dropFirst() {
-      let fields = line.split(separator: "\t")
-      guard fields.count == 2, expected.remove(String(fields[0])) != nil,
-        fields[1].count == 64, fields[1].allSatisfy(\.isHexDigit)
-      else { throw .malformedFixture }
-      digests[String(fields[0])] = String(fields[1])
+    do { return try ZKFixtureInventoryCodec.decode(bytes, expectedFiles: expected) } catch {
+      throw .malformedFixture
     }
-    guard expected.isEmpty else { throw .malformedFixture }
-    return digests
   }
 
   private static func sampleRequest(

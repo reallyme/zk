@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const paths = [
   "crates/noir-witness-core/tests/circuit_boundary_contracts.rs",
+  "packages/bbjs-provider/test/identity-wasm-release.test.mjs",
+  "packages/kotlin/src/test/kotlin/me/really/zk/ReallyMeZkNativeReleaseVectorTest.kt",
+  "packages/swift/Tests/ReallyMeZKTests/ReallyMeZKNativeReleaseVectorTests.swift",
   "packages/swift/Tests/ReallyMeZKTests/ReallyMeZKNativeTransportTestSupport.swift",
   "packages/swift/Tests/ReallyMeZKTests/ReallyMeZKStatusQualifiedClaimBundleTests.swift",
   "scripts/check-mobile-demo-fixture-pins.test.mjs",
@@ -20,6 +23,8 @@ const paths = [
   "scripts/stage-demo-mobile-assets.mjs",
   "scripts/proto-hardening/zk-scalar-policy.mjs",
   "scripts/test-claim-family-fixed-depth.py",
+  "scripts/verify-sealed-qualification-report.mjs",
+  "scripts/verify-sealed-qualification-report.test.mjs",
 ];
 
 class ScannerPolicyError extends Error {

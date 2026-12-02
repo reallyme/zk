@@ -13,12 +13,12 @@ LOCAL_ARTIFACT_ROOT="${REALLYME_ZK_LOCAL_ARTIFACT_ROOT:-${ROOT}/build/native}"
 PLATFORM_FFI_DIR="${PLATFORM_FFI_DIR:-${LOCAL_ARTIFACT_ROOT}/android-platform-ffi/arm64-v8a}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-${LOCAL_ARTIFACT_ROOT}/android-platform-jni}"
 OUTPUT_DIR="${OUTPUT_DIR:-${OUTPUT_ROOT}/arm64-v8a}"
-METADATA_PATH="${METADATA_PATH:-${OUTPUT_ROOT}/ReallyMeZKPlatformJNI.build.tsv}"
+METADATA_PATH="${METADATA_PATH:-${OUTPUT_ROOT}/ReallyMeZKPlatformJNI.build.binpb}"
 JNI_SOURCE="${ROOT}/packages/kotlin/native/jni/reallyme_zk_platform_jni.cc"
 JNI_EXPORTS="${ROOT}/packages/kotlin/native/jni/reallyme_zk_platform_jni.map"
 PLATFORM_ARCHIVE="${PLATFORM_FFI_DIR}/libreallyme_zk_platform_ffi.a"
 PLATFORM_LIBDEFLATE="${PLATFORM_FFI_DIR}/libdeflate.a"
-PLATFORM_METADATA="${PLATFORM_FFI_DIR}/ReallyMeZKPlatformFFI.build.tsv"
+PLATFORM_METADATA="${PLATFORM_FFI_DIR}/ReallyMeZKPlatformFFI.build.binpb"
 PLATFORM_HEADER_DIR="${PLATFORM_FFI_DIR}"
 PLATFORM_HEADER="${PLATFORM_HEADER_DIR}/reallyme_zk_platform_abi.h"
 SOURCE_CLOSURE_SCRIPT="${ROOT}/scripts/android-platform-jni-source-closure.sh"
@@ -38,19 +38,13 @@ source_closure_sha256() {
 
 write_metadata() {
   mkdir -p "$(dirname "${METADATA_PATH}")"
-  {
-    printf 'key\tvalue\n'
-    printf 'format\tandroid-platform-jni-v1\n'
-    printf 'source_closure_sha256\t%s\n' "$(source_closure_sha256)"
-    printf 'platform_archive_sha256\t%s\n' "$(sha256_file "${PLATFORM_ARCHIVE}")"
-    printf 'platform_libdeflate_sha256\t%s\n' "$(sha256_file "${PLATFORM_LIBDEFLATE}")"
-    printf 'platform_header_sha256\t%s\n' "$(sha256_file "${PLATFORM_HEADER}")"
-    printf 'platform_metadata_sha256\t%s\n' "$(sha256_file "${PLATFORM_METADATA}")"
-    printf 'jni_source_sha256\t%s\n' "$(sha256_file "${JNI_SOURCE}")"
-    printf 'jni_exports_sha256\t%s\n' "$(sha256_file "${JNI_EXPORTS}")"
-    printf 'jni_library_sha256\t%s\n' "$(sha256_file "${OUTPUT_DIR}/libreallyme_zk_platform_jni.so")"
-    printf 'libcxx_shared_sha256\t%s\n' "$(sha256_file "${OUTPUT_DIR}/libc++_shared.so")"
-  } >"${METADATA_PATH}"
+  "${ROOT}/scripts/release-evidence.sh" native-build-create android-jni \
+    "$(source_closure_sha256)" "$(sha256_file "${PLATFORM_ARCHIVE}")" \
+    "$(sha256_file "${PLATFORM_LIBDEFLATE}")" "$(sha256_file "${PLATFORM_HEADER}")" \
+    "$(sha256_file "${PLATFORM_METADATA}")" "$(sha256_file "${JNI_SOURCE}")" \
+    "$(sha256_file "${JNI_EXPORTS}")" \
+    "$(sha256_file "${OUTPUT_DIR}/libreallyme_zk_platform_jni.so")" \
+    "$(sha256_file "${OUTPUT_DIR}/libc++_shared.so")" >"${METADATA_PATH}"
 }
 
 if [[ ! -f "${PLATFORM_ARCHIVE}" ]]; then
@@ -63,13 +57,11 @@ if [[ ! -f "${PLATFORM_LIBDEFLATE}" ]]; then
   fail "PLATFORM_FFI_DIR must contain libdeflate.a"
 fi
 if [[ ! -f "${PLATFORM_METADATA}" ]]; then
-  fail "PLATFORM_FFI_DIR must contain ReallyMeZKPlatformFFI.build.tsv"
+  fail "PLATFORM_FFI_DIR must contain ReallyMeZKPlatformFFI.build.binpb"
 fi
-if [[ "$(awk -F '\t' '$1 == "source_path_remapping" { print $2 }' "${PLATFORM_METADATA}")" != \
-      "home-to-source-root-v1" ]]; then
-  fail "Android platform archive was not built with portable source paths"
-fi
-if [[ "$(awk -F '\t' '$1 == "cargo_features" { print $2 }' "${PLATFORM_METADATA}")" == *diagnostic-exact-source* &&
+platform_features="$("${ROOT}/scripts/release-evidence.sh" native-build-features "${PLATFORM_METADATA}")" ||
+  fail "Android platform receipt is invalid or lacks portable source paths"
+if [[ "${platform_features}" == *diagnostic-exact-source* &&
       "${OUTPUT_ROOT}" == "${LOCAL_ARTIFACT_ROOT}/android-platform-jni" ]]; then
   fail "diagnostic-exact-source must use a separate OUTPUT_ROOT from the production Android JNI library"
 fi

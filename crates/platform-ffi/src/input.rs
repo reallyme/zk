@@ -22,7 +22,7 @@ const VERIFIER_CRS_G1_PREFIX_BYTES: usize = 64;
 #[cfg(feature = "native")]
 const VERIFIER_CRS_G2_BYTES: usize = 128;
 #[cfg(feature = "native")]
-const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 67_108_928;
+const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 75_497_472;
 
 #[cfg(feature = "native")]
 pub(crate) struct CrsLengths {

@@ -4,11 +4,14 @@
 
 package me.really.zk
 
+import com.google.protobuf.ByteString
+import reallyme.zk.v1.Manifest
+
 public enum class ZkNativeCrsMode(
     public val code: Int,
 ) {
-    VERIFIER_ONLY(1),
-    FULL_PROVER(2),
+    VERIFIER_ONLY(Manifest.ZkPlatformCrsMode.ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY.number),
+    FULL_PROVER(Manifest.ZkPlatformCrsMode.ZK_PLATFORM_CRS_MODE_FULL_PROVER.number),
 }
 
 public data class ZkNativeContextResult(
@@ -104,27 +107,52 @@ public object JniReallyMeZkPlatformNativeBridge : ReallyMeZkPlatformNativeBridge
             System.loadLibrary("reallyme_zk_platform_jni")
         }
 
+    internal fun validateRequest(request: ByteArray) {
+        requireNativeLibraryLoaded(loadState)
+        requireValidationReason(mapNativeLinkageFailure { nativeValidateRequest(request) })
+    }
+
+    private external fun nativeValidateRequest(request: ByteArray): Int
+
+    internal fun validateExchange(
+        request: ByteArray,
+        response: ByteArray,
+    ) {
+        requireNativeLibraryLoaded(loadState)
+        val reasonCode = mapNativeLinkageFailure { nativeValidateExchange(request, response) }
+        requireValidationReason(reasonCode)
+    }
+
+    private external fun nativeValidateExchange(
+        request: ByteArray,
+        response: ByteArray,
+    ): Int
+
     override fun contextCreate(request: ZkNativeContextCreateRequest): ZkNativeContextResult {
         requireNativeLibraryLoaded(loadState)
-        val releaseIndexSha256 = request.approvedReleaseIndexSha256Copy()
+        val digest = request.approvedReleaseIndexSha256Copy()
         try {
             val raw =
-                mapNativeLinkageFailure {
-                    if (request.usesCrsFilePaths()) {
-                        request.withBorrowedContextCreateFilePathBuffers(releaseIndexSha256) { inputBuffers ->
-                            nativeContextCreateWithCrsFiles(inputBuffers, request.crsMode.code)
-                        }
-                    } else {
-                        request.withBorrowedContextCreateBuffers(releaseIndexSha256) { inputBuffers ->
-                            nativeContextCreate(inputBuffers, request.crsMode.code)
-                        }
+                if (request.usesCrsFilePaths()) {
+                    request.withBorrowedContextCreateFilePathBuffers(digest) { buffers ->
+                        createConfiguredContext(buffers, request.crsMode, true, ::nativeContextCreateFromConfiguration)
+                    }
+                } else {
+                    request.withBorrowedContextCreateBuffers(digest) { buffers ->
+                        createConfiguredContext(buffers, request.crsMode, false, ::nativeContextCreateFromConfiguration)
                     }
                 }
             return contextResultFromRaw(raw)
         } finally {
-            releaseIndexSha256.fill(0)
+            digest.fill(0)
         }
     }
+
+    private external fun nativeContextCreateFromConfiguration(
+        configuration: ByteArray,
+        crsG1: ByteArray,
+        crsG2: ByteArray,
+    ): LongArray
 
     override fun dispatch(
         contextHandle: Long,
@@ -155,22 +183,72 @@ public object JniReallyMeZkPlatformNativeBridge : ReallyMeZkPlatformNativeBridge
         )
     }
 
-    private external fun nativeContextCreate(
-        inputBuffers: Array<ByteArray>,
-        crsModeCode: Int,
-    ): LongArray
-
-    private external fun nativeContextCreateWithCrsFiles(
-        inputBuffers: Array<ByteArray>,
-        crsModeCode: Int,
-    ): LongArray
-
     private external fun nativeDispatch(
         contextHandle: Long,
         request: ByteArray,
     ): ZkNativeDispatchResult
 
     private external fun nativeContextDestroy(contextHandle: Long): LongArray
+}
+
+private fun createConfiguredContext(
+    buffers: Array<ByteArray>,
+    mode: ZkNativeCrsMode,
+    files: Boolean,
+    create: (ByteArray, ByteArray, ByteArray) -> LongArray,
+): LongArray {
+    val configuration =
+        Manifest.ZkPlatformContextConfiguration
+            .newBuilder()
+            .setArtifactRootBytes(
+                com.google.protobuf.ByteString
+                    .copyFrom(buffers[CONTEXT_BUFFER_INDEX_ARTIFACT_ROOT]),
+            ).setReleaseIndex(
+                com.google.protobuf.ByteString
+                    .copyFrom(buffers[CONTEXT_BUFFER_INDEX_RELEASE_INDEX]),
+            ).setApprovedReleaseIndexSha256(
+                com.google.protobuf.ByteString
+                    .copyFrom(buffers[CONTEXT_BUFFER_INDEX_APPROVED_DIGEST]),
+            ).setCrsModeValue(mode.code)
+    if (files) {
+        configuration.setFiles(
+            Manifest.ZkPlatformCrsFiles
+                .newBuilder()
+                .setG1PathBytes(
+                    com.google.protobuf.ByteString
+                        .copyFrom(buffers[CONTEXT_BUFFER_INDEX_CRS_G1]),
+                ).setG2PathBytes(
+                    com.google.protobuf.ByteString
+                        .copyFrom(buffers[CONTEXT_BUFFER_INDEX_CRS_G2]),
+                ),
+        )
+    } else {
+        configuration.setBuffers(
+            Manifest.ZkPlatformCrsBuffers
+                .getDefaultInstance(),
+        )
+    }
+    val encoded = configuration.build().toByteArray()
+    return try {
+        mapNativeLinkageFailure {
+            create(
+                encoded,
+                if (files) byteArrayOf() else buffers[CONTEXT_BUFFER_INDEX_CRS_G1],
+                if (files) byteArrayOf() else buffers[CONTEXT_BUFFER_INDEX_CRS_G2],
+            )
+        }
+    } finally {
+        encoded.fill(0)
+    }
+}
+
+private fun requireValidationReason(reasonCode: Int) {
+    if (reasonCode != 0) {
+        val reason = Manifest.ZkErrorReason.forNumber(reasonCode)
+        throw ReallyMeZkProviderException(
+            reason?.let { providerFailureReason(it) } ?: ZkProviderFailureReason.INTERNAL_FAILURE,
+        )
+    }
 }
 
 internal enum class ZkNativeLibraryLoadState {
@@ -233,7 +311,8 @@ private fun validateNonEmpty(bytes: ByteArray) {
     }
 }
 
-private const val REALLYME_ZK_PLATFORM_STATUS_OK = 0
+private val REALLYME_ZK_PLATFORM_STATUS_OK =
+    Manifest.ZkPlatformAbiFailure.ZK_PLATFORM_ABI_FAILURE_UNSPECIFIED.number
 private const val MAX_PROVIDER_OPERATION_RESPONSE_BYTES = 4 * 1024 * 1024
 private const val NATIVE_STATUS_FIELD_COUNT = 2
 private const val NATIVE_STATUS_INDEX_STATUS = 0
@@ -242,3 +321,9 @@ private const val NATIVE_CONTEXT_RESULT_FIELD_COUNT = 3
 private const val NATIVE_CONTEXT_INDEX_STATUS = 0
 private const val NATIVE_CONTEXT_INDEX_REASON = 1
 private const val NATIVE_CONTEXT_INDEX_HANDLE = 2
+
+private const val CONTEXT_BUFFER_INDEX_ARTIFACT_ROOT = 0
+private const val CONTEXT_BUFFER_INDEX_RELEASE_INDEX = 1
+private const val CONTEXT_BUFFER_INDEX_APPROVED_DIGEST = 2
+private const val CONTEXT_BUFFER_INDEX_CRS_G1 = 3
+private const val CONTEXT_BUFFER_INDEX_CRS_G2 = 4

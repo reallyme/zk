@@ -11,8 +11,9 @@ import me.really.zk.circuits.ZkCredentialHashAlgorithm
 import me.really.zk.commonroot.ZkCommonCredentialRootPersonaMode
 import me.really.zk.commonroot.ZkCommonCredentialRootStageProveRequest
 import me.really.zk.commonroot.ZkCommonCredentialRootVerifyRequest
+import me.really.zk.demo.shared.FixtureInventoryCodec
+import me.really.zk.demo.shared.FixtureInventoryResult
 import reallyme.zk.v1.Manifest
-import java.nio.charset.StandardCharsets
 
 internal fun AndroidDemoAssetStore.commonCredentialRootVerifyRequest(
     mode: ZkCommonCredentialRootPersonaMode,
@@ -104,36 +105,25 @@ internal fun AndroidDemoAssetStore.commonCredentialRootStageRequest(
 private fun AndroidDemoAssetStore.commonCredentialRootStageDigests(): Map<String, String> {
     val bytes =
         reader.readAssetBounded(
-            "$ZK_DEMO_ASSET_ROOT/common-credential-root-stage-requests-v1/sha256.tsv",
+            "$ZK_DEMO_ASSET_ROOT/common-credential-root-stage-requests-v1/inventory.binpb",
             MAX_COMMON_CREDENTIAL_ROOT_STAGE_MANIFEST_BYTES,
         )
     return try {
         if (sha256Hex(bytes) != COMMON_CREDENTIAL_ROOT_STAGE_MANIFEST_SHA256) {
             fail(ZkProviderFailureReason.MALFORMED_WITNESS)
         }
-        val lines = bytes.toString(StandardCharsets.UTF_8).trimEnd().lines()
-        if (lines.firstOrNull() != "filename\tsha256" ||
-            lines.size !=
-            COMMON_CREDENTIAL_ROOT_STAGE_COUNT * COMMON_CREDENTIAL_ROOT_VARIANT_COUNT +
-            MANIFEST_HEADER_ROW_COUNT
-        ) {
-            fail(ZkProviderFailureReason.MALFORMED_WITNESS)
-        }
-        val digests = mutableMapOf<String, String>()
-        for (line in lines.drop(MANIFEST_HEADER_ROW_COUNT)) {
-            val fields = line.split('\t')
-            if (fields.size != MANIFEST_FIELD_COUNT) {
-                fail(ZkProviderFailureReason.MALFORMED_WITNESS)
+        val expected =
+            buildSet {
+                for (lane in listOf("sha256", "poseidon2")) {
+                    for (mode in listOf("private", "public")) {
+                        for (slot in 0 until COMMON_CREDENTIAL_ROOT_STAGE_COUNT) add("$lane-$mode-$slot.pb")
+                    }
+                }
             }
-            val validEntry =
-                fields[0].matches(STAGE_REQUEST_NAME_PATTERN) &&
-                    fields[1].matches(SHA256_HEX_PATTERN) &&
-                    digests.put(fields[0], fields[1]) == null
-            if (!validEntry) {
-                fail(ZkProviderFailureReason.MALFORMED_WITNESS)
-            }
+        when (val result = FixtureInventoryCodec.decode(bytes, expected)) {
+            is FixtureInventoryResult.Success -> result.files
+            is FixtureInventoryResult.Failure -> fail(ZkProviderFailureReason.MALFORMED_WITNESS)
         }
-        digests
     } finally {
         bytes.fill(0)
     }
@@ -156,14 +146,9 @@ private const val MAX_COMMON_CREDENTIAL_ROOT_FIXTURE_BYTES = 256 * 1_024
 private const val MAX_COMMON_CREDENTIAL_ROOT_STAGE_REQUEST_BYTES = 16 * 1_024
 private const val MAX_COMMON_CREDENTIAL_ROOT_STAGE_MANIFEST_BYTES = 4 * 1_024
 private const val COMMON_CREDENTIAL_ROOT_STAGE_COUNT = 9
-private const val COMMON_CREDENTIAL_ROOT_VARIANT_COUNT = 4
-private const val MANIFEST_HEADER_ROW_COUNT = 1
-private const val MANIFEST_FIELD_COUNT = 2
 private const val FIRST_COMMON_CREDENTIAL_ROOT_SLOT_NUMBER = 1
 private const val COMMON_CREDENTIAL_ROOT_STAGE_MANIFEST_SHA256 =
-    "46939ce0bdac43a132b45707f22b8f3c838ed8325714e16a01a769daebc39afa"
-private val STAGE_REQUEST_NAME_PATTERN = Regex("(sha256|poseidon2)-(private|public)-[0-8]\\.pb")
-private val SHA256_HEX_PATTERN = Regex("[a-f0-9]{64}")
+    "ac0e3b4921525bf1209a2cb93b289265b3a7a1923f058449ab8c405f53d7dd46"
 private val commonCredentialRootFixtureDigests =
     mapOf(
         Pair(

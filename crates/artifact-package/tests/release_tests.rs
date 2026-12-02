@@ -308,7 +308,7 @@ fn verification_vector_bytes(
 }
 
 fn release_fixture() -> Result<ReleaseFixture, ArtifactPackageError> {
-    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?;
+    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?;
     let (manifest_bytes, manifests) = build_manifests(toolchain)?;
     let mut vector_bytes = Vec::new();
     let mut offset = 0_usize;

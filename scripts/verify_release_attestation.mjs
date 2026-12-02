@@ -3,6 +3,11 @@
 
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import {
+  inspectAttestation, inspectPublicationLedger, validatePreflightAttestation,
+  ReleaseEvidenceError,
+} from "./release-evidence.mjs";
+
 import { PUBLIC_CRATE_NAMES as PUBLIC_CRATES } from "./public-crates.mjs";
 
 import { createHash } from "node:crypto";
@@ -21,26 +26,14 @@ const VERSION_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*
 const PREFLIGHT_WORKFLOW = "crates-package-preflight.yml";
 const PREFLIGHT_PATH = `.github/workflows/${PREFLIGHT_WORKFLOW}`;
 const PREFLIGHT_TITLE = "Preflight crates";
-const ATTESTATION_SCHEMA = "reallyme.zk.crates_preflight.v4";
 const DEFAULT_ATTESTATION_PATH = "release-attestation/crates-preflight.json";
 const MAX_COMMAND_OUTPUT_BYTES = 1_048_576;
-const MAX_ATTESTATION_BYTES = 16_384;
 const MAX_CRATE_ARCHIVE_BYTES = 32 * 1024 * 1024;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 
 const MAX_WAIT_SECONDS = 7_200;
 const MAX_POLL_SECONDS = 300;
 const DEFAULT_POLL_SECONDS = 20;
-const ATTESTATION_KEYS = Object.freeze([
-  "crates",
-  "release_sha",
-  "repository",
-  "run_attempt",
-  "run_id",
-  "schema",
-  "version",
-  "workflow",
-].sort());
 
 export class ReleaseAttestationError extends Error {
   constructor(code) {
@@ -105,29 +98,10 @@ const runJson = (arguments_, code) => {
 };
 
 const readAttestation = (path) => {
-  let status;
-  let contents;
-  try {
-    status = lstatSync(path);
-    if (
-      status.isSymbolicLink() ||
-      !status.isFile() ||
-      status.size === 0 ||
-      status.size > MAX_ATTESTATION_BYTES
-    ) {
-      fail("invalid-attestation-file");
-    }
-    contents = readFileSync(path, "utf8");
-  } catch (error) {
-    if (error instanceof ReleaseAttestationError) {
-      throw error;
-    }
-    fail("invalid-attestation-file");
-  }
-  try {
-    return JSON.parse(contents);
-  } catch {
-    fail("invalid-attestation-json");
+  try { return inspectAttestation(path); }
+  catch (error) {
+    fail(error instanceof ReleaseEvidenceError && error.code === "RELEASE_EVIDENCE_ERROR_REASON_IO"
+      ? "invalid-attestation-file" : "invalid-attestation-json");
   }
 };
 
@@ -135,54 +109,14 @@ const isRecord = (value) => value !== null && typeof value === "object" && !Arra
 const isRunAttempt = (value) => Number.isSafeInteger(value) && value > 0;
 
 export const verifyAttestationDocument = (value, expected) => {
-  if (!isRecord(value)) {
-    fail("invalid-attestation-document");
-  }
-  const keys = Object.keys(value).sort();
-  if (keys.length !== ATTESTATION_KEYS.length || keys.some((key, index) => key !== ATTESTATION_KEYS[index])) {
-    fail("invalid-attestation-document");
-  }
-  if (
-    value.schema !== ATTESTATION_SCHEMA ||
-    value.repository !== expected.repository ||
-    value.workflow !== PREFLIGHT_WORKFLOW ||
-    value.run_id !== expected.runId ||
-    !isRunAttempt(expected.runAttempt) ||
-    !isRunAttempt(value.run_attempt) ||
-    value.run_attempt > expected.runAttempt ||
-    value.release_sha !== expected.releaseSha ||
-    value.version !== expected.releaseVersion
-  ) {
-    fail("attestation-input-mismatch");
-  }
-  if (
-    !Array.isArray(value.crates) ||
-    value.crates.length !== PUBLIC_CRATES.length
-  ) {
-    fail("invalid-package-archive-attestation");
-  }
-  for (const [index, expectedName] of PUBLIC_CRATES.entries()) {
-    const archive = value.crates[index];
-    const expectedFile = `${expectedName}-${expected.releaseVersion}.crate`;
-    if (
-      !isRecord(archive) ||
-      Object.keys(archive).sort().join(",") !== "file,sha256,size" ||
-      archive.file !== expectedFile ||
-      typeof archive.sha256 !== "string" ||
-      !SHA256_PATTERN.test(archive.sha256) ||
-      !Number.isSafeInteger(archive.size) ||
-      archive.size < 1 ||
-      archive.size > MAX_CRATE_ARCHIVE_BYTES
-    ) {
-      fail("invalid-package-archive-attestation");
-    }
-    if (
-      expected.packageArchives !== undefined &&
-      (archive.sha256 !== expected.packageArchives[index]?.sha256 ||
-        archive.size !== expected.packageArchives[index]?.size ||
-        archive.file !== expected.packageArchives[index]?.file)
-    ) {
-      fail("package-archive-digest-mismatch");
+  try { validatePreflightAttestation(value, expected); }
+  catch (error) {
+    const code = error instanceof ReleaseEvidenceError ? error.code : "";
+    switch (code) {
+      case "RELEASE_EVIDENCE_ERROR_REASON_IDENTITY": fail("attestation-input-mismatch"); break;
+      case "RELEASE_EVIDENCE_ERROR_REASON_ARCHIVE": fail("invalid-package-archive-attestation"); break;
+      case "RELEASE_EVIDENCE_ERROR_REASON_DIGEST": fail("package-archive-digest-mismatch"); break;
+      default: fail("invalid-attestation-document");
     }
   }
 };
@@ -472,7 +406,7 @@ export const verifyReleaseAttestation = ({ env = process.env } = {}) => {
     releaseVersion,
   });
   if (ledgerPath !== undefined) {
-    validateCratePublicationLedger(readAttestation(ledgerPath), {
+    validateCratePublicationLedger(inspectPublicationLedger(ledgerPath), {
       repository, releaseSha, releaseVersion, archives: document.crates,
     });
   }

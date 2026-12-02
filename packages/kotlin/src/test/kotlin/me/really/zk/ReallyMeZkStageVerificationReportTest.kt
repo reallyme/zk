@@ -75,7 +75,13 @@ class ReallyMeZkStageVerificationReportTest {
                 verifyDiagnosticStage(bridge)
             }
 
-        assertEquals(ZkProviderFailureReason.MALFORMED_PROOF, error.reason)
+        val expected =
+            when (report) {
+                StageVerificationReport.EMPTY -> ZkProviderFailureReason.UNSUPPORTED_CIRCUIT
+                StageVerificationReport.UNSPECIFIED_PROOF_SUITE -> ZkProviderFailureReason.UNSUPPORTED_SUITE
+                else -> ZkProviderFailureReason.INTERNAL_FAILURE
+            }
+        assertEquals(expected, error.reason)
         assertEquals(1, bridge.dispatchCalls)
     }
 
@@ -90,25 +96,14 @@ class ReallyMeZkStageVerificationReportTest {
         )
 
     private fun stageProof(): Manifest.ZkProofPackage =
-        Manifest.ZkProofPackage
-            .newBuilder()
-            .setCircuitId(Manifest.ZkCircuitId.ZK_CIRCUIT_ID_CREDENTIAL_SUBJECT_CLAIM_V1)
-            .setCircuitRef(
-                circuitRef(
-                    BUNDLE_KIND,
-                    ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256,
-                    ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION,
-                ),
-            ).setProofSuite(PROOF_SUITE)
-            .setProof(ByteString.copyFrom(ByteArray(PROOF_BYTE_COUNT) { 5 }))
-            .build()
+        NativeContractFixtures
+            .request("claim")
+            .verifyClaimProofBundle.claimProofBundle.stagesList
+            .first()
+            .proof
 
     private fun sessionBinding(): Manifest.ZkSessionBinding =
-        Manifest.ZkSessionBinding
-            .newBuilder()
-            .setNonceHash(ByteString.copyFrom(ByteArray(BYTES_32) { 1 }))
-            .setAudienceHash(ByteString.copyFrom(ByteArray(BYTES_32) { 2 }))
-            .build()
+        NativeContractFixtures.request("claim").verifyClaimProofBundle.expectedBinding
 
     private enum class StageVerificationReport {
         MATCHING,
@@ -146,36 +141,39 @@ class ReallyMeZkStageVerificationReportTest {
                     .newBuilder()
                     .setRequestSha256(ByteString.copyFrom(MessageDigest.getInstance("SHA-256").digest(request)))
             when (report) {
-                StageVerificationReport.PROOF_REJECTED ->
+                StageVerificationReport.PROOF_REJECTED -> {
                     response.setError(
-                        Manifest.ZkError
-                            .newBuilder()
-                            .setReason(Manifest.ZkErrorReason.ZK_ERROR_REASON_INVALID_PROOF),
+                        NativeContractFixtures.error(Manifest.ZkErrorReason.ZK_ERROR_REASON_INVALID_PROOF),
                     )
-                StageVerificationReport.UNSUPPORTED_TRANSPORT ->
+                }
+
+                StageVerificationReport.UNSUPPORTED_TRANSPORT -> {
                     response.setError(
-                        Manifest.ZkError
-                            .newBuilder()
-                            .setReason(Manifest.ZkErrorReason.ZK_ERROR_REASON_UNSUPPORTED_TRANSPORT),
+                        NativeContractFixtures.error(Manifest.ZkErrorReason.ZK_ERROR_REASON_UNSUPPORTED_TRANSPORT),
                     )
-                StageVerificationReport.MALFORMED_PROOF ->
+                }
+
+                StageVerificationReport.MALFORMED_PROOF -> {
                     response.setError(
-                        Manifest.ZkError
-                            .newBuilder()
-                            .setReason(Manifest.ZkErrorReason.ZK_ERROR_REASON_INVALID_PROOF_ENCODING),
+                        NativeContractFixtures.error(Manifest.ZkErrorReason.ZK_ERROR_REASON_INVALID_PROOF_ENCODING),
                     )
-                StageVerificationReport.WRONG_RESULT_CASE ->
+                }
+
+                StageVerificationReport.WRONG_RESULT_CASE -> {
                     response.setResult(
                         Manifest.ZkProviderOperationResult
                             .newBuilder()
                             .setStageProof(operation.verifyStage.proof),
                     )
-                else ->
+                }
+
+                else -> {
                     response.setResult(
                         Manifest.ZkProviderOperationResult
                             .newBuilder()
                             .setStageVerification(verification(operation.verifyStage.proof)),
                     )
+                }
             }
             return ZkNativeDispatchResult(statusCode = 0, errorReasonCode = 0, output = response.build().toByteArray())
         }
@@ -195,25 +193,35 @@ class ReallyMeZkStageVerificationReportTest {
                     .setBundleKind(BUNDLE_KIND)
                     .setProofSuite(proof.proofSuite)
             when (report) {
-                StageVerificationReport.WRONG_CIRCUIT_REF ->
+                StageVerificationReport.WRONG_CIRCUIT_REF -> {
                     verification.setCircuitRef(
                         proof.circuitRef
                             .toBuilder()
                             .setStage(Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_CREDENTIAL_ENVELOPE),
                     )
-                StageVerificationReport.WRONG_CIRCUIT_ID ->
+                }
+
+                StageVerificationReport.WRONG_CIRCUIT_ID -> {
                     verification.setCircuitId(Manifest.ZkCircuitId.ZK_CIRCUIT_ID_PRIVATE_PERSONA_CLAIM_V1)
-                StageVerificationReport.WRONG_BUNDLE_KIND ->
+                }
+
+                StageVerificationReport.WRONG_BUNDLE_KIND -> {
                     verification.setBundleKind(
                         ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1,
                     )
-                StageVerificationReport.WRONG_PROOF_SUITE ->
+                }
+
+                StageVerificationReport.WRONG_PROOF_SUITE -> {
                     verification.setProofSuite(
                         Manifest.ZkProofSuite.ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_POSEIDON2_ZK_NO_IPA,
                     )
-                StageVerificationReport.UNSPECIFIED_PROOF_SUITE ->
+                }
+
+                StageVerificationReport.UNSPECIFIED_PROOF_SUITE -> {
                     verification.setProofSuite(Manifest.ZkProofSuite.ZK_PROOF_SUITE_UNSPECIFIED)
-                else -> Unit
+                }
+
+                else -> {}
             }
             return verification.build()
         }

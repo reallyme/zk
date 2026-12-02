@@ -34,7 +34,7 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
         assertEquals(sessionBinding(), verified.sessionBinding)
         assertEquals(issuer(), verified.issuer)
         assertNull(verified.persona)
-        assertEquals(CLAIM_VALUE.size, verified.claimValueLength)
+        assertEquals(3, verified.claimValueLength)
         assertEquals(PRESENTATION_EXPIRY_UNIX, verified.presentationExpiryUnix)
         verified.claimNameHash.useBytes { assertContentEquals(ByteArray(BYTES_32) { 11 }, it) }
         verified.claimValue.useBytes { assertContentEquals(CLAIM_VALUE, it) }
@@ -49,17 +49,15 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
     fun repeatedStatusQualifiedResultsPreserveEachSessionsCommitments() {
         val feed = issuerStatus()
         val descriptions =
-            (1..2).map { nonce ->
-                val binding = sessionBinding().toBuilder().setNonceHash(bytes(BYTES_32, nonce.toByte())).build()
-                val credential = bytes(BYTES_32, (nonce + 10).toByte())
-                val link = bytes(BYTES_32, (nonce + 20).toByte())
-                val statement = statement().toBuilder().setCredentialBinding(credential).setSessionLinkCommitment(link)
-                val bundle =
-                    statusQualifiedBundle()
-                        .toBuilder()
-                        .setClaimProofBundle(claimProofBundle().toBuilder().setSessionBinding(binding))
-                        .build()
-                val bridge = StatusQualifiedBridge(resultOf(verification(statement.build())))
+            listOf("status", "status-other").map { name ->
+                val operation = NativeContractFixtures.request(name).verifyStatusQualifiedClaimProofBundle
+                val report = NativeContractFixtures.response(name).result.statusQualifiedClaimProofBundleVerification
+                val binding = operation.expectedBinding
+                val credential = report.statement.credentialBinding
+                val link = report.statement.sessionLinkCommitment
+                val bundle = operation.statusQualifiedClaimProofBundle
+                val statement = report.statement
+                val bridge = StatusQualifiedBridge(resultOf(verification(statement)))
 
                 verify(bridge, verifyRequest(binding = binding, status = feed), bundle).use { verified ->
                     assertEquals(binding, verified.sessionBinding)
@@ -102,18 +100,26 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
         val suspension = ZkIssuerStatusPurpose.ZK_ISSUER_STATUS_PURPOSE_SUSPENSION
         val bridge = StatusQualifiedBridge(resultOf(verification().toBuilder().setStatusPurpose(suspension).build()))
 
-        val verified = verify(bridge, verifyRequest(status = issuerStatus().toBuilder().setPurpose(suspension).build()))
+        val verified =
+            verify(
+                bridge,
+                verifyRequest(status = issuerStatus().toBuilder().setPurpose(suspension).build()),
+                NativeContractFixtures
+                    .request(
+                        "status-suspension",
+                    ).verifyStatusQualifiedClaimProofBundle.statusQualifiedClaimProofBundle,
+            )
 
         assertEquals(suspension, verified.statusPurpose)
     }
 
     @Test
-    fun personaIsSurfacedWhenStatementCarriesOne() {
+    fun unexpectedPersonaCannotBeAddedToSubjectClaimReport() {
         val persona = publicKey(21, 22)
         val statement = statement().toBuilder().setPersona(persona).build()
         val bridge = StatusQualifiedBridge(resultOf(verification(statement)))
-
-        assertEquals(persona, verify(bridge, verifyRequest()).persona)
+        val error = assertFailsWith<ReallyMeZkProviderException> { verify(bridge, verifyRequest()) }
+        assertEquals(ZkProviderFailureReason.INTERNAL_FAILURE, error.reason)
     }
 
     @Test
@@ -246,32 +252,32 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
                 )
         val result = Manifest.ZkProviderOperationResult.newBuilder().setClaimProofBundleVerification(fourProof)
 
-        assertResponseRejected(ZkProviderFailureReason.MALFORMED_PROOF, result.build())
+        assertResponseRejected(ZkProviderFailureReason.INTERNAL_FAILURE, result.build())
     }
 
     @Test
     fun emptyResultIsMalformed() {
         assertResponseRejected(
-            ZkProviderFailureReason.MALFORMED_PROOF,
+            ZkProviderFailureReason.INTERNAL_FAILURE,
             Manifest.ZkProviderOperationResult.getDefaultInstance(),
         )
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) { it.clear() }
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) { it.clear() }
     }
 
     @Test
     fun wrongProofCountIsMalformed() {
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) {
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) {
             it.setVerifiedProofCount(NATIVE_PRODUCTION_STAGE_COUNT)
         }
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) {
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) {
             it.setVerifiedProofCount(STATUS_QUALIFIED_PROOF_COUNT + 1)
         }
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) { it.clearVerifiedProofCount() }
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) { it.clearVerifiedProofCount() }
     }
 
     @Test
     fun wrongStatusPurposeIsMalformed() {
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) {
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) {
             it.setStatusPurpose(ZkIssuerStatusPurpose.ZK_ISSUER_STATUS_PURPOSE_SUSPENSION)
         }
         assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) { it.clearStatusPurpose() }
@@ -279,18 +285,18 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
 
     @Test
     fun wrongBundleKindIsMalformed() {
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) {
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) {
             it.setBundleKind(ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1)
         }
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) { it.clearBundleKind() }
+        assertReportRejected(ZkProviderFailureReason.INTERNAL_FAILURE) { it.clearBundleKind() }
     }
 
     @Test
     fun wrongProofSuiteIsMalformed() {
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) {
+        assertReportRejected(ZkProviderFailureReason.UNSUPPORTED_SUITE) {
             it.setProofSuite(NON_PRODUCTION_PROOF_SUITE)
         }
-        assertReportRejected(ZkProviderFailureReason.MALFORMED_PROOF) {
+        assertReportRejected(ZkProviderFailureReason.UNSUPPORTED_SUITE) {
             it.setProofSuite(Manifest.ZkProofSuite.ZK_PROOF_SUITE_UNSPECIFIED)
         }
     }
@@ -302,31 +308,35 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
 
     @Test
     fun untrustedOrMissingStatementIssuerIsRejected() {
-        assertStatementRejected(ZkProviderFailureReason.PROOF_REJECTED) { it.setIssuer(publicKey(8, 9)) }
-        assertStatementRejected(ZkProviderFailureReason.PROOF_REJECTED) { it.clearIssuer() }
+        assertStatementRejected(ZkProviderFailureReason.INTERNAL_FAILURE) { it.setIssuer(publicKey(8, 9)) }
+        assertStatementRejected(ZkProviderFailureReason.MALFORMED_PROOF) { it.clearIssuer() }
     }
 
     @Test
     fun expiredOrOverlongPresentationIsRejected() {
-        assertStatementRejected(ZkProviderFailureReason.PROOF_REJECTED) {
+        assertStatementRejected(ZkProviderFailureReason.INTERNAL_FAILURE) {
             it.setPresentationExpiryUnix(VERIFICATION_TIME_UNIX)
         }
-        assertStatementRejected(ZkProviderFailureReason.PROOF_REJECTED) {
+        assertStatementRejected(ZkProviderFailureReason.INTERNAL_FAILURE) {
             it.setPresentationExpiryUnix(VERIFICATION_TIME_UNIX + MAX_PRESENTATION_LIFETIME_SECONDS + 1)
         }
-        assertStatementRejected(ZkProviderFailureReason.PROOF_REJECTED) { it.clearPresentationExpiryUnix() }
-        assertStatementRejected(ZkProviderFailureReason.PROOF_REJECTED) { it.setPresentationExpiryUnix(-1L) }
+        assertStatementRejected(ZkProviderFailureReason.INTERNAL_FAILURE) { it.clearPresentationExpiryUnix() }
+        assertStatementRejected(ZkProviderFailureReason.INTERNAL_FAILURE) { it.setPresentationExpiryUnix(-1L) }
     }
 
     @Test
     fun presentationAtMaximumWindowIsAccepted() {
-        val statement =
-            statement()
-                .toBuilder()
-                .setPresentationExpiryUnix(VERIFICATION_TIME_UNIX + MAX_PRESENTATION_LIFETIME_SECONDS)
-                .build()
-
-        verify(StatusQualifiedBridge(resultOf(verification(statement))), verifyRequest()).close()
+        val operation = NativeContractFixtures.request("status-maximum").verifyStatusQualifiedClaimProofBundle
+        val response =
+            NativeContractFixtures
+                .response(
+                    "status-maximum",
+                ).result.statusQualifiedClaimProofBundleVerification
+        verify(
+            StatusQualifiedBridge(resultOf(response)),
+            verifyRequest(),
+            operation.statusQualifiedClaimProofBundle,
+        ).close()
     }
 
     @Test
@@ -360,22 +370,22 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
     @Test
     fun incompleteDispatchedBundleIsMalformed() {
         assertBundleRejected(
-            ZkProviderFailureReason.MALFORMED_PROOF,
+            ZkProviderFailureReason.INTERNAL_FAILURE,
             statusQualifiedBundle().toBuilder().clearIssuerCredentialStatus().build(),
         )
         assertBundleRejected(
-            ZkProviderFailureReason.MALFORMED_PROOF,
+            ZkProviderFailureReason.INTERNAL_FAILURE,
             statusQualifiedBundle().toBuilder().clearClaimProofBundle().build(),
         )
         assertBundleRejected(
-            ZkProviderFailureReason.MALFORMED_PROOF,
+            ZkProviderFailureReason.INTERNAL_FAILURE,
             statusQualifiedBundle()
                 .toBuilder()
                 .setClaimProofBundle(claimProofBundle().toBuilder().removeStages(0))
                 .build(),
         )
         assertBundleRejected(
-            ZkProviderFailureReason.MALFORMED_PROOF,
+            ZkProviderFailureReason.PROOF_REJECTED,
             statusQualifiedBundle()
                 .toBuilder()
                 .setIssuerCredentialStatus(
@@ -408,7 +418,7 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
         val bridge = StatusQualifiedBridge { it }
         val error = assertFailsWith<ReallyMeZkProviderException> { verify(bridge, verifyRequest()) }
 
-        assertEquals(ZkProviderFailureReason.EMPTY_BUFFER, error.reason)
+        assertEquals(ZkProviderFailureReason.INTERNAL_FAILURE, error.reason)
     }
 
     @Test
@@ -525,7 +535,7 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
     private fun errorOf(
         reason: Manifest.ZkErrorReason,
     ): (Manifest.ZkProviderOperationResponse.Builder) -> Manifest.ZkProviderOperationResponse.Builder =
-        { it.setError(Manifest.ZkError.newBuilder().setReason(reason)) }
+        { it.setError(NativeContractFixtures.error(reason)) }
 
     private fun verification(
         statement: Manifest.ZkStatusQualifiedClaimStatement = statement(),
@@ -540,57 +550,20 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
             .build()
 
     private fun statement(): Manifest.ZkStatusQualifiedClaimStatement =
-        Manifest.ZkStatusQualifiedClaimStatement
-            .newBuilder()
-            .setIssuer(issuer())
-            .setClaimNameHash(bytes(BYTES_32, 11))
-            .setClaimValue(ByteString.copyFrom(CLAIM_VALUE))
-            .setClaimValueLength(CLAIM_VALUE.size)
-            .setPresentationExpiryUnix(PRESENTATION_EXPIRY_UNIX)
-            .setSessionLinkCommitment(bytes(BYTES_32, 12))
-            .setCredentialBinding(bytes(BYTES_32, 13))
-            .build()
+        NativeContractFixtures
+            .response("status")
+            .result.statusQualifiedClaimProofBundleVerification.statement
 
     private fun statusQualifiedBundle(): Manifest.ZkStatusQualifiedClaimProofBundle =
-        Manifest.ZkStatusQualifiedClaimProofBundle
-            .newBuilder()
-            .setClaimProofBundle(claimProofBundle())
-            .setIssuerCredentialStatus(
-                Manifest.ZkCredentialStatusProofPackage
-                    .newBuilder()
-                    .setProofSuite(PROOF_SUITE)
-                    .setProof(bytes(PROOF_BYTE_COUNT, 5)),
-            ).build()
+        NativeContractFixtures.request("status").verifyStatusQualifiedClaimProofBundle.statusQualifiedClaimProofBundle
 
-    private fun claimProofBundle(): Manifest.ZkClaimProofBundle =
-        Manifest.ZkClaimProofBundle
-            .newBuilder()
-            .setFormatVersion(CLAIM_PROOF_BUNDLE_FORMAT_VERSION)
-            .setBundleKind(BUNDLE_KIND)
-            .setSessionBinding(sessionBinding())
-            .setProofSuite(PROOF_SUITE)
-            .addAllStages(
-                List(NATIVE_PRODUCTION_STAGE_COUNT) {
-                    Manifest.ZkClaimProofBundleStageProofPackage.getDefaultInstance()
-                },
-            ).build()
+    private fun claimProofBundle(): Manifest.ZkClaimProofBundle = statusQualifiedBundle().claimProofBundle
 
     private fun issuerStatus(): Manifest.ZkCommonCredentialRootIssuerStatusExpectation =
-        Manifest.ZkCommonCredentialRootIssuerStatusExpectation
-            .newBuilder()
-            .setRoot(bytes(BYTES_32, 5))
-            .setLength(STATUS_LIST_LENGTH)
-            .setListId(bytes(BYTES_32, 6))
-            .setUrlHash(bytes(BYTES_32, 7))
-            .setPurpose(ZkIssuerStatusPurpose.ZK_ISSUER_STATUS_PURPOSE_REVOCATION)
-            .build()
+        NativeContractFixtures.request("status").verifyStatusQualifiedClaimProofBundle.currentIssuerStatus
 
     private fun sessionBinding(): Manifest.ZkSessionBinding =
-        Manifest.ZkSessionBinding
-            .newBuilder()
-            .setNonceHash(bytes(BYTES_32, 1))
-            .setAudienceHash(bytes(BYTES_32, 2))
-            .build()
+        NativeContractFixtures.request("status").verifyStatusQualifiedClaimProofBundle.expectedBinding
 
     private fun issuer(): Manifest.ZkP256PublicKey = publicKey(3, 4)
 
@@ -658,7 +631,12 @@ class ReallyMeZkStatusQualifiedClaimBundleTest {
         const val UNRECOGNIZED_PURPOSE_NUMBER: Int = 99
         val BUNDLE_KIND: ZkClaimProofBundleKind =
             ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1
-        val CLAIM_VALUE: ByteArray = byteArrayOf(1, 2, 3)
+        val CLAIM_VALUE: ByteArray =
+            ByteArray(64).also {
+                it[0] = 1
+                it[1] = 2
+                it[2] = 3
+            }
         val NON_PRODUCTION_PROOF_SUITE: Manifest.ZkProofSuite =
             Manifest.ZkProofSuite.ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_POSEIDON2_ZK_NO_IPA
     }

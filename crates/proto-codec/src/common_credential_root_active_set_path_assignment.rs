@@ -293,7 +293,7 @@ const fn invalid() -> ZkRootActiveSetPathAssignmentError {
 }
 
 #[cfg(kani)]
-#[path = "common_credential_root_active_set_path_assignment/proofs.rs"]
+#[path = "common_credential_root_active_set_path_assignment/proof_tests.rs"]
 mod proofs;
 
 #[cfg(test)]

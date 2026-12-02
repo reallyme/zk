@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+syntax = "proto3";
+package reallyme.zk.release.v1;
+
+enum NativeBuildTarget {
+  NATIVE_BUILD_TARGET_UNSPECIFIED = 0;
+  NATIVE_BUILD_TARGET_MACOS_ARM64 = 1;
+  NATIVE_BUILD_TARGET_IOS_ARM64 = 2;
+  NATIVE_BUILD_TARGET_IOS_SIMULATOR_ARM64 = 3;
+  NATIVE_BUILD_TARGET_ANDROID_ARM64 = 4;
+  NATIVE_BUILD_TARGET_MACOS_X86_64 = 5;
+  NATIVE_BUILD_TARGET_LINUX_X86_64 = 6;
+  NATIVE_BUILD_TARGET_ANDROID_X86_64 = 7;
+}
+enum SourcePathRemapping {
+  SOURCE_PATH_REMAPPING_UNSPECIFIED = 0;
+  SOURCE_PATH_REMAPPING_HOME_TO_SOURCE_ROOT_V1 = 1;
+}
+message NativeArchiveIdentity {
+  NativeBuildTarget target = 1;
+  bytes barretenberg_library_sha256 = 2;
+  bytes platform_archive_sha256 = 3;
+}
+message AppleNativeBuild {
+  // Cargo profiles/features and deployment versions retain their tool-owned spellings.
+  string cargo_profile = 1;
+  repeated string cargo_features = 2;
+  string macos_deployment_target = 3;
+  string ios_deployment_target = 4;
+  SourcePathRemapping source_path_remapping = 5;
+  string barretenberg_version = 6;
+  bytes source_closure_sha256 = 7;
+  bytes header_sha256 = 8;
+  bytes module_map_sha256 = 9;
+  repeated NativeArchiveIdentity archives = 10;
+}
+message AndroidPlatformBuild {
+  string cargo_profile = 1;
+  repeated string cargo_features = 2;
+  SourcePathRemapping source_path_remapping = 3;
+  bytes source_closure_sha256 = 4;
+  bytes platform_archive_sha256 = 5;
+  bytes platform_header_sha256 = 6;
+  bytes platform_libdeflate_sha256 = 7;
+}
+message AndroidJniBuild {
+  bytes source_closure_sha256 = 1;
+  bytes platform_archive_sha256 = 2;
+  bytes platform_libdeflate_sha256 = 3;
+  bytes platform_header_sha256 = 4;
+  bytes platform_metadata_sha256 = 5;
+  bytes jni_source_sha256 = 6;
+  bytes jni_exports_sha256 = 7;
+  bytes jni_library_sha256 = 8;
+  bytes libcxx_shared_sha256 = 9;
+}
+message NativeBuildReceipt {
+  uint32 format_version = 1;
+  oneof build {
+    AppleNativeBuild apple = 2;
+    AndroidPlatformBuild android_platform = 3;
+    AndroidJniBuild android_jni = 4;
+    RustCliBuild rust_cli = 5;
+    AndroidBarretenbergBuild android_barretenberg = 6;
+    BarretenbergSourceBuild barretenberg_source = 7;
+  }
+}
+
+// Host CLI provenance contains build identity, never user inputs.
+message RustCliBuild {
+  string cargo_profile = 1;
+  repeated string cargo_features = 2;
+  NativeBuildTarget target = 3;
+  SourcePathRemapping source_path_remapping = 4;
+  bytes binary_sha256 = 5;
+}
+
+// Source reproduction receipt for the reviewed Android backend archives.
+message AndroidBarretenbergBuild {
+  bytes source_archive_sha256 = 1;
+  bytes generated_constants_sha256 = 2;
+  bytes barretenberg_archive_sha256 = 3;
+  uint64 barretenberg_archive_size = 4;
+  bytes libdeflate_archive_sha256 = 5;
+  uint64 libdeflate_archive_size = 6;
+  string android_ndk_version = 7;
+  uint32 android_api_level = 8;
+  NativeBuildTarget target = 9;
+  string android_stl = 10;
+  string cmake_version = 11;
+  string ninja_version = 12;
+}
+
+// Complete input identity for native backend reproduction. Compiler and SDK
+// fingerprints contain digests of public tool identity, never local paths.
+message BarretenbergSourceRecipe {
+  string barretenberg_version = 1;
+  bytes source_archive_sha256 = 2;
+  bytes generated_constants_sha256 = 3;
+  string httplib_version = 4;
+  bytes httplib_source_sha256 = 5;
+  bytes httplib_header_sha256 = 6;
+  NativeBuildTarget target = 7;
+  string cmake_version = 8;
+  string ninja_version = 9;
+  bytes compiler_identity_sha256 = 10;
+  bytes sdk_identity_sha256 = 11;
+  string deployment_target = 12;
+  SourcePathRemapping source_path_remapping = 13;
+}
+
+// Newly built native libraries and host tools use the fixed HTTP dependency.
+// Historical release receipts retain their original schema and byte identities.
+message BarretenbergSourceBuild {
+  BarretenbergSourceRecipe recipe = 1;
+  bytes barretenberg_archive_sha256 = 2;
+  uint64 barretenberg_archive_size = 3;
+  bytes libdeflate_archive_sha256 = 4;
+  uint64 libdeflate_archive_size = 5;
+  bytes cli_sha256 = 6;
+  uint64 cli_size = 7;
+}
+
+// CRS assets are identified separately from downloaded executable archives.
+enum CrsAsset {
+  CRS_ASSET_UNSPECIFIED = 0;
+  CRS_ASSET_BN254_G1 = 1;
+  CRS_ASSET_BN254_G2 = 2;
+}
+
+message CrsDownload {
+  CrsAsset asset = 1;
+  string requested_url = 2;
+  string effective_url = 3;
+  uint64 retrieved_unix_seconds = 4;
+  uint64 size_bytes = 5;
+  bytes sha256 = 6;
+}
+
+// Retained provenance for the independently hash-verified public CRS inputs.
+message CrsDownloadReceipt {
+  uint32 format_version = 1;
+  repeated CrsDownload downloads = 2;
+}

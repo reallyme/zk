@@ -50,10 +50,15 @@ Atomics.wait = (_array, _index, _value, delay) => {
   writeFileSync(${JSON.stringify(callsPath)}, JSON.stringify(calls));
   return "timed-out";
 };
-childProcess.spawnSync = (command, args) => {
+const originalSpawn = childProcess.spawnSync;
+childProcess.spawnSync = (command, args, options) => {
+  if (command.endsWith("/release-evidence")) return originalSpawn(command, args, options);
   calls.push([command, ...args]);
   writeFileSync(${JSON.stringify(callsPath)}, JSON.stringify(calls));
   const ok = { status: 0, stdout: "", stderr: "" };
+  if (command === "python3" && args[0].endsWith("/check-repository-privacy.py")) {
+    return scenario === "privacy-rejection" ? { ...ok, status: 1 } : ok;
+  }
   if (command === "curl") {
     const outputPath = args[args.indexOf("--output") + 1];
     const file = outputPath.split("/").at(-1);
@@ -130,7 +135,7 @@ syncBuiltinESMExports();
       ...result,
       calls: JSON.parse(readFileSync(callsPath, "utf8")),
       ledger:
-        mode === "publish" && scenario !== "failure"
+        mode === "publish" && scenario !== "failure" && scenario !== "privacy-rejection"
           ? JSON.parse(readFileSync(ledgerPath, "utf8"))
           : undefined,
     };
@@ -144,8 +149,17 @@ test("successful publication respects dependency order", () => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.calls.filter((call) => call[1] === "publish").map((call) => call[3]),
     PUBLIC_CRATE_NAMES);
-  assert.equal(result.ledger.state, "completed");
-  assert.deepEqual(result.ledger.crates.map((crate) => crate.state), PUBLIC_CRATE_NAMES.map(() => "published"));
+  assert.equal(result.ledger.state, "PUBLICATION_STATE_COMPLETED");
+  assert.deepEqual(result.ledger.crates.map((crate) => crate.state), PUBLIC_CRATE_NAMES.map(() => "CRATE_PUBLICATION_STATE_PUBLISHED"));
+});
+
+test("privacy rejection stops before invoking Cargo or the registry", () => {
+  const result = runFixture({ scenario: "privacy-rejection" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /repository-privacy-check-failed/u);
+  assert.equal(result.calls.length, 1);
+  assert.equal(result.calls[0][0], "python3");
+  assert.equal(result.ledger, undefined);
 });
 
 test("publication rejects package bytes that differ from the reviewed archives", () => {

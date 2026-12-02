@@ -36,7 +36,7 @@ val commonCredentialRootStageRequestsDir =
     )
 val commonCredentialRootStageRequestManifest =
     rootProject.layout.projectDirectory.file(
-        "../../vectors/common-credential-root-stage-requests-v1.sha256.tsv",
+        "../../vectors/common-credential-root-stage-requests-v1.inventory.binpb",
     )
 val personaCredentialEvidenceMobileRequestsDir =
     rootProject.layout.projectDirectory.dir(
@@ -62,9 +62,9 @@ val crsRootProvider =
 val crsG1FileProvider = crsRootProvider.map { File(it, "bn254_g1.dat") }
 val crsG2FileProvider = crsRootProvider.map { File(it, "bn254_g2.dat") }
 val expectedReleaseIndexSha256 = "9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7"
-val expectedG1PrefixSha256 = "0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5"
+val expectedG1PrefixSha256 = "2aefa0bc53704a61d887ff316d56b6f8bed968859b8b894c3677f11797779dac"
 val expectedG2Sha256 = "01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f"
-val proverG1PrefixBytes = 67_108_928
+val proverG1PrefixBytes = 75_497_472
 val g2Bytes = 128
 
 val stageZkDemoAssets =
@@ -185,7 +185,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.3.1"
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         if (claimBundle4DiagnosticEnabled.get()) {
             testInstrumentationRunnerArguments["reallymeZkClaimBundle4Diagnostic"] = "true"

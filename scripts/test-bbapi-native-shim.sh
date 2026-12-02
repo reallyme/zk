@@ -107,7 +107,7 @@ bool status_rejects_oversized_input_before_upstream_dispatch() {
   uint8_t *output = reinterpret_cast<uint8_t *>(1);
   size_t output_len = 9;
   const uint8_t input[1] = {0x11};
-  constexpr size_t kFirstRejectedInputLength = 67'109'569;
+  constexpr size_t kFirstRejectedInputLength = 75'498'113;
   return require(reallyme_bbapi_call(input, kFirstRejectedInputLength, &output,
                                     &output_len) ==
                  REALLYME_BBAPI_STATUS_INPUT_TOO_LARGE) &&

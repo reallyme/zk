@@ -88,13 +88,13 @@ jobs:
           fi
 
       - name: Download same-run sealed release
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact_name }}
           path: zk/build/sealed-release
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.0
 
@@ -121,7 +121,7 @@ jobs:
         working-directory: zk
 
       - name: Install Node.js for the release qualification tools
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
@@ -143,7 +143,7 @@ jobs:
           EXPECTED_INDEX_SHA256: ${{ inputs.expected_index_sha256 }}
         run: |
           set -euo pipefail
-          report="${RUNNER_TEMP}/qualification.tsv"
+          report="${RUNNER_TEMP}/qualification.binpb"
           bash scripts/check-sealed-release-qualification.sh \
             "${RUNNER_TEMP}/modern-zk-tools" "${GITHUB_WORKSPACE}/zk/build/sealed-release" \
             "${RELEASE_VERSION}" "${EXPECTED_INDEX_SHA256}" > "${report}"
@@ -152,16 +152,32 @@ jobs:
           printf 'artifact=reallyme-zk-release-qualification-%s-%s\n' \
             "${GITHUB_SHA}" "${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_16
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            ${{ runner.temp }}/qualification.binpb
+        run: python3 zk/scripts/check-repository-privacy.py --upload-artifact
+
       - name: Retain exact sealed-release qualification evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.privacy_upload_16.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.qualification.outputs.artifact }}
-          path: ${{ runner.temp }}/qualification.tsv
+          path: ${{ runner.temp }}/qualification.binpb
           if-no-files-found: error
           retention-days: 90
 
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_17
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            zk/build/sealed-release/v1/${{ inputs.release_version }}/index.pb
+        run: python3 zk/scripts/check-repository-privacy.py --upload-artifact
+
       - name: Retain admitted canonical index
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.privacy_upload_17.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reallyme-zk-release-index-${{ inputs.release_version }}-${{ inputs.release_sha }}
           path: zk/build/sealed-release/v1/${{ inputs.release_version }}/index.pb
@@ -181,13 +197,13 @@ jobs:
       id-token: write
     steps:
       - name: Download admitted index from this run
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: reallyme-zk-release-index-${{ inputs.release_version }}-${{ inputs.release_sha }}
           path: admitted-index
 
       - name: Download qualification evidence from the successful admission job
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.admit.outputs.qualification_artifact }}
           path: admitted-qualification
@@ -205,17 +221,17 @@ jobs:
           printf '%s  %s\n' "${EXPECTED_INDEX_SHA256}" admitted-index/index.pb |
             sha256sum --check --strict
           [[ "${QUALIFICATION_SHA256}" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  %s\n' "${QUALIFICATION_SHA256}" admitted-qualification/qualification.tsv |
+          printf '%s  %s\n' "${QUALIFICATION_SHA256}" admitted-qualification/qualification.binpb |
             sha256sum --check --strict
 
       - name: Attest sealed-release qualification evidence
-        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: reallyme-zk-release-qualification-${{ inputs.release_version }}.tsv
+          subject-name: reallyme-zk-release-qualification-${{ inputs.release_version }}.binpb
           subject-digest: sha256:${{ needs.admit.outputs.qualification_sha256 }}
 
       - name: Attest canonical release index
-        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: reallyme-zk-release-index-${{ inputs.release_version }}.pb
           subject-digest: sha256:${{ inputs.expected_index_sha256 }}

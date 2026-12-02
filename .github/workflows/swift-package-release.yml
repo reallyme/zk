@@ -49,17 +49,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 55115f21d5bf9a3fbc1bb8d10484aecba6e7bd8f # v0.9.5
+          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
       - name: Install release Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Verify current main and coordinated package versions
         env:
@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
 
       - name: Download verified package
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           run-id: ${{ needs.verify-release-sha.outputs.preflight_run_id }}
           artifact-ids: ${{ needs.verify-release-sha.outputs.package_artifact_ids }}
@@ -106,13 +106,13 @@ jobs:
           merge-multiple: true
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: llvm-tools-preview
 
       - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
@@ -122,7 +122,10 @@ jobs:
         run: |
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
           node scripts/verify_swift_release_artifact.mjs "$archive" build/swift/ReallyMeZKPlatformFFI.xcframework.checksum Package.swift "${RELEASE_VERSION}"
-          cmp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv
+          cmp packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb
+
+      - name: Build schema-owned release evidence codec
+        run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
 
       - name: Resolve completed Rust publication
         id: crates-publication
@@ -133,7 +136,7 @@ jobs:
         run: node scripts/verify_crate_publication.mjs
 
       - name: Download completed Rust publication ledger
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           run-id: ${{ steps.crates-publication.outputs.publication_run_id }}
           artifact-ids: ${{ steps.crates-publication.outputs.publication_ledger_id }}
@@ -189,7 +192,7 @@ jobs:
           archive="$(node scripts/release-artifact-manifest.mjs swiftpm/ReallyMeZKPlatformFFI.xcframework.zip)"
           node scripts/publish_github_release.mjs --publish --swift \
             "$archive" \
-            build/swift/ReallyMeZKPlatformFFI.xcframework.build.tsv \
+            build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb \
             release-attestation/crates-preflight.json \
             "$RELEASE_PUBLICATION_LEDGER_PATH" \
             reviewed-crates/*.crate

@@ -42,9 +42,10 @@ fn correctly_pinned_index_still_requires_canonical_bytes_and_current_toolchain(
         Some(ZkError::new(ZkErrorReason::MalformedProtobuf))
     );
     for (nargo, bb) in [
-        ("1.0.1", "6.0.0"),
+        ("1.0.1", "6.1.0"),
         ("1.0.0", "6.0.1"),
-        ("1.0.0-beta.25", "6.0.0"),
+        ("1.0.0", "6.2.0"),
+        ("1.0.0-beta.25", "6.1.0"),
         ("1.0.0", "6.0"),
     ] {
         let index = index_with_pin(
@@ -87,6 +88,23 @@ fn pins_cover_exact_coordinates_in_both_hash_lanes() -> Result<(), ZkError> {
 }
 
 #[test]
+fn compatible_released_toolchain_retains_its_authenticated_identity() -> Result<(), ZkError> {
+    let toolchain = ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?;
+    let index = index_with_pin(toolchain, build_capability_registry()?.sha256(), None)?;
+    let bytes = encode_release_index(&index)?;
+    let expected_digest = Digest32::sha256(&bytes);
+    let admitted = decode_pinned_release_index(&bytes, expected_digest.as_bytes())?;
+    assert_eq!(admitted.index().toolchain(), toolchain);
+    let mut tampered = bytes;
+    tampered.push(0);
+    assert_eq!(
+        decode_pinned_release_index(&tampered, expected_digest.as_bytes()).err(),
+        Some(ZkError::new(ZkErrorReason::ArtifactMismatch))
+    );
+    Ok(())
+}
+
+#[test]
 fn pinned_manifest_admission_checks_real_wire_bytes_and_metadata() -> Result<(), ZkError> {
     let current_toolchain = release_toolchain()?;
     let current_registry = build_capability_registry()?.sha256();
@@ -95,6 +113,15 @@ fn pinned_manifest_admission_checks_real_wire_bytes_and_metadata() -> Result<(),
     let cases = [
         (current_bytes.clone(), true, Ok(())),
         (current_bytes, false, Err(ZkErrorReason::ArtifactMismatch)),
+        (
+            stage_bytes(
+                REFERENCE,
+                ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+                current_registry,
+            )?,
+            true,
+            Err(ZkErrorReason::ArtifactMismatch),
+        ),
         (
             stage_bytes(other_lane, current_toolchain, current_registry)?,
             true,
@@ -108,7 +135,7 @@ fn pinned_manifest_admission_checks_real_wire_bytes_and_metadata() -> Result<(),
         (
             stage_bytes(
                 REFERENCE,
-                ArtifactToolchain::try_from_versions("1.0.1", "6.0.0")?,
+                ArtifactToolchain::try_from_versions("1.0.1", "6.1.0")?,
                 current_registry,
             )?,
             true,

@@ -89,7 +89,7 @@ fn manifest(
             ZkProofSuite::PRODUCTION,
             ZkArtifactManifestDigest::from_bytes([1; 32]),
         )?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref)?,
         ArtifactDigests {
             noir_source_sha256: source_digest,

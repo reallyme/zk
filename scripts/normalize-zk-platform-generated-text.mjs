@@ -9,8 +9,10 @@ import { extname, join, resolve } from "node:path";
 const repoRoot = resolve(import.meta.dirname, "..");
 const generatedRoots = [
   "gen/java/zk",
+  "gen/java/zk-fixture",
   "gen/kotlin/zk",
   "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated",
+  "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated",
 ];
 const textExtensions = new Set([".java", ".kt", ".swift"]);
 

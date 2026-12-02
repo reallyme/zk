@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+syntax = "proto3";
+package reallyme.zk.toolchain.v1;
+
+import "reallyme/zk/v1/manifest.proto";
+
+message ToolchainAdmissionCatalog {
+  uint32 schema_version = 1;
+  ToolchainMatchedPair candidate_matched_pair = 2;
+}
+message ToolchainMatchedPair {
+  ToolchainAdmissionStatus status = 1;
+  ToolchainAdmissionSource source = 2;
+  reallyme.zk.v1.ZkProofSuite proof_suite = 3;
+  uint32 expected_circuit_count = 4;
+  repeated string gate_executable_identity_platforms = 5;
+  map<string, ToolchainBinaryIdentity> local_binary_identities = 6;
+  NoirToolchainAdmission noir = 7;
+  BarretenbergToolchainAdmission barretenberg = 8;
+  repeated string required_promotion_gate = 9;
+}
+message ToolchainBinaryIdentity {
+  string nargo_executable_sha256 = 1;
+  string barretenberg_executable_sha256 = 2;
+}
+message ToolchainArchivePin {
+  uint32 size = 1;
+  string sha256 = 2;
+}
+message NoirToolchainAdmission {
+  string version = 1;
+  string repository = 2;
+  string release_url = 3;
+  string download_base_url = 4;
+  string revision = 5;
+  string revision_verification = 6;
+  string published_at = 7;
+  map<string, ToolchainArchivePin> archives = 8;
+}
+message BarretenbergToolchainAdmission {
+  string aztec_packages_version = 1;
+  string aztec_packages_tag = 2;
+  string repository = 3;
+  string release_url = 4;
+  string download_base_url = 5;
+  string release_tag_object_sha = 6;
+  string release_tag_verification = 7;
+  string release_commit = 8;
+  string release_commit_verification = 9;
+  string published_at = 10;
+  string release_notes_noir_compiler = 11;
+  map<string, ToolchainArchivePin> cli_archives = 12;
+  map<string, ToolchainArchivePin> archives = 13;
+  map<string, ToolchainFilePin> extracted_static_libraries = 14;
+  map<string, ToolchainStaticLibraryAdmission> linkable_static_libraries = 15;
+  map<string, ToolchainCrsAdmission> crs_identities = 16;
+  ToolchainSourceBuild source_build = 17;
+}
+message ToolchainFilePin {
+  string file_name = 1;
+  uint32 size = 2;
+  string sha256 = 3;
+}
+message ToolchainStaticLibraryAdmission {
+  string file_name = 1;
+  uint32 size = 2;
+  string sha256 = 3;
+  ToolchainAdmissionSource source = 4;
+  string source_commit = 5;
+  string source_archive_sha256 = 6;
+  string generated_constants_sha256 = 7;
+  string httplib_version = 8;
+  string httplib_commit = 9;
+  string reproducible_build_script = 10;
+  ToolchainAdmissionStatus status = 11;
+  ToolchainNativePackage package = 12;
+  repeated ToolchainFilePin companion_static_libraries = 13;
+}
+message ToolchainNativePackage {
+  string file_name = 1;
+  string url = 2;
+  uint32 size = 3;
+  string sha256 = 4;
+  repeated ToolchainFilePin files = 5;
+}
+message ToolchainCrsAdmission {
+  uint32 g1_prefix_bytes = 1;
+  string g1_prefix_sha256 = 2;
+  uint32 g1_source_bytes = 3;
+  string g1_source_sha256 = 4;
+  uint32 g2_bytes = 5;
+  string g2_sha256 = 6;
+  uint32 bbapi_num_points = 7;
+  string admission = 8;
+}
+message ToolchainSourceBuild {
+  string source_commit = 1;
+  string source_archive_name = 2;
+  string source_archive_url = 3;
+  string source_archive_sha256 = 4;
+  uint32 source_archive_size = 5;
+  string source_archive_root_directory = 6;
+  string source_subdirectory = 7;
+  string generated_constants_sha256 = 8;
+  string android_ndk_version = 9;
+  uint32 android_api_level = 10;
+  string android_stl = 11;
+  string cmake_version = 12;
+  string ninja_version = 13;
+  string build_type = 14;
+  map<string, bool> build_options = 15;
+  repeated ToolchainFetchContentPin fetch_content_pins = 16;
+  ToolchainHttpSource httplib = 17;
+  string reproducible_build_script = 18;
+}
+message ToolchainFetchContentPin {
+  string name = 1;
+  string commit = 2;
+}
+message ToolchainHttpSource {
+  string version = 1;
+  string commit = 2;
+  string source_archive_url = 3;
+  string source_archive_name = 4;
+  string source_archive_root_directory = 5;
+  string source_archive_sha256 = 6;
+  uint32 source_archive_size = 7;
+  string header_sha256 = 8;
+}
+
+enum ToolchainAdmissionStatus {
+  TOOLCHAIN_ADMISSION_STATUS_UNSPECIFIED = 0;
+  TOOLCHAIN_ADMISSION_STATUS_PROMOTED = 1;
+  TOOLCHAIN_ADMISSION_STATUS_QUALIFIED_SOURCE_BUILD = 2;
+}
+enum ToolchainAdmissionSource {
+  TOOLCHAIN_ADMISSION_SOURCE_UNSPECIFIED = 0;
+  TOOLCHAIN_ADMISSION_SOURCE_OFFICIAL_AZTEC_PACKAGES_RELEASE = 1;
+  TOOLCHAIN_ADMISSION_SOURCE_VERIFIED_SOURCE_ARCHIVE = 2;
+}

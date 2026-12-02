@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+syntax = "proto3";
+package reallyme.zk.release.v1;
+
+import "reallyme/zk/v1/manifest.proto";
+
+// These records contain public integrity evidence, never witnesses or proof bytes.
+enum QualificationScope {
+  QUALIFICATION_SCOPE_UNSPECIFIED = 0;
+  QUALIFICATION_SCOPE_CLAIM = 1;
+  QUALIFICATION_SCOPE_SPLIT_AUTHORIZATION = 2;
+  QUALIFICATION_SCOPE_PRIVATE_CLAIM = 3;
+  QUALIFICATION_SCOPE_BASELINE_PAIRED = 4;
+  QUALIFICATION_SCOPE_STATUS_QUALIFIED_PAIRED = 5;
+  QUALIFICATION_SCOPE_BUNDLE = 6;
+  QUALIFICATION_SCOPE_BUNDLE_HASH = 7;
+  QUALIFICATION_SCOPE_PREPARED = 8;
+  QUALIFICATION_SCOPE_COMMON_ROOT = 9;
+}
+message QualificationObligation {
+  QualificationScope scope = 1;
+  reallyme.zk.v1.ZkCircuitRef circuit_ref = 2;
+}
+message OutsideReleaseIndex {}
+message ConstraintQualification {
+  QualificationObligation obligation = 1;
+  bytes source_closure_sha256 = 2;
+  bytes dependency_closure_sha256 = 3;
+  bytes bytecode_sha256 = 4;
+  oneof key_admission {
+    bytes verification_key_sha256 = 5;
+    OutsideReleaseIndex diagnostic = 6;
+  }
+}
+message LinkedProofQualification {
+  reallyme.zk.v1.ZkCircuitRef circuit_ref = 1;
+  bytes artifact_identity_sha256 = 2;
+  bytes bytecode_sha256 = 3;
+  bytes verification_key_sha256 = 4;
+  bytes public_inputs_sha256 = 5;
+  bytes proof_sha256 = 6;
+  bytes fixture_sha256 = 7;
+}
+message VerificationVectorQualification {
+  reallyme.zk.v1.ZkCredentialHashAlgorithm hash_algorithm = 1;
+  reallyme.zk.v1.ZkClaimProofBundleKind bundle_kind = 2;
+  bytes vector_set_sha256 = 3;
+  uint32 vector_count = 4;
+}
+// The complete report is published only after every required obligation passes.
+message SealedReleaseQualificationReport {
+  uint32 format_version = 1;
+  bytes release_index_sha256 = 2;
+  bytes nargo_executable_sha256 = 3;
+  bytes barretenberg_executable_sha256 = 4;
+  repeated QualificationObligation required_obligations = 5;
+  repeated ConstraintQualification constraints = 6;
+  repeated LinkedProofQualification linked_proofs = 7;
+  repeated VerificationVectorQualification verification_vectors = 8;
+}

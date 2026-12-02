@@ -24,6 +24,9 @@ const script = fileURLToPath(new URL("./verify_swift_release_artifact.mjs", impo
 const requiredSymbols = [
   "reallyme_zk_platform_context_create",
   "reallyme_zk_platform_context_create_with_crs_files",
+  "reallyme_zk_platform_context_create_from_configuration",
+  "reallyme_zk_platform_validate_request",
+  "reallyme_zk_platform_validate_exchange",
   "reallyme_zk_platform_dispatch",
   "reallyme_zk_platform_context_destroy",
   "reallyme_zk_platform_buffer_destroy",
@@ -83,10 +86,10 @@ let ffiArtifactLocalPathOverride = ""
     "#!/bin/sh\nset -eu\n[ \"$1\" = package ]\n[ \"$2\" = compute-checksum ]\nshasum -a 256 \"$3\" | cut -d ' ' -f 1\n",
   );
   writeExecutable(join(tools, "rustc"), `#!/bin/sh\nprintf '%s\\n' '${rustTargetLibrary}'\n`);
-  const symbols = omitSymbol ? requiredSymbols.slice(1) : requiredSymbols;
+  const symbols = omitSymbol === true ? requiredSymbols.slice(1) : requiredSymbols.filter((symbol) => symbol !== omitSymbol);
   writeExecutable(
     join(llvmBin, "llvm-nm"),
-    `#!/bin/sh\nprintf '%s\\n' ${symbols
+    `#!/bin/sh\ncase \" $* \" in *\" --defined-only \"*) ;; *) exit 1 ;; esac\nprintf '%s\\n' ${symbols
       .map((symbol, index) => `'00000000 ${undefinedSymbol && index === 0 ? "U" : "T"} _${symbol}'`)
       .join(" ")}\n`,
   );
@@ -156,3 +159,11 @@ test("rejects undefined ABI references and cleans up extracted slices on failure
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+for (const symbol of ["reallyme_zk_platform_context_create_from_configuration", "reallyme_zk_platform_validate_request", "reallyme_zk_platform_validate_exchange"]) {
+  test(`rejects a framework without ${symbol}`, () => {
+    const root = mkdtempSync(join(tmpdir(), "reallyme-zk-swift-release-"));
+    try { assert.throws(() => runVerifier(writeFixture(root, { omitSymbol: symbol }))); }
+    finally { rmSync(root, { force: true, recursive: true }); }
+  });
+}

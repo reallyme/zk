@@ -34,63 +34,95 @@ public class ZkCommonCredentialRootStageProveRequest private constructor(
             }
         val expectedStage =
             when (slot) {
-                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_ATTESTATION ->
+                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_ATTESTATION -> {
                     Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_ROOT_ATTESTATION
-                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_STATUS ->
+                }
+
+                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_STATUS -> {
                     Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_ROOT_STATUS
+                }
+
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_LINEAGE_0,
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_LINEAGE_1,
-                -> Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_LINEAGE
+                -> {
+                    Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_LINEAGE
+                }
+
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SELECTED_CLAIM_0,
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SELECTED_CLAIM_1,
-                ->
+                -> {
                     if (personaMode == ZkCommonCredentialRootPersonaMode.PRIVATE_PERSONA.protoPersonaMode) {
                         Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_PRIVATE_PERSONA_CLAIM
                     } else {
                         Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_PUBLIC_PERSONA_CLAIM
                     }
-                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SESSION ->
+                }
+
+                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SESSION -> {
                     if (personaMode == ZkCommonCredentialRootPersonaMode.PRIVATE_PERSONA.protoPersonaMode) {
                         Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_SESSION
                     } else {
                         Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_PUBLIC_SESSION
                     }
+                }
+
                 Manifest.ZkCommonCredentialRootProofSlot
                     .ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ISSUER_CREDENTIAL_STATUS_0,
                 Manifest.ZkCommonCredentialRootProofSlot
                     .ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ISSUER_CREDENTIAL_STATUS_1,
-                -> Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_ISSUER_CREDENTIAL_STATUS
-                else -> Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_UNSPECIFIED
+                -> {
+                    Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_ISSUER_CREDENTIAL_STATUS
+                }
+
+                else -> {
+                    Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_UNSPECIFIED
+                }
             }
         val validInput =
             when (slot) {
-                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_ATTESTATION ->
+                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_ATTESTATION -> {
                     operation.hasRootAttestation()
-                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_STATUS ->
+                }
+
+                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ROOT_STATUS -> {
                     operation.hasRootStatus()
+                }
+
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_LINEAGE_0,
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_LINEAGE_1,
-                -> operation.hasLineage()
+                -> {
+                    operation.hasLineage()
+                }
+
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SELECTED_CLAIM_0,
                 Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SELECTED_CLAIM_1,
-                ->
+                -> {
                     if (personaMode == ZkCommonCredentialRootPersonaMode.PRIVATE_PERSONA.protoPersonaMode) {
                         operation.hasPrivatePersonaClaim()
                     } else {
                         operation.hasPublicPersonaClaim()
                     }
-                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SESSION ->
+                }
+
+                Manifest.ZkCommonCredentialRootProofSlot.ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_SESSION -> {
                     if (personaMode == ZkCommonCredentialRootPersonaMode.PRIVATE_PERSONA.protoPersonaMode) {
                         operation.hasPrivatePersonaSession()
                     } else {
                         operation.hasPublicPersonaSession()
                     }
+                }
+
                 Manifest.ZkCommonCredentialRootProofSlot
                     .ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ISSUER_CREDENTIAL_STATUS_0,
                 Manifest.ZkCommonCredentialRootProofSlot
                     .ZK_COMMON_CREDENTIAL_ROOT_PROOF_SLOT_ISSUER_CREDENTIAL_STATUS_1,
-                -> operation.hasIssuerCredentialStatus()
-                else -> false
+                -> {
+                    operation.hasIssuerCredentialStatus()
+                }
+
+                else -> {
+                    false
+                }
             }
         val validPersonaMode =
             personaMode == ZkCommonCredentialRootPersonaMode.PRIVATE_PERSONA.protoPersonaMode ||

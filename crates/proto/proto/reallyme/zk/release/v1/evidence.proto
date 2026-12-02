@@ -1,0 +1,129 @@
+// SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+syntax = "proto3";
+
+package reallyme.zk.release.v1;
+
+// Stable release-tool failures shared by Rust and orchestration adapters.
+enum ReleaseEvidenceErrorReason {
+  RELEASE_EVIDENCE_ERROR_REASON_UNSPECIFIED = 0;
+  RELEASE_EVIDENCE_ERROR_REASON_ARGUMENTS = 2;
+  RELEASE_EVIDENCE_ERROR_REASON_RECORD = 3;
+  RELEASE_EVIDENCE_ERROR_REASON_IDENTITY = 4;
+  RELEASE_EVIDENCE_ERROR_REASON_ARCHIVE = 5;
+  RELEASE_EVIDENCE_ERROR_REASON_DIGEST = 6;
+  RELEASE_EVIDENCE_ERROR_REASON_INCOMPLETE = 7;
+  RELEASE_EVIDENCE_ERROR_REASON_TRANSITION = 8;
+  RELEASE_EVIDENCE_ERROR_REASON_IO = 9;
+  RELEASE_EVIDENCE_ERROR_REASON_LIMIT = 10;
+}
+
+// One reviewed, immutable crate archive.
+message CrateArchive {
+  string file = 1;
+  bytes sha256 = 2;
+  uint64 size_bytes = 3;
+}
+
+// Evidence produced by the exact successful crate preflight job.
+message CratePreflightAttestation {
+  uint32 format_version = 1;
+  string repository = 2;
+  string workflow = 3;
+  uint64 run_id = 4;
+  uint32 run_attempt = 5;
+  string source_commit = 6;
+  string release_version = 7;
+  repeated CrateArchive crates = 8;
+}
+
+// Overall state of an ordered publication attempt.
+enum PublicationState {
+  PUBLICATION_STATE_UNSPECIFIED = 0;
+  PUBLICATION_STATE_NOT_STARTED = 1;
+  PUBLICATION_STATE_IN_PROGRESS = 2;
+  PUBLICATION_STATE_COMPLETED = 3;
+}
+
+// Observed state of one crate in the publication order.
+enum CratePublicationState {
+  CRATE_PUBLICATION_STATE_UNSPECIFIED = 0;
+  CRATE_PUBLICATION_STATE_PENDING = 1;
+  CRATE_PUBLICATION_STATE_ATTEMPTING = 2;
+  CRATE_PUBLICATION_STATE_PUBLISHED = 3;
+  CRATE_PUBLICATION_STATE_VERIFIED_EXISTING = 4;
+}
+
+// One crate's publication result bound to its reviewed archive digest.
+message CratePublication {
+  string name = 1;
+  string version = 2;
+  uint32 publish_order = 3;
+  CratePublicationState state = 4;
+  bytes archive_sha256 = 5;
+}
+
+// Durable progress evidence for a single source commit and release version.
+message CratePublicationLedger {
+  uint32 format_version = 1;
+  string repository = 2;
+  string source_commit = 3;
+  string release_version = 4;
+  PublicationState state = 5;
+  repeated CratePublication crates = 6;
+}
+
+// Repository provider-policy declaration. Existing JSON names and values are
+// retained; Rust admits only the reviewed, typed provider routes and contracts.
+// This declaration does not advertise an unqualified runtime capability.
+message ProviderManifest {
+  string spdx_file_copyright_text = 1;
+  string spdx_license_identifier = 2;
+  uint32 schema_version = 3;
+  string production_proof_suite = 4;
+  repeated string fallback_behaviors = 5;
+  ProviderManifestLanes lanes = 6;
+  ProviderManifestDependencies mobile_dependencies = 7;
+}
+
+message ProviderManifestRoute {
+  string status = 1;
+  string provider = 2;
+  string fallback = 3;
+}
+
+message ProviderManifestLanes {
+  ProviderManifestRoute rust_native = 1 [json_name = "rust_native"];
+  ProviderManifestRoute swift = 2;
+  ProviderManifestRoute kotlin_jvm = 3 [json_name = "kotlin_jvm"];
+  ProviderManifestRoute kotlin_android = 4 [json_name = "kotlin_android"];
+  ProviderManifestRoute typescript_wasm = 5 [json_name = "typescript_wasm"];
+}
+
+message ProviderManifestDependencies {
+  ProviderManifestBackend apple_proof_backend = 1;
+  ProviderManifestCryptoUtilities crypto_utilities = 2;
+  ProviderManifestWitnessGeneration witness_generation = 3;
+  ProviderManifestBackend android_proof_backend = 4;
+}
+
+message ProviderManifestBackend {
+  string repository = 1;
+  string status = 2;
+  repeated string required_contract = 3;
+}
+
+message ProviderManifestCryptoUtilities {
+  string repository = 1;
+  string status = 2;
+  string contract = 3;
+}
+
+message ProviderManifestWitnessGeneration {
+  string repository = 1;
+  string revision = 2;
+  string status = 3;
+  string contract = 4;
+}

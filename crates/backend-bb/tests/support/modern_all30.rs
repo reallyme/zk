@@ -41,7 +41,7 @@ pub const PROVE_SUMMARY_ENV: &str = "REALLYME_LINKED_ALL30_PROVE_SUMMARY";
 
 const VERIFIER_G1_PREFIX_BYTES: usize = 64;
 const VERIFIER_G2_BYTES: usize = 128;
-const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 67_108_928;
+const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 75_497_472;
 
 #[derive(Debug, Error)]
 pub enum MatrixError {

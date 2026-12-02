@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+#
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+version: v2
+clean: true
+plugins:
+  - local: protoc-gen-reallyme-buffa
+    out: crates/release-process/src/release_evidence/generated/fixture
+    strategy: all
+    opt:
+      - json=true
+  - remote: buf.build/apple/swift:v1.41.0
+    out: packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated
+    opt:
+      - Visibility=Public
+      - FileNaming=PathToUnderscores
+  - remote: buf.build/protocolbuffers/java:v36.2
+    out: gen/java/zk-fixture
+    opt:
+      - lite

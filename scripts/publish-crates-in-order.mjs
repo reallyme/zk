@@ -2,9 +2,13 @@
 
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { createPublicationLedger, updatePublicationLedger } from "./release-evidence.mjs";
+
 import { PUBLIC_CRATE_NAMES } from "./public-crates.mjs";
 import { PublicPackageBoundaryError, validatePublicPackageBoundary } from "./public-package-boundary.mjs";
 import { createPackageDiagnosticReporter } from "./package-diagnostics.mjs";
+import { crateBuildCacheKey, CrateBuildCacheError } from "./crate-build-cache.mjs";
+import { assertPublicationAllowed } from "./repository-privacy.mjs";
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -78,6 +82,14 @@ if (
 if (mode === MODE_PUBLISH && reviewedCrateDirectory.length === 0) {
   console.error("REVIEWED_CRATE_DIRECTORY must identify the preflight crate archives.");
   process.exit(2);
+}
+
+if (mode === MODE_PUBLISH) {
+  try { assertPublicationAllowed([reviewedCrateDirectory]); }
+  catch {
+    console.error("crate publication failed repository-privacy-check-failed");
+    process.exit(1);
+  }
 }
 
 if (releaseVersion.length !== 0 && !/^[0-9]+[.][0-9]+[.][0-9]+$/u.test(releaseVersion)) {
@@ -402,6 +414,7 @@ if (mode === MODE_ORDER) {
 }
 
 const unpackDirectory = path.join(packageDirectory, "release-preflight");
+let archiveBuildDirectory;
 
 if (mode === MODE_INSPECT || mode === MODE_ARCHIVE || mode === MODE_PREFLIGHT) {
   const packageArgs = ["package", "--workspace", "--no-verify", "--locked"];
@@ -427,6 +440,17 @@ if (mode === MODE_ARCHIVE) {
 }
 
 if (mode === MODE_INSPECT || mode === MODE_PREFLIGHT) {
+  try {
+    const identities = ordered.map((pkg) => {
+      const digest = packagedArchiveSha256(pkg);
+      if (digest === null) throw new CrateBuildCacheError();
+      return Buffer.from(digest, "hex");
+    });
+    archiveBuildDirectory = path.join(packageDirectory, "release-preflight-build", crateBuildCacheKey(identities));
+  } catch {
+    console.error("normalized crate build cache could not bind the archive wave");
+    process.exit(1);
+  }
   fs.rmSync(unpackDirectory, { force: true, recursive: true });
   fs.mkdirSync(unpackDirectory, { recursive: true });
   for (const pkg of ordered) {
@@ -513,6 +537,8 @@ function inspectPackage(pkg) {
     "--manifest-path",
     manifestPath,
     "--all-features",
+    "--target-dir",
+    archiveBuildDirectory,
     "--locked",
     "--offline",
     ...patchArgs,
@@ -522,7 +548,7 @@ function inspectPackage(pkg) {
     process.exit(checkResult.status ?? 1);
   }
 
-  const dryRunArgs = ["publish", "-p", pkg.name, "--dry-run", "--locked"];
+  const dryRunArgs = ["publish", "-p", pkg.name, "--dry-run", "--locked", "--target-dir", archiveBuildDirectory];
   if (allowDirty) {
     dryRunArgs.push("--allow-dirty");
   }
@@ -671,31 +697,14 @@ function publishPackage(pkg) {
   }
 }
 
-const publicationLedger = {
-  schema: "reallyme.zk.crates-publication-ledger.v1",
-  repository: "reallyme/zk",
-  source_commit: releaseSha,
-  release_version: releaseVersion,
-  state: "not_started",
-  crates: ordered.map((pkg, publishOrder) => ({
-    name: pkg.name,
-    version: pkg.version,
-    publish_order: publishOrder,
-    state: "pending",
-    archive_sha256: null,
-  })),
-};
+const ledgerEnabled = mode === MODE_PUBLISH && publicationLedgerPath.length !== 0;
 
-function writePublicationLedger() {
-  if (mode !== MODE_PUBLISH || publicationLedgerPath.length === 0) {
-    return;
-  }
-  fs.mkdirSync(path.dirname(publicationLedgerPath), { recursive: true });
-  const temporaryPath = `${publicationLedgerPath}.tmp`;
-  fs.writeFileSync(temporaryPath, `${JSON.stringify(publicationLedger, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  fs.renameSync(temporaryPath, publicationLedgerPath);
+function writePublicationState(state) {
+  if (ledgerEnabled) updatePublicationLedger(publicationLedgerPath, "overall", state);
+}
+
+function writeCratePublicationState(name, state, digest) {
+  if (ledgerEnabled) updatePublicationLedger(publicationLedgerPath, "crate", state, name, digest);
 }
 
 function packagedArchiveSha256(pkg) {
@@ -764,8 +773,10 @@ function verifyPublishedPackageMatches(pkg) {
 }
 
 if (mode === MODE_PUBLISH) {
-  publicationLedger.state = "in_progress";
-  writePublicationLedger();
+  if (ledgerEnabled) createPublicationLedger({
+    repository: "reallyme/zk", releaseSha, releaseVersion,
+  }, publicationLedgerPath);
+  writePublicationState("in_progress");
 }
 
 for (const pkg of ordered) {
@@ -774,20 +785,11 @@ for (const pkg of ordered) {
     continue;
   }
 
-  const ledgerEntry = publicationLedger.crates.find((entry) => entry.name === pkg.name);
-  if (ledgerEntry !== undefined) {
-    ledgerEntry.state = "attempting";
-    writePublicationLedger();
-  }
+  writeCratePublicationState(pkg.name, "attempting");
   const publishState = publishPackage(pkg);
-  if (ledgerEntry !== undefined) {
-    ledgerEntry.state = publishState;
-    ledgerEntry.archive_sha256 = packagedArchiveSha256(pkg);
-    writePublicationLedger();
-  }
+  writeCratePublicationState(pkg.name, publishState, packagedArchiveSha256(pkg));
 }
 
 if (mode === MODE_PUBLISH) {
-  publicationLedger.state = "completed";
-  writePublicationLedger();
+  writePublicationState("completed");
 }

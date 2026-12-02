@@ -17,7 +17,7 @@ use reallyme_zk_proto_codec::{
 const SHA256_BYTES: usize = 32;
 const SHA256_HEX_BYTES: usize = SHA256_BYTES * 2;
 const ATTESTED_NARGO_VERSION: &[u8] = b"1.0.0";
-const ATTESTED_BARRETENBERG_VERSION: &[u8] = b"6.0.0";
+const ATTESTED_BARRETENBERG_VERSION: &[u8] = b"6.1.0";
 
 fn main() -> Result<(), ArtifactPackageError> {
     let arguments = parse_arguments(std::env::args_os())?;

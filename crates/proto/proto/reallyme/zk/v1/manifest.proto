@@ -1638,3 +1638,41 @@ message ZkVerification {
   ZkClaimProofBundleKind bundle_kind = 3;
   ZkProofSuite proof_suite = 4;
 }
+
+// Semantic initialization data is protobuf-owned. Large CRS buffers remain
+// borrowed ABI resources; file-backed CRS references are part of this record.
+enum ZkPlatformCrsMode {
+  ZK_PLATFORM_CRS_MODE_UNSPECIFIED = 0;
+  ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY = 1;
+  ZK_PLATFORM_CRS_MODE_FULL_PROVER = 2;
+}
+message ZkPlatformCrsFiles {
+  string g1_path = 1;
+  string g2_path = 2;
+}
+message ZkPlatformCrsBuffers {}
+message ZkPlatformContextConfiguration {
+  string artifact_root = 1;
+  bytes release_index = 2;
+  bytes approved_release_index_sha256 = 3;
+  ZkPlatformCrsMode crs_mode = 4;
+  oneof crs_source {
+    ZkPlatformCrsFiles files = 5;
+    ZkPlatformCrsBuffers buffers = 6;
+  }
+}
+
+// Mechanical ABI failures carry a separate canonical application error reason.
+// Unspecified means no ABI failure; it preserves the C success value of zero.
+enum ZkPlatformAbiFailure {
+  ZK_PLATFORM_ABI_FAILURE_UNSPECIFIED = 0;
+  ZK_PLATFORM_ABI_FAILURE_NULL_ARGUMENT = 1;
+  ZK_PLATFORM_ABI_FAILURE_INVALID_ERROR_REASON = 2;
+  ZK_PLATFORM_ABI_FAILURE_REQUEST_TOO_LARGE = 3;
+  ZK_PLATFORM_ABI_FAILURE_ENCODE_FAILURE = 4;
+  ZK_PLATFORM_ABI_FAILURE_INTERNAL_PANIC = 5;
+  ZK_PLATFORM_ABI_FAILURE_INVALID_BUFFER = 6;
+  ZK_PLATFORM_ABI_FAILURE_INVALID_CONTEXT = 7;
+  ZK_PLATFORM_ABI_FAILURE_INVALID_MODE = 8;
+  ZK_PLATFORM_ABI_FAILURE_DISPATCH_BUSY = 9;
+}

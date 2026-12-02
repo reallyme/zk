@@ -28,7 +28,11 @@ mod proofs;
 
 pub(crate) const RELEASE_INDEX_SHA256_BYTES: usize = 32;
 const PINNED_NARGO_VERSION: &[u8] = b"1.0.0";
-const PINNED_BARRETENBERG_VERSION: &[u8] = b"6.0.0";
+const PINNED_BARRETENBERG_VERSION: &[u8] = b"6.1.0";
+// The 6.1 backend preserves the 6.0 proof and verification-key formats. Keep
+// published 6.0 artifacts usable under their original authenticated identities;
+// accepting them must never rewrite their producer version or manifest pins.
+const COMPATIBLE_BARRETENBERG_ARTIFACT_VERSION: &[u8] = b"6.0.0";
 
 /// A canonical index admitted under the caller's configured trust root.
 pub(crate) struct AdmittedReleaseIndex(ReleaseIndex);
@@ -152,7 +156,9 @@ fn validate_release_metadata(
     registry_digest: Digest32,
     current_registry: impl FnOnce() -> Result<Digest32, ZkError>,
 ) -> Result<(), ZkError> {
-    if nargo_version != PINNED_NARGO_VERSION || barretenberg_version != PINNED_BARRETENBERG_VERSION
+    if nargo_version != PINNED_NARGO_VERSION
+        || (barretenberg_version != PINNED_BARRETENBERG_VERSION
+            && barretenberg_version != COMPATIBLE_BARRETENBERG_ARTIFACT_VERSION)
     {
         return Err(ZkError::new(ZkErrorReason::ArtifactMismatch));
     }

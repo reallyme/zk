@@ -159,3 +159,66 @@ fn release_stage_witness_protojson_round_trips() -> Result<(), ZkProtoJsonError>
     assert_eq!(decoded, request);
     Ok(())
 }
+
+#[test]
+fn every_public_operation_uses_its_generated_json_name() -> Result<(), ZkProtoJsonError> {
+    let operations = [
+        Operation::VerifyClaimProofBundle(Box::default()),
+        Operation::VerifyStatusQualifiedClaimProofBundle(Box::default()),
+        Operation::VerifyStage(Box::default()),
+        Operation::GetArtifactManifest(Box::default()),
+        Operation::ReleaseStageWitness(Box::default()),
+        Operation::VerifyCommonCredentialRoot(Box::default()),
+        Operation::VerifyPersonaCredentialEvidenceStage(Box::default()),
+    ];
+    for operation in operations {
+        let request = ZkProviderOperationRequest {
+            operation: Some(operation),
+            ..Default::default()
+        };
+        let json = zk_proto_to_json(&request)?;
+        let decoded: ZkProviderOperationRequest = zk_proto_from_json(json.as_bytes())?;
+        assert_eq!(decoded, request);
+    }
+    Ok(())
+}
+
+#[test]
+fn every_private_operation_is_rejected_before_reading_its_value() {
+    let operations = [
+        Operation::ProveClaimProofBundle(Box::default()),
+        Operation::ProveRetainedClaimProofBundle(Box::default()),
+        Operation::ProveStage(Box::default()),
+        Operation::WitnessStage(Box::default()),
+        Operation::ProveCommonCredentialRootStage(Box::default()),
+        Operation::ProveCommonCredentialRootPresentation(Box::default()),
+        Operation::ProvePersonaCredentialEvidenceStage(Box::default()),
+        Operation::ProvePersonaCredentialEvidenceCurrentState(Box::default()),
+        Operation::ProvePersonaCredentialEvidenceIssuerEnvelope(Box::default()),
+        Operation::ProvePersonaCredentialEvidenceClaimRoot(Box::default()),
+        Operation::ProvePersonaCredentialEvidenceSignedValidity(Box::default()),
+        Operation::ProvePersonaCredentialEvidenceSelectedClaim(Box::default()),
+        Operation::PreparePersonaCredentialEvidencePresentationSigning(Box::default()),
+        Operation::AssemblePersonaCredentialEvidencePresentation(Box::default()),
+    ];
+    for operation in operations {
+        let request = ZkProviderOperationRequest {
+            operation: Some(operation),
+            ..Default::default()
+        };
+        assert_eq!(
+            zk_proto_to_json(&request).err(),
+            Some(ZkProtoJsonError::SecretOperationUnsupported)
+        );
+        // Serialize an empty generated owner only to obtain its schema-defined
+        // JSON key. An invalid value makes eager private-input decoding visible.
+        let encoded = serde_json::to_vec(&request).unwrap();
+        let delimiter = encoded.iter().position(|byte| *byte == b':').unwrap();
+        let mut malformed = encoded[..=delimiter].to_vec();
+        malformed.extend_from_slice(b"[[[[invalid private value");
+        assert_eq!(
+            zk_proto_from_json::<ZkProviderOperationRequest>(&malformed),
+            Err(ZkProtoJsonError::SecretOperationUnsupported)
+        );
+    }
+}

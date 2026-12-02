@@ -32,30 +32,7 @@ use buffer_registry::BufferRegistry;
 #[path = "platform_abi/tests/proofs.rs"]
 mod proofs;
 
-/// Operation completed and any returned buffer is owned by the caller.
-pub const REALLYME_ZK_PLATFORM_STATUS_OK: u32 = 0;
-/// A non-empty input buffer used a null pointer.
-pub const REALLYME_ZK_PLATFORM_STATUS_NULL_ARGUMENT: u32 = 1;
-/// The supplied public `ZkErrorReason` numeric value is not defined.
-pub const REALLYME_ZK_PLATFORM_STATUS_INVALID_ERROR_REASON: u32 = 2;
-/// The supplied request exceeded the canonical provider-operation bound.
-pub const REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE: u32 = 3;
-/// The canonical response could not be encoded without exceeding policy.
-pub const REALLYME_ZK_PLATFORM_STATUS_ENCODE_FAILURE: u32 = 4;
-/// A panic was contained before it could cross the C ABI.
-///
-/// This status is observable only in unwind-capable builds. The reviewed
-/// mobile package profile enables unwinding at the FFI boundary; workspace
-/// `release` builds use `panic = "abort"` and remain fail-stop.
-pub const REALLYME_ZK_PLATFORM_STATUS_INTERNAL_PANIC: u32 = 5;
-/// The caller supplied an invalid owned-buffer descriptor to destroy.
-pub const REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER: u32 = 6;
-/// The caller supplied a null or invalid provider context.
-pub const REALLYME_ZK_PLATFORM_STATUS_INVALID_CONTEXT: u32 = 7;
-/// The caller supplied an undefined CRS mode.
-pub const REALLYME_ZK_PLATFORM_STATUS_INVALID_MODE: u32 = 8;
-/// Another operation currently owns this context's single dispatch lease.
-pub const REALLYME_ZK_PLATFORM_STATUS_DISPATCH_BUSY: u32 = 9;
+include!("platform_abi/status_codes.rs");
 
 /// C-compatible owned byte buffer returned by the ReallyMe platform ABI.
 ///
@@ -328,4 +305,101 @@ fn destroy_buffer_impl(buffer: ReallyMeZkPlatformBuffer) -> ReallyMeZkPlatformSt
     drop(registry);
     drop(bytes);
     ReallyMeZkPlatformStatus::ok()
+}
+
+/// Validates a complete canonical exchange without trusting a provider callback.
+///
+/// # Safety
+/// Each non-empty pointer must reference its stated initialized byte length
+/// for this call. Inputs are borrowed, never retained or logged.
+#[no_mangle]
+pub unsafe extern "C" fn reallyme_zk_platform_validate_exchange(
+    request_ptr: *const u8,
+    request_len: usize,
+    response_ptr: *const u8,
+    response_len: usize,
+) -> ReallyMeZkPlatformStatus {
+    match panic::catch_unwind(|| {
+        // SAFETY: both borrowed input lifetimes end before this ABI call returns.
+        let request = match unsafe { borrow_exchange_bytes(request_ptr, request_len) } {
+            Ok(bytes) => bytes,
+            Err(status) => return status,
+        };
+        // SAFETY: the response has the same caller-owned lifetime as the request.
+        let response = match unsafe { borrow_exchange_bytes(response_ptr, response_len) } {
+            Ok(bytes) => bytes,
+            Err(status) => return status,
+        };
+        match crate::exchange::validate_operation_request(request)
+            .and_then(|_| crate::exchange::validate_operation_exchange(request, response))
+        {
+            Ok(()) => ReallyMeZkPlatformStatus::ok(),
+            Err(error) => ReallyMeZkPlatformStatus::failed(
+                REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
+                error.reason(),
+            ),
+        }
+    }) {
+        Ok(status) => status,
+        Err(_) => ReallyMeZkPlatformStatus::failed(
+            REALLYME_ZK_PLATFORM_STATUS_INTERNAL_PANIC,
+            ZkErrorReason::BackendFailure,
+        ),
+    }
+}
+
+unsafe fn borrow_exchange_bytes<'a>(
+    pointer: *const u8,
+    length: usize,
+) -> Result<&'a [u8], ReallyMeZkPlatformStatus> {
+    if length > MAX_ZK_PROTO_OPERATION_BYTES {
+        return Err(ReallyMeZkPlatformStatus::failed(
+            REALLYME_ZK_PLATFORM_STATUS_REQUEST_TOO_LARGE,
+            ZkErrorReason::MessageTooLarge,
+        ));
+    }
+    if length == 0 {
+        return Ok(&[]);
+    }
+    if pointer.is_null() {
+        return Err(ReallyMeZkPlatformStatus::failed(
+            REALLYME_ZK_PLATFORM_STATUS_NULL_ARGUMENT,
+            ZkErrorReason::MalformedProtobuf,
+        ));
+    }
+    // SAFETY: the exported function requires the initialized input to remain
+    // readable during the call; the slice cannot escape that synchronous call.
+    Ok(unsafe { slice::from_raw_parts(pointer, length) })
+}
+
+/// Validates a canonical request before any injected transport can observe it.
+///
+/// # Safety
+/// A non-empty pointer must reference its stated initialized byte length for
+/// this call. The input is borrowed, never retained or logged.
+#[no_mangle]
+pub unsafe extern "C" fn reallyme_zk_platform_validate_request(
+    request_ptr: *const u8,
+    request_len: usize,
+) -> ReallyMeZkPlatformStatus {
+    match panic::catch_unwind(|| {
+        // SAFETY: the caller keeps the initialized input alive until this call returns.
+        let request = match unsafe { borrow_exchange_bytes(request_ptr, request_len) } {
+            Ok(bytes) => bytes,
+            Err(status) => return status,
+        };
+        match crate::exchange::validate_operation_request(request) {
+            Ok(_) => ReallyMeZkPlatformStatus::ok(),
+            Err(error) => ReallyMeZkPlatformStatus::failed(
+                REALLYME_ZK_PLATFORM_STATUS_INVALID_BUFFER,
+                error.reason(),
+            ),
+        }
+    }) {
+        Ok(status) => status,
+        Err(_) => ReallyMeZkPlatformStatus::failed(
+            REALLYME_ZK_PLATFORM_STATUS_INTERNAL_PANIC,
+            ZkErrorReason::BackendFailure,
+        ),
+    }
 }

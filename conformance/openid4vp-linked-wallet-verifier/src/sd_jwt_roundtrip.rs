@@ -399,33 +399,22 @@ fn verify_openid4vp_response(
 }
 
 fn signed_vci_proof(holder: &SigningKey) -> Result<String, HarnessError> {
-    let header = serde_json::to_vec(&json!({
-        "alg": "EdDSA",
-        "typ": "openid4vci-proof+jwt",
-        "jwk": holder.jwk,
-    }))
-    .map_err(|_| HarnessError::SdJwtRoundtrip)?;
-    let claims = serde_json::to_vec(&json!({
+    let public_jwk =
+        serde_json::to_value(&holder.jwk).map_err(|_| HarnessError::VciProofEncoding)?;
+    let claims = json!({
         "aud": ISSUER,
         "nonce": VCI_NONCE,
         "iat": ISSUED_AT,
-    }))
-    .map_err(|_| HarnessError::SdJwtRoundtrip)?;
-    let signing_input = format!(
-        "{}.{}",
-        bytes_to_base64url(&header),
-        bytes_to_base64url(&claims)
-    );
-    let signature = sign(
-        Algorithm::Ed25519,
-        holder.private.as_slice(),
-        signing_input.as_bytes(),
+    });
+    crate::vci_proof::signed_vci_proof(
+        crate::vci_proof::ProofAlgorithm::EdDsa,
+        public_jwk,
+        claims,
+        |input| {
+            sign(Algorithm::Ed25519, holder.private.as_slice(), input)
+                .map_err(|_| HarnessError::SdJwtRoundtrip)
+        },
     )
-    .map_err(|_| HarnessError::SdJwtRoundtrip)?;
-    Ok(format!(
-        "{signing_input}.{}",
-        bytes_to_base64url(&signature)
-    ))
 }
 
 fn invalid_status() -> SdJwtFormatError {

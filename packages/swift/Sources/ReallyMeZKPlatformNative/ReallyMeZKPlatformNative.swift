@@ -5,10 +5,28 @@
 import Foundation
 import ReallyMeZKKit
 import ReallyMeZKPlatformFFI
+import ReallyMeZkProtoGenerated
 
-public enum ReallyMeZKPlatformCRSMode: UInt32, Sendable {
-  case verifierOnly = 1
-  case fullProver = 2
+public enum ReallyMeZKPlatformCRSMode: RawRepresentable, Sendable {
+  case verifierOnly
+  case fullProver
+
+  public init?(rawValue: UInt32) {
+    switch Reallyme_Zk_V1_ZkPlatformCrsMode(rawValue: Int(rawValue)) {
+    case .verifierOnly: self = .verifierOnly
+    case .fullProver: self = .fullProver
+    default: return nil
+    }
+  }
+
+  public var rawValue: UInt32 { UInt32(protobuf.rawValue) }
+
+  fileprivate var protobuf: Reallyme_Zk_V1_ZkPlatformCrsMode {
+    switch self {
+    case .verifierOnly: return .verifierOnly
+    case .fullProver: return .fullProver
+    }
+  }
 }
 
 public final class ReallyMeZKPlatformContext: Sendable {
@@ -99,104 +117,80 @@ public final class ReallyMeZKPlatformContext: Sendable {
   }
 
   private static func createContext(
-    artifactRoot: Data,
-    releaseIndex: Data,
-    approvedIndexDigest: Data,
-    crsG1: Data,
-    crsG2: Data,
-    crsMode: ReallyMeZKPlatformCRSMode
+    artifactRoot: Data, releaseIndex: Data, approvedIndexDigest: Data,
+    crsG1: Data, crsG2: Data, crsMode: ReallyMeZKPlatformCRSMode
   ) throws(ReallyMeZKError) -> OpaquePointer {
-    do {
-      return try artifactRoot.withUnsafeBytes { artifactRootBytes in
-        try releaseIndex.withUnsafeBytes { releaseIndexBytes in
-          try approvedIndexDigest.withUnsafeBytes { digestBytes in
-            try crsG1.withUnsafeBytes { g1Bytes in
-              try crsG2.withUnsafeBytes { g2Bytes in
-                let result = reallyme_zk_platform_context_create(
-                  artifactRootBytes.bindMemory(to: UInt8.self).baseAddress,
-                  artifactRoot.count,
-                  releaseIndexBytes.bindMemory(to: UInt8.self).baseAddress,
-                  releaseIndex.count,
-                  digestBytes.bindMemory(to: UInt8.self).baseAddress,
-                  approvedIndexDigest.count,
-                  g1Bytes.bindMemory(to: UInt8.self).baseAddress,
-                  crsG1.count,
-                  g2Bytes.bindMemory(to: UInt8.self).baseAddress,
-                  crsG2.count,
-                  crsMode.rawValue
-                )
-                guard result.status_code == REALLYME_ZK_PLATFORM_STATUS_OK,
-                  let context = result.context
-                else {
-                  throw ReallyMeZKError.providerRejected(
-                    providerReason(
-                      status: result.status_code,
-                      errorReasonCode: result.error_reason_code
-                    )
-                  )
-                }
-                return context
-              }
-            }
-          }
-        }
-      }
-    } catch let error as ReallyMeZKError {
-      throw error
-    } catch {
-      throw ReallyMeZKError.providerUnavailable
-    }
+    var configuration = try configuration(
+      artifactRoot: artifactRoot, releaseIndex: releaseIndex,
+      approvedIndexDigest: approvedIndexDigest, crsMode: crsMode)
+    configuration.buffers = Reallyme_Zk_V1_ZkPlatformCrsBuffers()
+    return try create(configuration, crsG1: crsG1, crsG2: crsG2)
   }
 
   private static func createContextWithCRSFiles(
-    artifactRoot: Data,
-    releaseIndex: Data,
-    approvedIndexDigest: Data,
-    crsG1Path: Data,
-    crsG2Path: Data,
+    artifactRoot: Data, releaseIndex: Data, approvedIndexDigest: Data,
+    crsG1Path: Data, crsG2Path: Data, crsMode: ReallyMeZKPlatformCRSMode
+  ) throws(ReallyMeZKError) -> OpaquePointer {
+    var configuration = try configuration(
+      artifactRoot: artifactRoot, releaseIndex: releaseIndex,
+      approvedIndexDigest: approvedIndexDigest, crsMode: crsMode)
+    guard let g1 = String(data: crsG1Path, encoding: .utf8),
+      let g2 = String(data: crsG2Path, encoding: .utf8)
+    else {
+      throw ReallyMeZKError.providerUnavailable
+    }
+    var files = Reallyme_Zk_V1_ZkPlatformCrsFiles()
+    files.g1Path = g1
+    files.g2Path = g2
+    configuration.files = files
+    return try create(configuration, crsG1: Data(), crsG2: Data())
+  }
+
+  private static func configuration(
+    artifactRoot: Data, releaseIndex: Data, approvedIndexDigest: Data,
     crsMode: ReallyMeZKPlatformCRSMode
+  ) throws(ReallyMeZKError) -> Reallyme_Zk_V1_ZkPlatformContextConfiguration {
+    guard let root = String(data: artifactRoot, encoding: .utf8) else {
+      throw ReallyMeZKError.providerUnavailable
+    }
+    var value = Reallyme_Zk_V1_ZkPlatformContextConfiguration()
+    value.artifactRoot = root
+    value.releaseIndex = releaseIndex
+    value.approvedReleaseIndexSha256 = approvedIndexDigest
+    value.crsMode = crsMode.protobuf
+    return value
+  }
+
+  private static func create(
+    _ configuration: Reallyme_Zk_V1_ZkPlatformContextConfiguration,
+    crsG1: Data, crsG2: Data
   ) throws(ReallyMeZKError) -> OpaquePointer {
     do {
-      return try artifactRoot.withUnsafeBytes { artifactRootBytes in
-        try releaseIndex.withUnsafeBytes { releaseIndexBytes in
-          try approvedIndexDigest.withUnsafeBytes { digestBytes in
-            try crsG1Path.withUnsafeBytes { g1PathBytes in
-              try crsG2Path.withUnsafeBytes { g2PathBytes in
-                let result = reallyme_zk_platform_context_create_with_crs_files(
-                  artifactRootBytes.bindMemory(to: UInt8.self).baseAddress,
-                  artifactRoot.count,
-                  releaseIndexBytes.bindMemory(to: UInt8.self).baseAddress,
-                  releaseIndex.count,
-                  digestBytes.bindMemory(to: UInt8.self).baseAddress,
-                  approvedIndexDigest.count,
-                  g1PathBytes.bindMemory(to: UInt8.self).baseAddress,
-                  crsG1Path.count,
-                  g2PathBytes.bindMemory(to: UInt8.self).baseAddress,
-                  crsG2Path.count,
-                  crsMode.rawValue
-                )
-                guard result.status_code == REALLYME_ZK_PLATFORM_STATUS_OK,
-                  let context = result.context
-                else {
-                  throw ReallyMeZKError.providerRejected(
-                    providerReason(
-                      status: result.status_code,
-                      errorReasonCode: result.error_reason_code
-                    )
-                  )
-                }
-                return context
-              }
-            }
+      var encoded = try configuration.serializedData()
+      defer { encoded.resetBytes(in: encoded.startIndex..<encoded.endIndex) }
+      let result = encoded.withUnsafeBytes { config in
+        crsG1.withUnsafeBytes { g1 in
+          crsG2.withUnsafeBytes { g2 in
+            reallyme_zk_platform_context_create_from_configuration(
+              config.bindMemory(to: UInt8.self).baseAddress, config.count,
+              g1.bindMemory(to: UInt8.self).baseAddress, g1.count,
+              g2.bindMemory(to: UInt8.self).baseAddress, g2.count)
           }
         }
       }
+      guard result.status_code == REALLYME_ZK_PLATFORM_STATUS_OK, let context = result.context
+      else {
+        throw ReallyMeZKError.providerRejected(
+          providerReason(status: result.status_code, errorReasonCode: result.error_reason_code))
+      }
+      return context
     } catch let error as ReallyMeZKError {
       throw error
     } catch {
-      throw ReallyMeZKError.providerUnavailable
+      throw ReallyMeZKError.invalidProviderResponse(.malformedProof)
     }
   }
+
 }
 
 public actor ReallyMeZKPlatformTransport: ReallyMeZKNativeTransport {
@@ -303,7 +297,8 @@ private func readMappedData(_ url: URL) throws(ReallyMeZKError) -> Data {
   }
 }
 
-private let artifactMismatchReasonCode: UInt32 = 10
+private let artifactMismatchReasonCode = UInt32(
+  Reallyme_Zk_V1_ZkErrorReason.artifactMismatch.rawValue)
 
 private func providerReason(
   status: UInt32,

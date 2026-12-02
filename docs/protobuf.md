@@ -10,9 +10,96 @@ durable service configuration, and Connect-style provider interfaces. Ordinary
 identity, OpenID4VP, policy, and wallet-core Rust code should use
 `reallyme-zk-api` types directly.
 
-JSON at ZK boundaries must be generated from these protobuf/Buffa models or
-from explicit typed protocol models. Do not maintain a parallel hand-written
-JSON schema for the same provider, artifact, or proof-bundle messages.
+JSON for ZK application contracts must be generated from these protobuf/Buffa
+models. External standard protocols retain their specified encodings and use
+the owning shared protocol libraries. Do not maintain a parallel hand-written
+JSON schema for provider, artifact, proof-bundle, or persisted release messages.
+
+## JSON contract ownership
+
+The [ReallyMe architecture standard](https://github.com/reallyme/.github/blob/e06ea96b209f3e2037f3414024508b78832d0986/ARCHITECTURE.md)
+requires protobuf definitions for application messages, persisted records,
+and SDK interfaces. The representation alone does not determine ownership:
+
+| Boundary | Authoritative definition and implementation |
+| --- | --- |
+| ZK operations, manifests, proof packages, stored credentials, and SDK messages | The Buf-managed ZK schemas, generated Buffa bindings, and validated Rust codecs. |
+| Noir witness fixtures and compiled artifacts | The pinned Noir toolchain's format. ZK may project fields and check resource bounds without defining another application contract. |
+| OpenID, OAuth, JWT, and SD-JWT conformance traffic | The protocol specifications and shared ReallyMe protocol libraries. Fixtures supply synthetic values; those libraries own protocol encoding and signing. |
+| Externally defined build configuration and locks, GitHub API responses, and generated CI configuration | The owning external tool or shared CI library. This does not exempt ZK-owned approval or provenance records from schema ownership. |
+| Malformed and mutation fixtures | Deliberately invalid test inputs. They must not become production serialization paths. |
+
+Release attestations and publication ledgers use
+`reallyme.zk.release.v1` in `release/v1/evidence.proto`. These are persisted
+application records. The private `release-evidence` Rust tool constructs,
+validates, and persists their generated Buffa messages. JavaScript release
+adapters pass command arguments and consume validated results, without
+defining another JSON record schema. These messages use standard generated
+ProtoJSON, including string-valued `uint64` fields and base64 digests.
+
+The release record generation template is `buf.release.gen.yaml`. It generates
+Rust-only release-tool bindings, separately from the runtime SDK messages. The
+public Rust message crate packages only `reallyme.zk.v1` runtime schemas.
+
+`check-proto-breaking.sh` checks the runtime and release-evidence contracts
+against separate, digest-pinned descriptors. It checks compatibility and exact
+descriptor freshness for both, so additions cannot disappear unnoticed and
+private tooling changes cannot alter the published runtime baseline.
+The generation driver makes the generated Serde owners reject unknown fields;
+strict record decoding also rejects duplicate fields and unknown enum values.
+Legacy handwritten preflight and ledger JSON is rejected. An in-flight release
+must rerun preflight after this contract migration; historical published
+artifacts remain immutable.
+
+The signed sealed-release qualification report uses
+`reallyme.zk.release.v1.SealedReleaseQualificationReport` from
+`qualification.proto`. Its private binary fragments are reconciled in Rust
+against the canonical API circuit registry. The final report requires all
+constraint scopes, paired checks, linked proofs, and vector sets and binds the
+reviewed index and executable identities. Signing uses the exact admitted
+`.binpb` bytes.
+
+Native provenance uses `NativeBuildReceipt` from `native_build.proto` for Apple
+XCFrameworks, Android platform/JNI libraries, Android Barretenberg source
+reproductions, and the Rust CLI. `CrsDownloadReceipt` records public CRS download provenance
+and is revalidated against the pinned digests when a toolchain is reused.
+Builders use the generated codec; freshness
+checks compare the complete canonical receipt with the reviewed inputs and
+current output digests. Unknown fields, noncanonical binary encodings, and
+legacy TSV receipts are rejected. This release requires fresh qualification
+and rebuilt native receipts. Previously published artifacts and historical
+evidence remain immutable.
+
+The sample applications share `reallyme.zk.fixture.v1.FixtureInventory`.
+The Rust producer, Swift codec, and Kotlin codec use bindings generated from
+`fixture/v1/inventory.proto`. The inventory authenticates existing protobuf
+requests; it never contains witness bytes. All adapters require bounded,
+strictly ordered, complete filenames and exact nonzero SHA-256 digests. They
+reject unknown and duplicate wire fields before semantic validation. Only the
+sample support targets depend on the generated fixture modules. The production
+runtime descriptor and the five public Rust package schemas remain unchanged.
+
+The source archive checks share a compiler cache partitioned by the complete
+ordered archive wave's SHA-256 identities. Changes get a new cache directory,
+including when reproducible archive extraction preserves old timestamps. The
+checks still compile normalized package contents offline and run publication
+in dry-run mode; they do not use the workspace compilation as release evidence.
+
+Validated Rust domain owners and idiomatic SDK wrappers remain appropriate for
+invariants, ownership, and platform integration. They project the shared schema;
+they do not define another serialized contract or independent error vocabulary.
+The same operation failure maps to its protobuf-defined reason across SDKs.
+
+The boundary policy checks all runtime Rust crates and the Swift, Kotlin,
+and JavaScript adapter source roots. New direct JSON implementations and handwritten Serde owners require
+review at the owning boundary. Generated bindings and the named external
+artifact adapters remain separate from these checks.
+
+The ProtoJSON operation gate resolves a bounded operation name through the
+generated request decoder before inspecting its value. A single exhaustive
+match on the generated operation enum controls both input and output policy.
+Private operation values remain unread until that policy is known; the
+adapter does not maintain another table of JSON field spellings.
 
 The schema distinguishes circuit semantics from exact source identity:
 
@@ -202,7 +289,7 @@ The generation config follows the ReallyMe convention:
   downstream consumer SDKs or runtime packages.
 
 This repository expects `protoc-gen-reallyme-buffa` and
-`protoc-gen-reallyme-buffa-packaging` `0.1.2`.
+`protoc-gen-reallyme-buffa-packaging` `0.1.3`.
 
 The Buf configuration generates borrowed-only Rust views and disables JSON
 export for sensitive views and their containing messages. The generation
@@ -215,7 +302,7 @@ artifact bytes. Raw bindings retain unknown fields so validation can also
 detect them on a generated value supplied by an enclosing message. For
 example, artifact-manifest conversion compares the generated manifest with
 the encoding of its admitted fields, including nested capabilities. Buffa
-0.1.2 requires disabling unknown-field storage on messages that opt into
+0.1.3 requires disabling unknown-field storage on messages that opt into
 its native recursive cleanup. Its native JSON denial selector applies to
 views. The generation driver still enforces whole-message JSON denial on
 owned witnesses, including empty ones.

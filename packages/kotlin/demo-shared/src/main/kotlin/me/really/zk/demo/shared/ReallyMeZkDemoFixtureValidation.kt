@@ -22,24 +22,40 @@ internal fun validateDemoFixtureInput(
 
 internal fun demoFixtureSessionContext(input: Manifest.ZkStageWitnessInput): Manifest.ZkInputSessionContext =
     when (input.inputCase) {
-        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM_SESSION ->
+        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM_SESSION -> {
             input.credentialSubjectClaimSession.sessionContext
-        Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_SESSION ->
+        }
+
+        Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_SESSION -> {
             input.privatePersonaSession.sessionContext
-        else -> malformedDemoFixtureWitness()
+        }
+
+        else -> {
+            malformedDemoFixtureWitness()
+        }
     }
 
 internal fun demoFixtureIssuerContext(input: Manifest.ZkStageWitnessInput): Manifest.ZkInputIssuerContext =
     when (input.inputCase) {
-        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ENVELOPE ->
+        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ENVELOPE -> {
             input.credentialEnvelope.issuerContext
-        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ROOT ->
+        }
+
+        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ROOT -> {
             input.credentialRoot.issuerContext
-        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM ->
+        }
+
+        Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM -> {
             input.credentialSubjectClaim.issuerContext
-        Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_CLAIM ->
+        }
+
+        Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_CLAIM -> {
             input.privatePersonaClaim.issuerContext
-        else -> malformedDemoFixtureWitness()
+        }
+
+        else -> {
+            malformedDemoFixtureWitness()
+        }
     }
 
 internal fun validateDemoFixtureBytes32(bytes: Manifest.ZkInputBytes32) {
@@ -50,10 +66,17 @@ internal fun validateDemoFixtureBytes32(bytes: Manifest.ZkInputBytes32) {
 
 internal fun demoFixtureProfileName(bundleKind: ZkClaimProofBundleKind): String =
     when (bundleKind) {
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
             "flow_credential_subject_claim_v1"
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> "flow_private_persona_claim_v1"
-        else -> malformedDemoFixtureWitness()
+        }
+
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
+            "flow_private_persona_claim_v1"
+        }
+
+        else -> {
+            malformedDemoFixtureWitness()
+        }
     }
 
 internal fun demoFixtureStageName(stage: ZkClaimProofBundleStage): String =
@@ -70,35 +93,59 @@ private fun expectedDemoFixtureInputCase(
     stage: ZkClaimProofBundleStage,
 ): Manifest.ZkStageWitnessInput.InputCase =
     when (stage) {
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION -> expectedDemoFixtureSessionInputCase(bundleKind)
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ENVELOPE ->
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_SESSION -> {
+            expectedDemoFixtureSessionInputCase(bundleKind)
+        }
+
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ENVELOPE -> {
             Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ENVELOPE
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ROOT ->
+        }
+
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CREDENTIAL_ROOT -> {
             Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_ROOT
-        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM -> expectedDemoFixtureClaimInputCase(bundleKind)
-        else -> malformedDemoFixtureWitness()
+        }
+
+        ZkClaimProofBundleStage.ZK_CLAIM_PROOF_BUNDLE_STAGE_CLAIM -> {
+            expectedDemoFixtureClaimInputCase(bundleKind)
+        }
+
+        else -> {
+            malformedDemoFixtureWitness()
+        }
     }
 
 private fun expectedDemoFixtureSessionInputCase(
     bundleKind: ZkClaimProofBundleKind,
 ): Manifest.ZkStageWitnessInput.InputCase =
     when (bundleKind) {
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
             Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM_SESSION
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 ->
+        }
+
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
             Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_SESSION
-        else -> malformedDemoFixtureWitness()
+        }
+
+        else -> {
+            malformedDemoFixtureWitness()
+        }
     }
 
 private fun expectedDemoFixtureClaimInputCase(
     bundleKind: ZkClaimProofBundleKind,
 ): Manifest.ZkStageWitnessInput.InputCase =
     when (bundleKind) {
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 ->
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_CREDENTIAL_SUBJECT_CLAIM_V1 -> {
             Manifest.ZkStageWitnessInput.InputCase.CREDENTIAL_SUBJECT_CLAIM
-        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 ->
+        }
+
+        ZkClaimProofBundleKind.ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 -> {
             Manifest.ZkStageWitnessInput.InputCase.PRIVATE_PERSONA_CLAIM
-        else -> malformedDemoFixtureWitness()
+        }
+
+        else -> {
+            malformedDemoFixtureWitness()
+        }
     }
 
 internal fun malformedDemoFixtureWitness(): Nothing = throw ReallyMeZkProviderException(MALFORMED_WITNESS)

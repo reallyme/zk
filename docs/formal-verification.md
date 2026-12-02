@@ -16,39 +16,38 @@ both guarantees and an authenticated verification key.
 
 ## Merge criteria
 
-The formal-methods checks run in GitHub Actions. A merge candidate must
-satisfy the following checks on the revision being merged, including any
-changes incorporated from the target branch:
+The merge gate is the standard `Required CI` check. Its required policy,
+code, protobuf, and fuzz lanes validate the candidate revision, including
+changes incorporated from the target branch. Rust CI retains compiled-circuit
+checks, independent witness cases, linked proof regressions, source and
+dependency policies, and applicable SDK tests.
 
-- The Formal Verification workflow passes every library Kani harness under
-  the pinned toolchain and locked dependencies. Its codec partitions must
-  cover the compiled inventory exactly once.
-- The same workflow passes the independent SMT lemmas, composition and
-  observation checks, and their counterexample regressions. The aggregate
-  check requires both this job and every Kani matrix job to succeed. A
-  failed, cancelled, timed-out, or unexpectedly skipped job is not evidence
-  that its properties hold.
-- Rust CI passes the compiled-circuit checks, independent witness cases,
-  linked proof regressions, source and dependency policies, and applicable
-  SDK tests. These checks exercise the implementations behind the modeled
-  boundaries and guard compatibility with the existing runtime.
-- The hosted Kani logs are retained with their harness outcomes and elapsed
-  times. Compare the observed harness and suite durations with the configured
-  limits; an incomplete run leaves its missing results unverified.
+The full Formal Verification workflow runs separately through manual GitHub
+Actions dispatch. Select the intended branch or tag; the event captures the
+candidate SHA, and every proof job checks out and verifies that exact commit.
+Run the suite before releases and significant changes to verified logic.
+Routine CI and release preflight do not run or require the suite, and their
+success does not imply that formal verification ran.
 
-The formal workflow is a reusable lane of the standard CI workflow. The
-change plan covers all workspace crates, circuits, vectors, and conformance
-inputs. Shared build inputs and verification scripts also select the lane.
-Its successful aggregate reports the exact candidate SHA. `Required CI`
-checks both the planned lane result and that SHA, and rejects failed,
-cancelled, or unexpectedly skipped verification. The workflow leaves
-concurrency and event selection to standard CI rather than scheduling a
-second set of proof jobs.
+A successful formal dispatch must provide all of the following evidence:
 
-Repository protection must require `Required CI`; workflow source alone
-does not configure that protection. Release qualification and release
-attestation remain separate publication checks and do not require
-publishing a new release to merge code-quality checks.
+- Every library Kani harness passes under the pinned toolchain and locked
+  dependencies. Codec partitions cover the compiled inventory exactly once.
+- The independent SMT lemmas, composition and observation checks, and
+  counterexample regressions pass. A failed, cancelled, timed-out, or skipped
+  proof job is not evidence that its properties hold.
+- Hosted proof logs retain harness outcomes and elapsed times. Compare the
+  observed harness and suite durations with the configured limits; an
+  incomplete run leaves its missing results unverified.
+
+The formal workflow produces no reusable `verified_sha` receipt and does not
+participate in the automatic change plan or release qualification. Required
+lanes retain their exact-candidate receipts and fail closed on unexpected
+failures, cancellations, or skipped jobs.
+
+Repository protection must require `Required CI`; workflow source alone does
+not configure that protection. Release qualification and release attestation
+remain separate publication checks.
 
 ## Additional verification obligations
 
@@ -654,7 +653,7 @@ count and ordering cases carry the digest of the malformed transcript. The
 tests also reject invalid value lengths, salt and path substitutions,
 index 64, shortened paths, and an incorrect bundle digest. These cases
 exercise the exact compiled artifacts alongside the general constraint
-checks. The four diagnostic circuits are recorded as `outside-index` in
+checks. The four diagnostic circuits use the typed diagnostic admission marker in
 sealed qualification evidence.
 
 ```sh
@@ -671,19 +670,21 @@ Normalization checks that the ABI and ACIR are unchanged. The constraint
 checker then reads those normalized bytes. A scope emits results after the
 expected named tests pass with no failures.
 
-Each `acir-v1` record contains the check scope, exact circuit coordinate,
-Nargo executable SHA-256, source-lock closure digest, transitive dependency
-digest, and checked program digest. The last two columns carry the reviewed
-index and verification-key digests when the record is bound to a release.
-Scope names correspond to the checks described above. The four-claim scopes
-cover diagnostic circuits and record `outside-index` for the key.
+Each `ConstraintQualification` contains the check scope, canonical circuit
+reference, source-lock closure digest, transitive dependency digest, checked
+program digest, and verification-key admission. Its report fragment binds the
+Nargo executable and reviewed index SHA-256 identities. Scope names correspond
+to the checks described above. The four-claim scopes cover diagnostic circuits
+and select the `diagnostic` oneof instead of a verification-key digest.
+The private `qualification.proto` schema defines these records.
 
 Run all nine scopes against a complete sealed candidate using its
 independently reviewed index digest.
 
 ```sh
 scripts/check-sealed-release-acir.sh /absolute/path/to/nargo \
-  /absolute/path/to/sealed-release RELEASE_VERSION REVIEWED_INDEX_SHA256
+  /absolute/path/to/sealed-release RELEASE_VERSION REVIEWED_INDEX_SHA256 \
+  /absolute/path/to/private-scope-output
 ```
 
 This runner re-admits the dedicated release tree, verifies the index,
@@ -705,9 +706,8 @@ bash scripts/check-sealed-release-qualification.sh /absolute/path/to/toolchain \
 The qualification first runs the nine constraint scopes. It then executes
 all 18 shipped verification cases for each of the four compact bundle sets.
 The linked production verifier must reproduce the full declared success
-report or the exact typed rejection for each case. Each `vectors-v1`
-record identifies its hash lane, bundle, index digest, pinned vector set
-digest, and verified case count.
+report or the exact typed rejection for each case. Each `VerificationVectorQualification` identifies its hash lane, bundle, pinned
+vector-set digest, and verified case count. The parent report binds the index.
 
 The qualification regenerates each
 of the 42 release-pinned verification keys from the exact admitted program
@@ -717,13 +717,13 @@ entry point proves and verifies the result with the regenerated key. The
 pinned CLI then verifies the same proof and public-input field stream. Both
 entry points use Barretenberg.
 
-A `linked-v1` record contains the circuit coordinate, reviewed index,
+A `LinkedProofQualification` contains the canonical circuit reference and
 manifest or exact artifact identity, program, key, public-input field stream,
-proof, fixture, and Barretenberg executable digests. The qualification emits
+proof, and fixture digests. Its report fragment binds the reviewed index and
+Barretenberg executable digest. The qualification emits
 the report only after each of the 42 records joins the compiled checks on
-the index, circuit, program, and key. Reconciliation requires every exact
-circuit and check scope emitted by `check-sealed-release-acir.sh
---list-obligations`, including all 16 paired baseline records, 18 paired
+the index, circuit, program, and key. The generated Rust reconciler requires every
+exact circuit and check scope in the API registry selection, including all 16 paired baseline records, 18 paired
 status-qualified records, and eight diagnostic records, as well as all
 four linked vector sets.
 The report contains digests of the synthetic proofs and public inputs.
@@ -3430,7 +3430,7 @@ overlapped the browser run took 324 seconds.
 
 Run the linked and reconciliation phases of
 `scripts/check-sealed-release-qualification.sh` with a retained scratch
-directory containing `linked` and `reconciled.tsv`. With the pinned `bb.js`
+directory containing `linked` and `reconciled.binpb`. With the pinned `bb.js`
 peer installed, set `REALLYME_ZK_BBJS_TEST_QUALIFICATION_DIR` to that
 directory, `REALLYME_ZK_BBJS_TEST_CRS_DIR` to the pinned CRS directory, and
 `REALLYME_ZK_BBJS_TEST_REPORT_SHA256` and `REALLYME_ZK_BBJS_TEST_INDEX_SHA256`
@@ -3953,13 +3953,16 @@ CI runs every library harness in the matrix. The four codec jobs partition
 the compiled inventory into the holder decoder, the remaining
 holder-authentication modules, prepared presentation, and the other codec
 modules. Each entry goes to exactly one partition. The jobs use exact Kani harness names and the same
-crate features. The aggregate check requires every job to pass. A harness
+crate features. A successful dispatch requires every proof job to pass. A harness
 timeout fails its job and leaves the other jobs running.
-The aggregate reports its candidate SHA only after the independent SMT job
-and every Kani matrix job succeed. The standard CI gate runs after all lanes
-and requires that receipt. A failed or cancelled formal job cannot qualify
-the revision. The individual limit gives the log a specific harness and result
-before the job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
+The full suite runs only through the manually dispatched Formal Verification
+workflow. Select the intended branch or tag when dispatching; every proof job
+checks out and verifies the event's exact candidate SHA. A failed or cancelled
+proof job fails that dispatch. Routine CI and release preflight do not run the
+suite or claim proof coverage. Run the formal workflow before releases and
+significant changes to verified logic, and review the result for that candidate.
+The individual limit gives the log a specific harness and result before the
+job's outer deadline. [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)
 
 The workflow policy test checks the matrix against proof annotations in
 the source crates and fails if a crate with harnesses is missing. Each

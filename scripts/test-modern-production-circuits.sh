@@ -21,7 +21,7 @@ TOOLCHAIN_LOCK="${TOOLCHAIN_LOCK:-${ROOT}/circuits/toolchain-lock.json}"
 MANIFEST_LIST="${MANIFEST_LIST:-${ROOT}/target/modern-circuits-manifests.txt}"
 DISCOVERED_REGISTRY_LIST="${DISCOVERED_REGISTRY_LIST:-${ROOT}/target/modern-circuits-discovered.txt}"
 API_REGISTRY_LIST="${API_REGISTRY_LIST:-${ROOT}/target/modern-circuits-api-registry.txt}"
-PRODUCTION_PROOF_SUITE="barretenberg_ultra_honk_keccak_zk_no_ipa"
+PRODUCTION_PROOF_SUITE="ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_KECCAK_ZK_NO_IPA"
 BB_VERIFIER_TARGET="evm"
 CARGO_BIN="${CARGO:-cargo}"
 
@@ -33,22 +33,7 @@ fail() {
 lock_value() {
   local json_path="$1"
 
-  node -e '
-const fs = require("node:fs");
-const lockPath = process.argv[1];
-const jsonPath = process.argv[2].split(".");
-let value = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-for (const key of jsonPath) {
-  if (typeof value !== "object" || value === null || Array.isArray(value) || !(key in value)) {
-    process.exit(3);
-  }
-  value = value[key];
-}
-if (typeof value !== "string" && typeof value !== "number") {
-  process.exit(4);
-}
-process.stdout.write(String(value));
-' "${TOOLCHAIN_LOCK}" "${json_path}"
+  node "${ROOT}/scripts/toolchain-catalog.mjs" "${TOOLCHAIN_LOCK}" "${json_path}"
 }
 
 sha256_file() {
@@ -343,10 +328,10 @@ g2_path="${BB_CRS_DIR}/bn254_g2.dat"
 if [[ ! -f "${g1_path}" || -L "${g1_path}" || ! -f "${g2_path}" || -L "${g2_path}" ]]; then
   fail "pinned CRS files are missing or symlinked"
 fi
-expected_g1_bytes="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g1SourceBytes")"
-expected_g1_sha256="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g1SourceSha256")"
-expected_g2_bytes="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g2Bytes")"
-expected_g2_sha256="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g2Sha256")"
+expected_g1_bytes="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g1SourceBytes")"
+expected_g1_sha256="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g1SourceSha256")"
+expected_g2_bytes="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g2Bytes")"
+expected_g2_sha256="$(lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g2Sha256")"
 if [[ "$(wc -c < "${g1_path}" | tr -d ' ')" != "${expected_g1_bytes}" || \
       "$(sha256_file "${g1_path}")" != "${expected_g1_sha256}" || \
       "$(wc -c < "${g2_path}" | tr -d ' ')" != "${expected_g2_bytes}" || \

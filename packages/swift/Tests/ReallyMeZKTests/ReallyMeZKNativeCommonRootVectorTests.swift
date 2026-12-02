@@ -98,8 +98,10 @@ private enum CommonRootResponseCase: CaseIterable {
     switch self {
     case .matching: nil
     case .failedJoin: .providerRejected(.proofRejected)
-    case .wrongRequest: .providerRejected(.malformedProof)
-    default: .invalidProviderResponse(.malformedProof)
+    case .wrongRequest: .invalidProviderResponse(.internalFailure)
+    case .otherResult: .invalidProviderResponse(.unsupportedCircuit)
+    case .otherSuite, .unspecifiedSuite, .unknownSuite: .invalidProviderResponse(.unsupportedSuite)
+    default: .invalidProviderResponse(.internalFailure)
     }
   }
 }
@@ -149,7 +151,7 @@ private struct CommonRootResponseTransport: ReallyMeZKNativeTransport {
       wrongDigest[wrongDigest.startIndex] ^= 1
       response.requestSha256 = wrongDigest
     case .failedJoin:
-      response.error.reason = .bindingMismatch
+      response.error = try NativeContractFixtures.error(.bindingMismatch)
       return try serializeTestResponse(response)
     case .matching: break
     }

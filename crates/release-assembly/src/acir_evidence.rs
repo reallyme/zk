@@ -21,8 +21,10 @@ use reallyme_zk_artifacts::{
 };
 use reallyme_zk_proto_codec::capability_registry::build_capability_registry;
 use reallyme_zk_release_process::{
-    normalize_modern_compiled_program_artifact, MAX_COMPILED_PROGRAM_ARTIFACT_BYTES,
-    MODERN_CANDIDATE_BARRETENBERG_VERSION, MODERN_CANDIDATE_NARGO_VERSION,
+    normalize_modern_compiled_program_artifact,
+    release_evidence::qualification::{self, covers},
+    MAX_COMPILED_PROGRAM_ARTIFACT_BYTES, MODERN_CANDIDATE_BARRETENBERG_VERSION,
+    MODERN_CANDIDATE_NARGO_VERSION,
 };
 
 use crate::{
@@ -75,6 +77,11 @@ pub fn prepare_scope(
     )?;
     let release = reviewed.as_ref().map(admit_reviewed_release).transpose()?;
 
+    let mut evidence = qualification::report(
+        release.as_ref().map(SealedRelease::index_sha256),
+        compiler_sha256,
+        None,
+    );
     for circuit in selected {
         let directory = circuit_directory(&circuits, circuit);
         let sources = SourceTree::load(scratch_root, &directory)?;
@@ -100,28 +107,31 @@ pub fn prepare_scope(
         )?;
         // The Rust constraint checker reads these exact normalized bytes.
         fs::write(&program, &normalized)?;
-        write!(
-            output,
-            "acir-staged-v1\t{scope}\t{}\t{}\t{}\t{}\t{}",
-            CircuitCoordinate(circuit),
-            Hex(compiler_sha256),
-            Hex(closure),
-            Hex(dependencies),
-            Hex(program_sha256),
-        )?;
-        match (&release, pin) {
-            (Some(release), Some(pin)) => writeln!(
-                output,
-                "\t{}\t{}",
-                Hex(release.index_sha256()),
-                Hex(pin.key_sha256),
-            )?,
-            (Some(release), None) => {
-                writeln!(output, "\t{}\toutside-index", Hex(release.index_sha256()))?
-            }
-            (None, _) => writeln!(output, "\t-\t-")?,
-        }
+        let obligation = qualification::QualificationObligation {
+            scope: qualification::scope(scope)?.into(),
+            circuit_ref: buffa::MessageField::some(qualification::circuit_ref(circuit)?),
+            ..Default::default()
+        };
+        evidence.required_obligations.push(obligation.clone());
+        evidence
+            .constraints
+            .push(qualification::ConstraintQualification {
+                obligation: buffa::MessageField::some(obligation),
+                source_closure_sha256: closure.as_bytes().to_vec(),
+                dependency_closure_sha256: dependencies.as_bytes().to_vec(),
+                bytecode_sha256: program_sha256.as_bytes().to_vec(),
+                key_admission: Some(match pin {
+                    Some(pin) => qualification::KeyAdmission::VerificationKeySha256(
+                        pin.key_sha256.as_bytes().to_vec(),
+                    ),
+                    None => qualification::KeyAdmission::from(
+                        qualification::OutsideReleaseIndex::default(),
+                    ),
+                }),
+                ..Default::default()
+            });
     }
+    output.write_all(&qualification::encode_fragment(&evidence)?)?;
     Ok(())
 }
 
@@ -288,71 +298,6 @@ fn validate_scope(scope: &str, selected: &[ZkCircuitRef]) -> Result<Vec<ZkCircui
         return Err(Error::new(Reason::ConstraintEvidenceMismatch));
     }
     Ok(expected)
-}
-
-fn covers(scope: &str, circuit: ZkCircuitRef) -> bool {
-    use ZkCircuitFamily as Family;
-    use ZkCircuitStage as Stage;
-    matches!(
-        (scope, circuit.family, circuit.stage),
-        ("claim", Family::CredentialSubjectClaimV1, Stage::Claim)
-            | ("private-claim", Family::PrivatePersonaClaimV1, Stage::Claim)
-            | (
-                "split-authorization",
-                Family::CredentialSubjectClaimV1,
-                Stage::Session
-            )
-            | (
-                "split-authorization",
-                Family::CredentialSubjectClaimV1 | Family::PrivatePersonaClaimV1,
-                Stage::CredentialEnvelope | Stage::CredentialRoot,
-            )
-            | (
-                "baseline-paired" | "status-qualified-paired",
-                Family::CredentialSubjectClaimV1 | Family::PrivatePersonaClaimV1,
-                Stage::Session | Stage::CredentialEnvelope | Stage::CredentialRoot | Stage::Claim,
-            )
-            | (
-                "status-qualified-paired",
-                Family::CommonCredentialRootV1,
-                Stage::IssuerCredentialStatus
-            )
-            | (
-                "bundle" | "bundle-hash",
-                Family::CredentialSubjectClaimV1 | Family::PrivatePersonaClaimV1,
-                Stage::ClaimBundle4,
-            )
-            | ("prepared", Family::PersonaCredentialEvidenceV1, _)
-            | ("common-root", Family::CommonCredentialRootV1, _)
-            | ("common-root", Family::PrivatePersonaClaimV1, Stage::Session)
-    )
-}
-
-struct Hex(Digest32);
-
-impl core::fmt::Display for Hex {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        for byte in self.0.as_bytes() {
-            write!(formatter, "{byte:02x}")?;
-        }
-        Ok(())
-    }
-}
-
-struct CircuitCoordinate(ZkCircuitRef);
-
-impl core::fmt::Display for CircuitCoordinate {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let circuit = self.0;
-        write!(
-            formatter,
-            "{}:{}:{}:v{}",
-            circuit.credential_hash_algorithm.as_str(),
-            circuit.family.as_str(),
-            circuit.stage.as_str(),
-            circuit.revision
-        )
-    }
 }
 
 #[cfg(test)]

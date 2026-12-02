@@ -99,3 +99,8 @@ class ReallyMeZkNativeReleaseVectorTest {
 }
 
 private const val MAXIMUM_OPERATION_BYTES = (256 * 1_024 * 4) + (4 * 1_024 * 1_024 * 4) + (3 * 1_024 * 1_024)
+
+private fun sha256(bytes: ByteArray): ByteArray =
+    java.security.MessageDigest
+        .getInstance("SHA-256")
+        .digest(bytes)

@@ -92,6 +92,9 @@ function parseProtoContracts(source, scalarFieldClassifications) {
         messageReferences.set(currentMessage, new Set());
         allMessageNames.add(currentMessage);
         messageDepth = braceDelta(line);
+        // Buf formats an empty message on one line. Its closing brace must
+        // not make the next message's fields inherit the empty owner.
+        if (messageDepth === 0) currentMessage = null;
       }
       continue;
     }

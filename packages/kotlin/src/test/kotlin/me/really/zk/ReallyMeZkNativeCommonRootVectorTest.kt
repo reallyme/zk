@@ -109,7 +109,9 @@ private enum class CommonRootResponseCase {
             when (this) {
                 MATCHING -> null
                 FAILED_JOIN -> ZkProviderFailureReason.PROOF_REJECTED
-                else -> ZkProviderFailureReason.MALFORMED_PROOF
+                OTHER_RESULT -> ZkProviderFailureReason.UNSUPPORTED_CIRCUIT
+                OTHER_SUITE, UNSPECIFIED_SUITE, UNKNOWN_SUITE -> ZkProviderFailureReason.UNSUPPORTED_SUITE
+                else -> ZkProviderFailureReason.INTERNAL_FAILURE
             }
 }
 
@@ -135,18 +137,44 @@ private class CommonRootResponseBridge(
     }
 
     private fun response(digest: ByteArray): Manifest.ZkProviderOperationResponse {
+        val result = Manifest.ZkProviderOperationResult.newBuilder()
+        val response = Manifest.ZkProviderOperationResponse.newBuilder().setRequestSha256(ByteString.copyFrom(digest))
+        return when (outcome) {
+            CommonRootResponseCase.EMPTY_RESULT -> {
+                response.setResult(result).build()
+            }
+
+            CommonRootResponseCase.OTHER_RESULT -> {
+                response.setResult(result.setStageVerification(Manifest.ZkVerification.getDefaultInstance())).build()
+            }
+
+            CommonRootResponseCase.FAILED_JOIN -> {
+                response
+                    .setError(
+                        NativeContractFixtures.error(Manifest.ZkErrorReason.ZK_ERROR_REASON_BINDING_MISMATCH),
+                    ).build()
+            }
+
+            else -> {
+                if (outcome == CommonRootResponseCase.WRONG_REQUEST) {
+                    digest[0] = (digest[0].toInt() xor 1).toByte()
+                    response.setRequestSha256(ByteString.copyFrom(digest))
+                }
+                response.setResult(result.setCommonCredentialRootVerification(verificationReport())).build()
+            }
+        }
+    }
+
+    private fun verificationReport(): Manifest.ZkCommonCredentialRootVerification {
         val report =
             Manifest.ZkCommonCredentialRootVerification
                 .newBuilder()
                 .setPersonaMode(operation.presentation.personaMode)
                 .setVerifiedProofCount(9)
                 .setProofSuite(Manifest.ZkProofSuite.ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_KECCAK_ZK_NO_IPA)
-        val result = Manifest.ZkProviderOperationResult.newBuilder()
-        val response = Manifest.ZkProviderOperationResponse.newBuilder().setRequestSha256(ByteString.copyFrom(digest))
 
-        // Change one part of an otherwise admissible response.
+        // Change one part of an otherwise admissible verification report.
         when (outcome) {
-            CommonRootResponseCase.MATCHING -> Unit
             CommonRootResponseCase.OTHER_MODE -> {
                 val mode =
                     ZkCommonCredentialRootPersonaMode.entries.single {
@@ -154,34 +182,42 @@ private class CommonRootResponseBridge(
                     }
                 report.setPersonaMode(mode.protoPersonaMode)
             }
-            CommonRootResponseCase.UNSPECIFIED_MODE -> report.setPersonaModeValue(0)
-            CommonRootResponseCase.UNKNOWN_MODE -> report.setPersonaModeValue(127)
-            CommonRootResponseCase.OTHER_SUITE ->
-                report.setProofSuite(Manifest.ZkProofSuite.ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_POSEIDON2_ZK_NO_IPA)
-            CommonRootResponseCase.UNSPECIFIED_SUITE -> report.setProofSuiteValue(0)
-            CommonRootResponseCase.UNKNOWN_SUITE -> report.setProofSuiteValue(127)
-            CommonRootResponseCase.ZERO_PROOFS -> report.setVerifiedProofCount(0)
-            CommonRootResponseCase.INCOMPLETE -> report.setVerifiedProofCount(8)
-            CommonRootResponseCase.SURPLUS -> report.setVerifiedProofCount(10)
-            CommonRootResponseCase.EMPTY_RESULT -> return response.setResult(result).build()
-            CommonRootResponseCase.OTHER_RESULT ->
-                return response
-                    .setResult(
-                        result.setStageVerification(Manifest.ZkVerification.getDefaultInstance()),
-                    ).build()
-            CommonRootResponseCase.WRONG_REQUEST -> {
-                digest[0] = (digest[0].toInt() xor 1).toByte()
-                response.setRequestSha256(ByteString.copyFrom(digest))
+
+            CommonRootResponseCase.UNSPECIFIED_MODE -> {
+                report.setPersonaModeValue(0)
             }
-            CommonRootResponseCase.FAILED_JOIN ->
-                return response
-                    .setError(
-                        Manifest.ZkError.newBuilder().setReason(
-                            Manifest.ZkErrorReason.ZK_ERROR_REASON_BINDING_MISMATCH,
-                        ),
-                    ).build()
+
+            CommonRootResponseCase.UNKNOWN_MODE -> {
+                report.setPersonaModeValue(127)
+            }
+
+            CommonRootResponseCase.OTHER_SUITE -> {
+                report.setProofSuite(Manifest.ZkProofSuite.ZK_PROOF_SUITE_BARRETENBERG_ULTRA_HONK_POSEIDON2_ZK_NO_IPA)
+            }
+
+            CommonRootResponseCase.UNSPECIFIED_SUITE -> {
+                report.setProofSuiteValue(0)
+            }
+
+            CommonRootResponseCase.UNKNOWN_SUITE -> {
+                report.setProofSuiteValue(127)
+            }
+
+            CommonRootResponseCase.ZERO_PROOFS -> {
+                report.setVerifiedProofCount(0)
+            }
+
+            CommonRootResponseCase.INCOMPLETE -> {
+                report.setVerifiedProofCount(8)
+            }
+
+            CommonRootResponseCase.SURPLUS -> {
+                report.setVerifiedProofCount(10)
+            }
+
+            else -> {}
         }
-        return response.setResult(result.setCommonCredentialRootVerification(report)).build()
+        return report.build()
     }
 }
 

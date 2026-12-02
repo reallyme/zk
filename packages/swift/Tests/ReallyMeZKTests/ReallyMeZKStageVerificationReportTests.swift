@@ -20,7 +20,7 @@ struct ReallyMeZKStageVerificationReportTests {
 
   @Test
   func emptyReportIsMalformedProviderResponse() async throws {
-    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+    await #expect(throws: ReallyMeZKError.invalidProviderResponse(.unsupportedCircuit)) {
       _ = try await verifyDiagnosticStage(report: .empty)
     }
   }
@@ -36,7 +36,9 @@ struct ReallyMeZKStageVerificationReportTests {
     ]
 
     for report in reports {
-      await #expect(throws: ReallyMeZKError.invalidProviderResponse(.malformedProof)) {
+      let expected: ZKProviderFailureReason =
+        report == .unspecifiedProofSuite ? .unsupportedSuite : .internalFailure
+      await #expect(throws: ReallyMeZKError.invalidProviderResponse(expected)) {
         _ = try await verifyDiagnosticStage(report: report)
       }
     }
@@ -44,12 +46,7 @@ struct ReallyMeZKStageVerificationReportTests {
 
   @Test
   func typedProofRejectionStillReportsUnverified() async throws {
-    let verified = try await verifyDiagnosticStage(
-      report: .empty,
-      expectedSessionBinding: expectedSessionBinding(
-        transactionDataHash: Data(repeating: 3, count: 32)
-      )
-    )
+    let verified = try await verifyDiagnosticStage(report: .proofRejected)
 
     #expect(verified == false)
   }
@@ -74,8 +71,7 @@ struct ReallyMeZKStageVerificationReportTests {
   ) async throws -> Bool {
     let transport = RecordingNativeTransport(stageVerificationReport: report)
     let provider = try ReallyMeZKNativeProvider(contextHandle: 7, transport: transport)
-    var input = Reallyme_Zk_V1_ZkStageWitnessInput()
-    input.credentialSubjectClaimSession = Reallyme_Zk_V1_ZkCredentialSubjectClaimSessionInput()
+    let input = try NativeContractFixtures.witnessRequest(.session).witnessStage.input
     let coordinate = ReallyMeZKStageCoordinate(
       credentialHashAlgorithm: .sha256,
       family: .credentialSubjectClaimV1,

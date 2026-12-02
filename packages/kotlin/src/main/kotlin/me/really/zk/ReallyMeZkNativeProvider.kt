@@ -142,7 +142,7 @@ public class ReallyMeZkNativeProvider private constructor(
                 .setVerifyStage(operation)
                 .build()
         val response = dispatchNativeOperation(contextHandle, bridgeProvider, providerRequest)
-        return isSuccessfulStageVerification(response, operation)
+        return isSuccessfulStageVerification(response)
     }
 
     override fun proveClaimProofBundle(
@@ -209,7 +209,7 @@ public class ReallyMeZkNativeProvider private constructor(
             requireClaimProofBundleVerification(
                 dispatchNativeOperation(contextHandle, bridgeProvider, providerRequest),
             )
-        return verifiedClaimProofBundle(verification, request, claimProofBundle.claimProofBundle)
+        return verifiedClaimProofBundle(verification, request)
     }
 
     override fun verifyStatusQualifiedClaimBundle(
@@ -239,7 +239,6 @@ public class ReallyMeZkNativeProvider private constructor(
         return verifiedStatusQualifiedClaimProofBundle(
             verification,
             request,
-            statusQualifiedClaimProofBundle.statusQualifiedClaimProofBundle,
         )
     }
 
@@ -259,13 +258,7 @@ public class ReallyMeZkNativeProvider private constructor(
                 .setVerifyCommonCredentialRoot(operation)
                 .build()
         val verification = rootVerification(dispatchNativeOperation(contextHandle, bridgeProvider, providerRequest))
-        if (verification.personaMode != commonCredentialRootRequest.mode.protoPersonaMode ||
-            verification.verifiedProofCount != COMMON_CREDENTIAL_ROOT_PROOF_COUNT ||
-            verification.proofSuite != PROOF_SUITE
-        ) {
-            throw ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
-        }
-        return ZkVerifiedCommonCredentialRoot(commonCredentialRootRequest.mode, COMMON_CREDENTIAL_ROOT_PROOF_COUNT)
+        return ZkVerifiedCommonCredentialRoot(commonCredentialRootRequest.mode, verification.verifiedProofCount)
     }
 
     /** Verify one persona-credential-evidence proof under the sealed native verification key.
@@ -276,9 +269,6 @@ public class ReallyMeZkNativeProvider private constructor(
     public fun verifyPersonaCredentialEvidenceStage(
         proof: Manifest.ZkPersonaCredentialEvidenceStageProof,
     ): Manifest.ZkPersonaCredentialEvidenceStageVerification {
-        if (!isEvidenceStageProofWellFormed(proof)) {
-            throw ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
-        }
         val operation =
             Manifest.ZkPersonaCredentialEvidenceStageVerifyOperation
                 .newBuilder()
@@ -290,7 +280,7 @@ public class ReallyMeZkNativeProvider private constructor(
                 .setVerifyPersonaCredentialEvidenceStage(operation)
                 .build()
         val result = requireResult(dispatchNativeOperation(contextHandle, bridgeProvider, request))
-        return requirePersonaCredentialEvidenceStageVerification(result, proof)
+        return requirePersonaCredentialEvidenceStageVerification(result)
     }
 
     /** Generate one persona-credential-evidence stage from a single-use private request owner.
@@ -311,9 +301,6 @@ public class ReallyMeZkNativeProvider private constructor(
             throw ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
         }
         val proof = result.personaCredentialEvidenceStageProof
-        if (!isProducedEvidenceStageProofWellFormed(proof, request)) {
-            throw ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
-        }
         return proof
     }
 
@@ -346,9 +333,7 @@ public class ReallyMeZkNativeProvider private constructor(
         val isSigningChallenge =
             result.resultCase ==
                 Manifest.ZkProviderOperationResult.ResultCase.PERSONA_CREDENTIAL_EVIDENCE_PRESENTATION_SIGNING_CHALLENGE
-        if (!isSigningChallenge ||
-            result.personaCredentialEvidencePresentationSigningChallenge.digestSha256.size() != SHA256_DIGEST_BYTE_COUNT
-        ) {
+        if (!isSigningChallenge) {
             throw ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
         }
         return result.personaCredentialEvidencePresentationSigningChallenge.digestSha256.toByteArray()
@@ -385,13 +370,7 @@ public class ReallyMeZkNativeProvider private constructor(
         val isPersonaCredentialEvidencePresentation =
             result.resultCase ==
                 Manifest.ZkProviderOperationResult.ResultCase.PERSONA_CREDENTIAL_EVIDENCE_PRESENTATION
-        val hasExpectedHolderSignature =
-            result.personaCredentialEvidencePresentation.holderSignatureP256Raw ==
-                ByteString.copyFrom(holderSignatureP256Raw)
-        if (!isPersonaCredentialEvidencePresentation ||
-            !hasExpectedHolderSignature ||
-            result.personaCredentialEvidencePresentation.verifierRequest != verifiedRequest
-        ) {
+        if (!isPersonaCredentialEvidencePresentation) {
             throw ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
         }
         return result.personaCredentialEvidencePresentation
@@ -404,7 +383,6 @@ public class ReallyMeZkNativeProvider private constructor(
         if (canonicalRequestBytes != null) {
             return requireCommonCredentialRootStageProof(
                 dispatchEncodedRequest(contextHandle, bridgeProvider, canonicalRequestBytes),
-                commonCredentialRootStageRequest.operation,
             )
         }
         throw ReallyMeZkProviderException(ZkProviderFailureReason.UNSUPPORTED_TRANSPORT)
@@ -417,7 +395,6 @@ public class ReallyMeZkNativeProvider private constructor(
         if (canonicalRequestBytes != null) {
             return requireCommonCredentialRootPresentation(
                 dispatchEncodedRequest(contextHandle, bridgeProvider, canonicalRequestBytes),
-                request.operation,
             )
         }
         throw ReallyMeZkProviderException(ZkProviderFailureReason.UNSUPPORTED_TRANSPORT)

@@ -7,6 +7,7 @@
     "code": {
       "workflow": "rust-ci.yml",
       "paths": [
+        "buf.release.gen.yaml",
         "circuits/",
         "clippy.toml",
         "conformance/",
@@ -21,15 +22,25 @@
         "provider_manifest.json",
         "release-readiness-policy.lock.json",
         "requirements-circuits-ci.txt",
-        "vectors/"
+        "vectors/",
+        "buf.fixture.gen.yaml",
+        "buf.toolchain.gen.yaml"
       ]
     },
     "proto": {
       "workflow": "protobuf-ci.yml",
       "paths": [
+        "buf.release.gen.yaml",
         "crates/proto/",
         "gen/",
-        "packages/swift/Sources/Generated/"
+        "packages/swift/Sources/Generated/",
+        "buf.fixture.gen.yaml",
+        "buf.toolchain.gen.yaml",
+        "crates/proto-codec/include/",
+        "crates/proto-codec/src/platform_abi/status_codes.rs",
+        "crates/api/src/generated/",
+        "crates/backend-bb/build_support/generated/",
+        "packages/bbjs-provider/src/generated/"
       ]
     },
     "fuzz": {
@@ -44,11 +55,13 @@
     "formal": {
       "workflow": "formal-verification.yml",
       "paths": [
+        "buf.release.gen.yaml",
         "crates/",
         "circuits/",
         "vectors/",
         "conformance/"
-      ]
+      ],
+      "mode": "manual"
     }
   },
   "release": {

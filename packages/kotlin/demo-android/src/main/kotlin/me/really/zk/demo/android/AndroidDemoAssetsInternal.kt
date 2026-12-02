@@ -86,14 +86,14 @@ internal const val CRS_G2_FILE_NAME = "crs/bn254_g2"
 internal const val APPROVED_RELEASE_INDEX_SHA256 =
     "9260afdb9a3a0133a679af141a310b6aacbf2e814724692ca964d2711ae49ce7"
 internal const val APPROVED_CRS_G1_SHA256 =
-    "0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5"
+    "2aefa0bc53704a61d887ff316d56b6f8bed968859b8b894c3677f11797779dac"
 internal const val APPROVED_CRS_G2_SHA256 =
     "01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f"
 internal const val COPY_BUFFER_BYTES = 16 * 1_024
 internal const val MAX_FIXTURE_PROTOBUF_BYTES = 16 * 1_024
 internal const val MAX_FIXTURE_MANIFEST_BYTES = 4 * 1_024
 internal const val MAX_RELEASE_INDEX_BYTES = 1 * 1_024 * 1_024
-internal const val EXACT_CRS_G1_BYTES = 67_108_928
+internal const val EXACT_CRS_G1_BYTES = 75_497_472
 internal const val EXACT_CRS_G2_BYTES = 128
 
 // The sealed matrix includes the common-credential-root programs and package metadata.

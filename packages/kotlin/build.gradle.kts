@@ -14,25 +14,57 @@ import org.gradle.language.base.artifact.SourcesArtifact
 
 plugins {
     kotlin("jvm") version "2.4.21"
-    id("com.android.application") version "9.5.1" apply false
-    id("com.android.library") version "9.5.1" apply false
+    id("com.android.application") version "9.5.3" apply false
+    id("com.android.library") version "9.5.3" apply false
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
     id("maven-publish")
     `java-library`
 }
 
 group = "me.really"
-version = "0.3.1"
+version = "0.4.0"
 
 if (providers.gradleProperty("reallymeZkCentralStaging").isPresent) {
     apply(from = "gradle/central-publication.gradle.kts")
 }
 
+// Pin the formatting engine independently of its Gradle adapter so every
+// handwritten Kotlin module uses the same supported rule implementation.
+val ktlintEngineVersion = "1.8.0"
+
+// Upstream formatting and Android lint distributions retain vulnerable helper
+// libraries. Constraints raise those tools' floors without changing SDK APIs.
+val buildToolSecurityConstraints =
+    listOf(
+        "ch.qos.logback:logback-classic:1.6.8",
+        "ch.qos.logback:logback-core:1.6.8",
+        "com.google.guava:guava:33.8.0-jre",
+        "org.apache.commons:commons-lang3:3.22.0",
+        "org.apache.httpcomponents:httpclient:4.5.14",
+        "org.bouncycastle:bcpkix-jdk18on:1.87",
+        "org.bouncycastle:bcprov-jdk18on:1.87",
+        "org.bouncycastle:bcutil-jdk18on:1.87",
+    )
+
 allprojects {
+    plugins.withId("org.jlleitschuh.gradle.ktlint") {
+        extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+            version.set(ktlintEngineVersion)
+        }
+    }
     group = rootProject.group
     version = rootProject.version
     dependencyLocking {
         lockAllConfigurations()
+    }
+    configurations.configureEach {
+        if (name == "ktlint" || name == "androidLintTool") {
+            buildToolSecurityConstraints.forEach { coordinate ->
+                project.dependencies.constraints.add(name, coordinate) {
+                    because("Use maintained build-tool libraries with the published security fixes")
+                }
+            }
+        }
     }
 }
 
@@ -234,4 +266,41 @@ fun ideArtifactDependencyNotations(
 
 tasks.named("check") {
     dependsOn("ktlintCheck", "detekt", "resolveIdeDependencySources", "test")
+}
+
+// JVM tests use the same linked Rust validator as Android, including when
+// exercising an injected transport. No test-only protocol implementation exists.
+val hostProtocolJni =
+    tasks.register<Exec>("buildHostProtocolJni") {
+        workingDir(rootDir.resolve("../.."))
+        commandLine("bash", "scripts/build-host-protocol-jni.sh")
+        environment(
+            "JAVA_HOME",
+            javaToolchains
+                .launcherFor {
+                    languageVersion.set(JavaLanguageVersion.of(17))
+                }.get()
+                .metadata.installationPath.asFile.absolutePath,
+        )
+        inputs.files(
+            fileTree("../../crates/proto-codec"),
+            fileTree("../../crates/proto"),
+            fileTree("../../crates/api"),
+            fileTree("../../crates/artifacts"),
+        )
+        inputs.files(
+            "../../Cargo.lock",
+            "../../Cargo.toml",
+            "../../rust-toolchain.toml",
+            "../../scripts/build-host-protocol-jni.sh",
+            "native/jni/protocol_exchange_jni.h",
+        )
+        outputs.dir("../../build/native/host-protocol-jni")
+    }
+allprojects {
+    tasks.withType<Test>().configureEach {
+        dependsOn(hostProtocolJni)
+        systemProperty("reallyme.zk.repositoryRoot", rootDir.resolve("../..").absolutePath)
+        systemProperty("java.library.path", rootDir.resolve("../../build/native/host-protocol-jni").absolutePath)
+    }
 }

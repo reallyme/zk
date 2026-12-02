@@ -21,6 +21,11 @@ paths = [
   '''^scripts/check-mobile-demo-fixture-pins\.test\.mjs$''',
   '''^scripts/generate-claim-family-fixtures\.py$''',
   '''^scripts/test-claim-family-fixed-depth\.py$''',
+  '''^packages/bbjs-provider/test/identity-wasm-release\.test\.mjs$''',
+  '''^packages/kotlin/src/test/kotlin/me/really/zk/ReallyMeZkNativeReleaseVectorTest\.kt$''',
+  '''^packages/swift/Tests/ReallyMeZKTests/ReallyMeZKNativeReleaseVectorTests\.swift$''',
+  '''^scripts/verify-sealed-qualification-report\.mjs$''',
+  '''^scripts/verify-sealed-qualification-report\.test\.mjs$''',
 ]
 regexes = ['''^private_persona_claim_v1$''']
 

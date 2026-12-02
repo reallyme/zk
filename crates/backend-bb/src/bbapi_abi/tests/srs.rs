@@ -6,7 +6,10 @@ use reallyme_zk_api::errors::{ZkError, ZkErrorReason};
 
 use super::super::{
     command::BbapiSrsInitProfile,
-    message::{VERIFIER_CRS_G1_PREFIX_BYTES, VERIFIER_CRS_G2_BYTES},
+    message::{
+        FULL_PROVER_CRS_G1_POINTS, FULL_PROVER_CRS_G1_PREFIX_BYTES, VERIFIER_CRS_G1_PREFIX_BYTES,
+        VERIFIER_CRS_G2_BYTES,
+    },
     BbapiSrsInitCommand,
 };
 
@@ -21,6 +24,30 @@ fn verifier_g2_point() -> [u8; VERIFIER_CRS_G2_BYTES] {
     bytes[63] = 2;
     bytes[127] = 3;
     bytes
+}
+
+#[test]
+fn full_prover_profile_uses_the_smallest_complete_chunk_capacity() -> Result<(), ZkError> {
+    const UPSTREAM_CHUNK_POINTS: u64 = 131_072;
+    const MINIMUM_PROVER_POINTS: u64 = 1_048_577;
+    const UNCOMPRESSED_POINT_BYTES: usize = 64;
+    const {
+        assert!(FULL_PROVER_CRS_G1_POINTS.is_multiple_of(UPSTREAM_CHUNK_POINTS));
+        assert!(FULL_PROVER_CRS_G1_POINTS >= MINIMUM_PROVER_POINTS);
+    }
+    let previous_capacity = FULL_PROVER_CRS_G1_POINTS
+        .checked_sub(UPSTREAM_CHUNK_POINTS)
+        .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?;
+    assert!(previous_capacity < MINIMUM_PROVER_POINTS);
+    let points = usize::try_from(FULL_PROVER_CRS_G1_POINTS)
+        .map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?;
+    assert_eq!(
+        points
+            .checked_mul(UNCOMPRESSED_POINT_BYTES)
+            .ok_or(ZkError::new(ZkErrorReason::LengthOverflow))?,
+        FULL_PROVER_CRS_G1_PREFIX_BYTES
+    );
+    Ok(())
 }
 
 #[test]

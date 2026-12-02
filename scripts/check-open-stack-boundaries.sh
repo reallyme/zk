@@ -161,7 +161,7 @@ if checked_rg -n 'std::process\s+as|process::\{?Command|process::Command|Command
   done <"${MATCH_DIR}/release-process-boundary.matches"
 fi
 
-if checked_rg -n 'reallyme-zk-backend-bb|backend-bb|backend_bb|barretenberg' \
+if checked_rg -n 'reallyme-zk-backend-bb|backend-bb|backend_bb|\bbarretenberg\b' \
   "${ROOT_DIR}/crates/api/Cargo.toml" \
   "${ROOT_DIR}/crates/artifacts/Cargo.toml" \
   "${ROOT_DIR}/crates/proto-codec/Cargo.toml" \
@@ -181,7 +181,7 @@ if ((status == 0)); then
     reallyme-zk-proto-codec; do
     if checked_cargo_tree "${open_stack_package}" \
       >"${MATCH_DIR}/${open_stack_package}.cargo-tree"; then
-      if checked_rg -n 'reallyme-zk-backend-bb|backend-bb|backend_bb|barretenberg' \
+      if checked_rg -n 'reallyme-zk-backend-bb|backend-bb|backend_bb|\bbarretenberg\b' \
         "${MATCH_DIR}/${open_stack_package}.cargo-tree" \
         >"${MATCH_DIR}/${open_stack_package}.backend-tree.matches"; then
         while IFS= read -r match; do
@@ -272,7 +272,7 @@ if [[ -d "${SSI_DIR}" ]]; then
     done <"${MATCH_DIR}/identity-registry.matches"
   fi
 
-  if checked_rg -n 'backend-bb|backend_bb|barretenberg|BbProver|BbVerifier|Command::new\("bb"\)' \
+  if checked_rg -n 'backend-bb|backend_bb|\bbarretenberg\b|BbProver|BbVerifier|Command::new\("bb"\)' \
     "${SSI_DIR}/crates" "${SSI_DIR}/Cargo.toml" \
     --glob '!**/target/**' \
     --glob '!**/generated/**' >"${MATCH_DIR}/identity-backend.matches"; then
@@ -288,7 +288,7 @@ fi
 if [[ -x "${OPENID4VCI_DIR}/scripts/check-zk-boundary-policy.sh" ]]; then
   (cd "${OPENID4VCI_DIR}" && scripts/check-zk-boundary-policy.sh)
 elif [[ -d "${OPENID4VCI_DIR}" ]]; then
-  if checked_rg -n 'reallyme-zk-(?!api)|backend-bb|backend_bb|barretenberg|BbProver|BbVerifier|bb-prover|bb_prover' \
+  if checked_rg -n 'reallyme-zk-(?!api)|backend-bb|backend_bb|\bbarretenberg\b|BbProver|BbVerifier|bb-prover|bb_prover' \
     "${OPENID4VCI_DIR}/Cargo.toml" "${OPENID4VCI_DIR}/crates" \
     --pcre2 \
     --glob '!**/target/**' \
@@ -318,7 +318,7 @@ if [[ -d "${OPENID4VP_DIR}" ]]; then
     done <"${MATCH_DIR}/openid4vp-registry.matches"
   fi
 
-  if checked_rg -n 'reallyme-zk-(?!api)|backend-bb|backend_bb|barretenberg|BbProver|BbVerifier|bb-prover|bb_prover|Command::new\("bb"\)' \
+  if checked_rg -n 'reallyme-zk-(?!api)|backend-bb|backend_bb|\bbarretenberg\b|BbProver|BbVerifier|bb-prover|bb_prover|Command::new\("bb"\)' \
     "${OPENID4VP_DIR}/Cargo.toml" "${OPENID4VP_DIR}/crates" \
     --pcre2 \
     --glob '!**/target/**' \
@@ -333,7 +333,7 @@ else
 fi
 
 if [[ -d "${WALLET_DIR}" ]]; then
-  if checked_rg -n 'identity-presentation-vp-zk|identity_presentation_vp_zk|reallyme-zk-(?!api)|backend-bb|backend_bb|barretenberg|BbProver|BbVerifier|Command::new\("bb"\)' \
+  if checked_rg -n 'identity-presentation-vp-zk|identity_presentation_vp_zk|reallyme-zk-(?!api)|backend-bb|backend_bb|\bbarretenberg\b|BbProver|BbVerifier|Command::new\("bb"\)' \
     "${WALLET_DIR}/Cargo.toml" "${WALLET_DIR}/crates" \
     --pcre2 \
     --glob '!**/target/**' \

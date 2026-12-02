@@ -24,7 +24,7 @@ import { synchronizeStaticMirror, sha256File as hashArtifactFile, StaticUploadEr
 import { artifacts, mirrorArtifacts, artifactByPath, localPath, artifactRoot, mirrorRoot, repositoryRoot } from "./release-artifact-manifest.mjs";
 import { downloadR2Artifact, R2ArtifactError } from "./r2-artifact-source.mjs";
 
-const stackId = "modern-v1-bb-6.0.0";
+const stackId = "modern-v1-bb-6.1.0";
 const defaultArtifactBaseUrl = "https://static.reallyme.net/zk";
 
 validateArtifactManifest();

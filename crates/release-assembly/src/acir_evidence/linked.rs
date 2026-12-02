@@ -34,18 +34,19 @@ use reallyme_zk_proto_codec::{
     release::{ReleaseArtifactPin, ReleaseIndex},
 };
 use reallyme_zk_release_process::{
-    PinnedReleaseProcess, ReleaseToolDigests, ReleaseToolPaths, SystemReleaseProcessRunner,
+    release_evidence::qualification, PinnedReleaseProcess, ReleaseToolDigests, ReleaseToolPaths,
+    SystemReleaseProcessRunner,
 };
 use zeroize::Zeroizing;
 
 use super::{
-    admit_reviewed_release, circuit_directory, read_bounded, validate_directory, CircuitCoordinate,
-    Error, Hex, Reason, ReviewedRelease,
+    admit_reviewed_release, circuit_directory, read_bounded, validate_directory, Error, Reason,
+    ReviewedRelease,
 };
 
 const MAX_FIXTURE_BYTES: usize = 1024 * 1024;
 const REQUEST_DIGEST_BYTES: usize = 32;
-const FULL_PROVER_G1_PREFIX_BYTES: usize = 67_108_928;
+const FULL_PROVER_G1_PREFIX_BYTES: usize = 75_497_472;
 const BN254_G2_BYTES: usize = 128;
 
 mod compact_lanes;
@@ -80,18 +81,35 @@ pub fn qualify_linked_release(
     let backend = NativeBarretenbergBackend::try_new()?;
     initialize_backend(&backend, &run.toolchain_root.join("crs"))?;
     let vectors = vectors::verify_pinned_vectors(&backend, &run.reviewed, release.index())?;
-    qualify_index(run, release.index(), &backend, output)?;
-    for vector in vectors {
-        writeln!(
-            output,
-            "vectors-v1\t{}\t{}\t{}\t{}\t{}",
-            vector.lane.as_str(),
-            vector.bundle.as_str(),
-            Hex(run.reviewed.index_sha256),
-            Hex(vector.digest),
-            vector.count,
-        )?;
+    let records = qualify_index(run, release.index(), &backend)?;
+    let mut report = qualification::report(
+        Some(run.reviewed.index_sha256),
+        run.nargo_sha256,
+        Some(run.barretenberg_sha256),
+    );
+    for record in records {
+        report
+            .linked_proofs
+            .push(qualification::LinkedProofQualification {
+                circuit_ref: buffa::MessageField::some(qualification::circuit_ref(record.circuit)?),
+                artifact_identity_sha256: record.identity.as_bytes().to_vec(),
+                bytecode_sha256: record.program.as_bytes().to_vec(),
+                verification_key_sha256: record.key.as_bytes().to_vec(),
+                public_inputs_sha256: record.public_inputs.as_bytes().to_vec(),
+                proof_sha256: record.proof.as_bytes().to_vec(),
+                fixture_sha256: record.fixture.as_bytes().to_vec(),
+                ..Default::default()
+            });
     }
+    for vector in vectors {
+        report.verification_vectors.push(qualification::vector(
+            vector.lane,
+            vector.bundle,
+            vector.digest,
+            vector.count,
+        )?);
+    }
+    output.write_all(&qualification::encode_fragment(&report)?)?;
     Ok(())
 }
 
@@ -99,8 +117,7 @@ fn qualify_index(
     run: &LinkedEvidenceRun<'_>,
     index: &ReleaseIndex,
     backend: &NativeBarretenbergBackend,
-    output: &mut impl Write,
-) -> Result<(), Error> {
+) -> Result<Vec<Record>, Error> {
     validate_directory(run.scratch_root)?;
     let fixtures = run.repository_root.join("circuits");
     validate_directory(&fixtures)?;
@@ -165,22 +182,7 @@ fn qualify_index(
     prepared_lanes::verify_separation(&qualification, root, index, &records)?;
 
     // A successful prefix is insufficient. Only expose complete results.
-    for record in records {
-        writeln!(
-            output,
-            "linked-v1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            CircuitCoordinate(record.circuit),
-            Hex(run.reviewed.index_sha256),
-            Hex(record.identity),
-            Hex(record.program),
-            Hex(record.key),
-            Hex(record.public_inputs),
-            Hex(record.proof),
-            Hex(record.fixture),
-            Hex(run.barretenberg_sha256),
-        )?;
-    }
-    Ok(())
+    Ok(records)
 }
 
 fn load_pinned_manifest(

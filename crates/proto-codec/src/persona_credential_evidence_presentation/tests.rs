@@ -15,3 +15,5 @@ mod proof_transcript;
 
 #[path = "tests/request_transcript.rs"]
 mod request_transcript;
+
+include!("tests/sdk_contracts.rs");

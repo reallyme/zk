@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,22 +17,40 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 function fixture(action) {
   const root = mkdtempSync(join(tmpdir(), "zk-android-cache-test-"));
   const output = join(root, "libraries");
-  const lock = join(root, "lock.json");
+  const lock = join(root, "circuits/toolchain-lock.json");
+  mkdirSync(join(root, "circuits"));
+  mkdirSync(join(root, "scripts"));
+  const isolatedScript = join(root, "scripts/build_android_barretenberg_static_archive.sh");
+  copyFileSync(script, isolatedScript);
+  copyFileSync(new URL("./install_barretenberg_native.py", import.meta.url), join(root, "scripts/install_barretenberg_native.py"));
+  copyFileSync(new URL("./toolchain_catalog.py", import.meta.url), join(root, "scripts/toolchain_catalog.py"));
+  copyFileSync(new URL("./release-evidence.sh", import.meta.url), join(root, "scripts/release-evidence.sh"));
+  const catalog = JSON.parse(readFileSync(new URL("../circuits/toolchain-lock.json", import.meta.url), "utf8"));
   const bb = Buffer.from("approved archive fixture");
   const companion = Buffer.from("approved companion fixture");
+  const receipt = Buffer.from("public receipt fixture");
   const identity = {
-    size: bb.length, sha256: digest(bb),
-    companionStaticLibraries: [{ size: companion.length, sha256: digest(companion) }],
+    fileName: "libbb-external.a", size: bb.length, sha256: digest(bb),
+    httplibVersion: "0.67.0", httplibCommit: "7800c3dc5b33285cbb18baa5998de4ff7ef63515",
+    companionStaticLibraries: [{ fileName: "libdeflate.a", size: companion.length, sha256: digest(companion) }],
   };
-  const writeLock = (value = identity) => writeFileSync(lock, JSON.stringify({
-    candidateMatchedPair: { barretenberg: { linkableStaticLibraries: {
-      androidArm64: { ...value, linuxSourceBuild: value },
-    } } },
-  }));
-  const run = (args = ["--verify-only"]) => spawnSync("bash", [script, ...args], {
+  const writeLock = (value = identity) => {
+    const candidate = structuredClone(catalog);
+    const previous = candidate.candidateMatchedPair.barretenberg.linkableStaticLibraries.androidArm64;
+    candidate.candidateMatchedPair.barretenberg.linkableStaticLibraries.androidArm64 = {
+      ...previous, ...value, package: { ...previous.package, files: [
+        { fileName: "libbb-external.a", size: value.size, sha256: value.sha256 },
+        { fileName: "libdeflate.a", size: companion.length, sha256: digest(companion) },
+        { fileName: "build.binpb", size: receipt.length, sha256: digest(receipt) },
+      ] },
+    };
+    writeFileSync(lock, JSON.stringify(candidate));
+  };
+  const run = (args = ["--verify-only"]) => spawnSync("bash", [isolatedScript, ...args], {
     encoding: "utf8", timeout: 10_000,
     env: {
       ...process.env, TOOLCHAIN_LOCK: lock, OUTPUT_DIR: output,
+      REALLYME_ZK_RELEASE_EVIDENCE_BIN: fileURLToPath(new URL("../target/debug/release-evidence", import.meta.url)),
       ANDROID_NDK_HOME: join(root, "no-ndk"), CMAKE_BIN: "no-compiler-may-run", NINJA_BIN: "no-ninja-may-run",
     },
   });
@@ -40,6 +58,7 @@ function fixture(action) {
     mkdirSync(output);
     writeFileSync(join(output, "libbb-external.a"), bb);
     writeFileSync(join(output, "libdeflate.a"), companion);
+    writeFileSync(join(output, "build.binpb"), receipt);
     writeLock();
     action({ root, output, run, bb, companion, writeLock, identity });
   } finally {
@@ -64,7 +83,7 @@ test("Android cache verification rejects truncated and same-size modified archiv
         writeFileSync(path, changed);
         const result = run();
         assert.equal(result.status, 2);
-        assert.match(result.stderr, /differs from the toolchain lock/u);
+        assert.match(result.stderr, /(?:size_mismatch|digest_mismatch)/u);
         assert.ok(!result.stderr.includes("no-compiler-may-run"));
       }
       writeFileSync(path, contents);
@@ -82,16 +101,16 @@ test("Android cache verification rejects missing and symlinked archives", () => 
     symlinkSync(target, archive);
     const result = run();
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /not a regular file/u);
+    assert.match(result.stderr, /link_rejected/u);
   });
 });
 
 test("Android cache verification rejects a pair approved by a different pin", () => {
   fixture(({ run, writeLock, identity }) => {
-    writeLock({ ...identity, sha256: "0".repeat(64) });
+    writeLock({ ...identity, sha256: digest("different approved archive fixture") });
     const result = run();
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /SHA-256 differs from the toolchain lock/u);
+    assert.match(result.stderr, /digest_mismatch/u);
   });
 });
 

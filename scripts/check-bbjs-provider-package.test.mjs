@@ -20,7 +20,7 @@ test("pins the reviewed bb.js provider package boundary", () => {
 test("rejects unreviewed bb.js peer version drift", () => {
   const changed = {
     ...sources,
-    packageJson: sources.packageJson.replace('"6.0.0"', '"^6.0.0"'),
+    packageJson: sources.packageJson.replace('"6.1.0"', '"^6.1.0"'),
   };
   assert.throws(
     () => validateBbjsProviderPackagePolicy(changed),

@@ -32,6 +32,7 @@ mod openid;
 mod runtime;
 mod sd_jwt_roundtrip;
 mod status_qualified;
+mod vci_proof;
 mod witness;
 
 use std::sync::Arc;

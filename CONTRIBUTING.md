@@ -8,6 +8,13 @@ Keep changes focused and include tests for accepted and rejected inputs.
 Errors must stay typed and must not expose claims, keys, witnesses, proof bytes,
 or backend diagnostics.
 
+Install the local privacy safeguards with `scripts/install-repository-hooks.sh`
+before committing or pushing. Repository ignore rules also govern tracking
+and publication, including force-added files. CI checks candidate ancestry; install hooks in every clone.
+Require the privacy check in GitHub branch rules and restrict direct writers.
+A removal commit does not erase historical copies; rotate exposed credentials
+and approve history remediation separately.
+
 ## Checks
 
 Use the pinned toolchain. Native checks require the Barretenberg libraries

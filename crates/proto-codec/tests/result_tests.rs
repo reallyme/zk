@@ -291,7 +291,7 @@ fn sealed_manifest() -> Result<reallyme_zk_artifacts::ProductionArtifactManifest
         stage,
         circuit_ref,
         DomainProofSuite::PRODUCTION,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref)?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([3; 32]),

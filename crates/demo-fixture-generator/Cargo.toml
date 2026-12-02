@@ -28,9 +28,9 @@ path = "src/generate-common-credential-root-mobile-fixtures.rs"
 buffa.workspace = true
 crypto-poseidon2.workspace = true
 p256.workspace = true
-reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
-reallyme-zk-proto = { path = "../proto", version = "0.3.2", default-features = false, features = ["generated"] }
-reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.3.2" }
+reallyme-zk-api = { path = "../api", version = "0.4.0", default-features = false }
+reallyme-zk-proto = { path = "../proto", version = "0.4.0", default-features = false, features = ["generated"] }
+reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.4.0" }
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

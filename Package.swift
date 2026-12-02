@@ -6,8 +6,8 @@
 import Foundation
 import PackageDescription
 
-let ffiArtifactChecksum = "60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341"
-let ffiArtifactVersion = "0.3.1"
+let ffiArtifactChecksum = "3fb524fc3936da5eaa99da2fe89b7c5f49aecf83c505a2d58ea1cf689a1e6273"
+let ffiArtifactVersion = "0.4.0"
 let ffiArtifactLocalPathOverride = ""
 
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
@@ -60,7 +60,7 @@ let package = Package(
   dependencies: [
     .package(
       url: "https://github.com/apple/swift-protobuf.git",
-      exact: "1.39.0"
+      exact: "1.41.0"
     )
   ],
   targets: [
@@ -72,6 +72,11 @@ let package = Package(
       path: "packages/swift/Sources/Generated/ReallyMeZkProtoGenerated"
     ),
     .target(
+      name: "ReallyMeZkFixtureProtoGenerated",
+      dependencies: [.product(name: "SwiftProtobuf", package: "swift-protobuf")],
+      path: "packages/swift/Sources/Generated/ReallyMeZkFixtureProtoGenerated"
+    ),
+    .target(
       name: "ReallyMeZKProtoCodec",
       dependencies: ["ReallyMeZkProtoGenerated"],
       path: "packages/swift/Sources/ReallyMeZKProtoCodec",
@@ -81,11 +86,12 @@ let package = Package(
     ),
     .target(
       name: "ReallyMeZKKit",
-      dependencies: ["ReallyMeZKProtoCodec", "ReallyMeZkProtoGenerated"],
+      dependencies: ["ReallyMeZKProtoCodec", "ReallyMeZkProtoGenerated", "ReallyMeZKPlatformFFI"],
       path: "packages/swift/Sources/ReallyMeZK",
       swiftSettings: [
         .enableUpcomingFeature("StrictConcurrency")
-      ]
+      ],
+      linkerSettings: [.linkedLibrary("c++"), .linkedLibrary("z")]
     ),
     .target(
       name: "ReallyMeZKPlatformNative",
@@ -101,7 +107,9 @@ let package = Package(
     ),
     .target(
       name: "ReallyMeZKDemoSupport",
-      dependencies: ["ReallyMeZKKit", "ReallyMeZkProtoGenerated"],
+      dependencies: [
+        "ReallyMeZKKit", "ReallyMeZkProtoGenerated", "ReallyMeZkFixtureProtoGenerated",
+      ],
       path: "packages/swift/Sources/ReallyMeZKDemoSupport",
       swiftSettings: [
         .enableUpcomingFeature("StrictConcurrency")
@@ -115,6 +123,7 @@ let package = Package(
         "ReallyMeZKPlatformNative",
         "ReallyMeZKProtoCodec",
         "ReallyMeZkProtoGenerated",
+        "ReallyMeZkFixtureProtoGenerated",
       ],
       path: "packages/swift/Tests/ReallyMeZKTests",
       swiftSettings: [

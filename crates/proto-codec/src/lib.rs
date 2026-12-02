@@ -49,6 +49,9 @@ pub mod operation;
 /// Native C ABI helpers for canonical platform exchanges.
 pub mod platform_abi;
 
+/// Canonical native provider initialization configuration.
+pub mod platform_context;
+
 /// Strict exact-proof and bundle conversion.
 pub mod proof;
 

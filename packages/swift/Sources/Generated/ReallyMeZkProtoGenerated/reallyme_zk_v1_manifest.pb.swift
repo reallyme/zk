@@ -1494,6 +1494,114 @@ public nonisolated enum Reallyme_Zk_V1_ZkIssuerStatusPurpose: SwiftProtobuf.Enum
 
 }
 
+/// Semantic initialization data is protobuf-owned. Large CRS buffers remain
+/// borrowed ABI resources; file-backed CRS references are part of this record.
+public nonisolated enum Reallyme_Zk_V1_ZkPlatformCrsMode: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case verifierOnly // = 1
+  case fullProver // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .verifierOnly
+    case 2: self = .fullProver
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .verifierOnly: return 1
+    case .fullProver: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Reallyme_Zk_V1_ZkPlatformCrsMode] = [
+    .unspecified,
+    .verifierOnly,
+    .fullProver,
+  ]
+
+}
+
+/// Mechanical ABI failures carry a separate canonical application error reason.
+/// Unspecified means no ABI failure; it preserves the C success value of zero.
+public nonisolated enum Reallyme_Zk_V1_ZkPlatformAbiFailure: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case nullArgument // = 1
+  case invalidErrorReason // = 2
+  case requestTooLarge // = 3
+  case encodeFailure // = 4
+  case internalPanic // = 5
+  case invalidBuffer // = 6
+  case invalidContext // = 7
+  case invalidMode // = 8
+  case dispatchBusy // = 9
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .nullArgument
+    case 2: self = .invalidErrorReason
+    case 3: self = .requestTooLarge
+    case 4: self = .encodeFailure
+    case 5: self = .internalPanic
+    case 6: self = .invalidBuffer
+    case 7: self = .invalidContext
+    case 8: self = .invalidMode
+    case 9: self = .dispatchBusy
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .nullArgument: return 1
+    case .invalidErrorReason: return 2
+    case .requestTooLarge: return 3
+    case .encodeFailure: return 4
+    case .internalPanic: return 5
+    case .invalidBuffer: return 6
+    case .invalidContext: return 7
+    case .invalidMode: return 8
+    case .dispatchBusy: return 9
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Reallyme_Zk_V1_ZkPlatformAbiFailure] = [
+    .unspecified,
+    .nullArgument,
+    .invalidErrorReason,
+    .requestTooLarge,
+    .encodeFailure,
+    .internalPanic,
+    .invalidBuffer,
+    .invalidContext,
+    .invalidMode,
+    .dispatchBusy,
+  ]
+
+}
+
 /// Stable, fixed-size hash bytes. The hash function is specified by the field
 /// carrying this value.
 public nonisolated struct Reallyme_Zk_V1_Digest: Sendable {
@@ -7428,6 +7536,72 @@ public nonisolated struct Reallyme_Zk_V1_ZkVerification: Sendable {
   fileprivate var _circuitRef: Reallyme_Zk_V1_ZkCircuitRef? = nil
 }
 
+public nonisolated struct Reallyme_Zk_V1_ZkPlatformCrsFiles: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var g1Path: String = String()
+
+  public var g2Path: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Reallyme_Zk_V1_ZkPlatformCrsBuffers: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Reallyme_Zk_V1_ZkPlatformContextConfiguration: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var artifactRoot: String = String()
+
+  public var releaseIndex: Data = Data()
+
+  public var approvedReleaseIndexSha256: Data = Data()
+
+  public var crsMode: Reallyme_Zk_V1_ZkPlatformCrsMode = .unspecified
+
+  public var crsSource: Reallyme_Zk_V1_ZkPlatformContextConfiguration.OneOf_CrsSource? = nil
+
+  public var files: Reallyme_Zk_V1_ZkPlatformCrsFiles {
+    get {
+      if case .files(let v)? = crsSource {return v}
+      return Reallyme_Zk_V1_ZkPlatformCrsFiles()
+    }
+    set {crsSource = .files(newValue)}
+  }
+
+  public var buffers: Reallyme_Zk_V1_ZkPlatformCrsBuffers {
+    get {
+      if case .buffers(let v)? = crsSource {return v}
+      return Reallyme_Zk_V1_ZkPlatformCrsBuffers()
+    }
+    set {crsSource = .buffers(newValue)}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum OneOf_CrsSource: Equatable, Sendable {
+    case files(Reallyme_Zk_V1_ZkPlatformCrsFiles)
+    case buffers(Reallyme_Zk_V1_ZkPlatformCrsBuffers)
+
+  }
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "reallyme.zk.v1"
@@ -7534,6 +7708,14 @@ nonisolated extension Reallyme_Zk_V1_ZkTransportErrorReason: SwiftProtobuf._Prot
 
 nonisolated extension Reallyme_Zk_V1_ZkIssuerStatusPurpose: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ZK_ISSUER_STATUS_PURPOSE_UNSPECIFIED\0\u{1}ZK_ISSUER_STATUS_PURPOSE_REVOCATION\0\u{1}ZK_ISSUER_STATUS_PURPOSE_SUSPENSION\0")
+}
+
+nonisolated extension Reallyme_Zk_V1_ZkPlatformCrsMode: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ZK_PLATFORM_CRS_MODE_UNSPECIFIED\0\u{1}ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY\0\u{1}ZK_PLATFORM_CRS_MODE_FULL_PROVER\0")
+}
+
+nonisolated extension Reallyme_Zk_V1_ZkPlatformAbiFailure: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ZK_PLATFORM_ABI_FAILURE_UNSPECIFIED\0\u{1}ZK_PLATFORM_ABI_FAILURE_NULL_ARGUMENT\0\u{1}ZK_PLATFORM_ABI_FAILURE_INVALID_ERROR_REASON\0\u{1}ZK_PLATFORM_ABI_FAILURE_REQUEST_TOO_LARGE\0\u{1}ZK_PLATFORM_ABI_FAILURE_ENCODE_FAILURE\0\u{1}ZK_PLATFORM_ABI_FAILURE_INTERNAL_PANIC\0\u{1}ZK_PLATFORM_ABI_FAILURE_INVALID_BUFFER\0\u{1}ZK_PLATFORM_ABI_FAILURE_INVALID_CONTEXT\0\u{1}ZK_PLATFORM_ABI_FAILURE_INVALID_MODE\0\u{1}ZK_PLATFORM_ABI_FAILURE_DISPATCH_BUSY\0")
 }
 
 nonisolated extension Reallyme_Zk_V1_Digest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -16337,6 +16519,147 @@ nonisolated extension Reallyme_Zk_V1_ZkVerification: SwiftProtobuf.Message, Swif
     if lhs._circuitRef != rhs._circuitRef {return false}
     if lhs.bundleKind != rhs.bundleKind {return false}
     if lhs.proofSuite != rhs.proofSuite {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Reallyme_Zk_V1_ZkPlatformCrsFiles: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ZkPlatformCrsFiles"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}g1_path\0\u{3}g2_path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.g1Path) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.g2Path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.g1Path.isEmpty {
+      try visitor.visitSingularStringField(value: self.g1Path, fieldNumber: 1)
+    }
+    if !self.g2Path.isEmpty {
+      try visitor.visitSingularStringField(value: self.g2Path, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Reallyme_Zk_V1_ZkPlatformCrsFiles, rhs: Reallyme_Zk_V1_ZkPlatformCrsFiles) -> Bool {
+    if lhs.g1Path != rhs.g1Path {return false}
+    if lhs.g2Path != rhs.g2Path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Reallyme_Zk_V1_ZkPlatformCrsBuffers: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ZkPlatformCrsBuffers"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Reallyme_Zk_V1_ZkPlatformCrsBuffers, rhs: Reallyme_Zk_V1_ZkPlatformCrsBuffers) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Reallyme_Zk_V1_ZkPlatformContextConfiguration: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ZkPlatformContextConfiguration"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}artifact_root\0\u{3}release_index\0\u{3}approved_release_index_sha256\0\u{3}crs_mode\0\u{1}files\0\u{1}buffers\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.artifactRoot) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.releaseIndex) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.approvedReleaseIndexSha256) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.crsMode) }()
+      case 5: try {
+        var v: Reallyme_Zk_V1_ZkPlatformCrsFiles?
+        var hadOneofValue = false
+        if let current = self.crsSource {
+          hadOneofValue = true
+          if case .files(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.crsSource = .files(v)
+        }
+      }()
+      case 6: try {
+        var v: Reallyme_Zk_V1_ZkPlatformCrsBuffers?
+        var hadOneofValue = false
+        if let current = self.crsSource {
+          hadOneofValue = true
+          if case .buffers(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.crsSource = .buffers(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.artifactRoot.isEmpty {
+      try visitor.visitSingularStringField(value: self.artifactRoot, fieldNumber: 1)
+    }
+    if !self.releaseIndex.isEmpty {
+      try visitor.visitSingularBytesField(value: self.releaseIndex, fieldNumber: 2)
+    }
+    if !self.approvedReleaseIndexSha256.isEmpty {
+      try visitor.visitSingularBytesField(value: self.approvedReleaseIndexSha256, fieldNumber: 3)
+    }
+    if self.crsMode != .unspecified {
+      try visitor.visitSingularEnumField(value: self.crsMode, fieldNumber: 4)
+    }
+    switch self.crsSource {
+    case .files?: try {
+      guard case .files(let v)? = self.crsSource else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    }()
+    case .buffers?: try {
+      guard case .buffers(let v)? = self.crsSource else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    }()
+    case nil: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Reallyme_Zk_V1_ZkPlatformContextConfiguration, rhs: Reallyme_Zk_V1_ZkPlatformContextConfiguration) -> Bool {
+    if lhs.artifactRoot != rhs.artifactRoot {return false}
+    if lhs.releaseIndex != rhs.releaseIndex {return false}
+    if lhs.approvedReleaseIndexSha256 != rhs.approvedReleaseIndexSha256 {return false}
+    if lhs.crsMode != rhs.crsMode {return false}
+    if lhs.crsSource != rhs.crsSource {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

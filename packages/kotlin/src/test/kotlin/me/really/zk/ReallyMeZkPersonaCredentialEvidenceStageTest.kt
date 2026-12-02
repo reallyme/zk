@@ -134,7 +134,7 @@ class ReallyMeZkPersonaCredentialEvidenceStageTest {
                 request.use { provider.provePersonaCredentialEvidenceStage(it) }
             }
 
-        assertEquals(ZkProviderFailureReason.MALFORMED_PROOF, error.reason)
+        assertEquals(ZkProviderFailureReason.INTERNAL_FAILURE, error.reason)
     }
 
     @Test
@@ -148,7 +148,7 @@ class ReallyMeZkPersonaCredentialEvidenceStageTest {
                 Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256,
                 Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_POSEIDON2,
             )
-        val malformed = ReallyMeZkProviderException(ZkProviderFailureReason.MALFORMED_PROOF)
+        val malformed = ReallyMeZkProviderException(ZkProviderFailureReason.INTERNAL_FAILURE)
         for (mode in listOf(publicMode, privateMode)) {
             for (lane in lanes) {
                 val proof = personaCredentialEvidenceStageProof(mode, lane)
@@ -194,7 +194,7 @@ class ReallyMeZkPersonaCredentialEvidenceStageTest {
                 provider.verifyPersonaCredentialEvidenceStage(proof)
             }
 
-        assertEquals(ZkProviderFailureReason.MALFORMED_PROOF, error.reason)
+        assertEquals(ZkProviderFailureReason.INTERNAL_FAILURE, error.reason)
         assertEquals(0, bridge.dispatchCalls)
     }
 
@@ -202,19 +202,32 @@ class ReallyMeZkPersonaCredentialEvidenceStageTest {
     fun protectedKeySigningAndAssemblyUseDistinctCanonicalOperations() {
         val bridge = PreparedSigningRecordingBridge()
         val provider = ReallyMeZkNativeProvider(7L, bridge)
-        val evidence = Manifest.ZkPersonaCredentialEvidenceProofSet.getDefaultInstance()
-        val status = Manifest.ZkPersonaCredentialEvidenceStageProof.getDefaultInstance()
-        val request = Manifest.ZkPersonaCredentialEvidenceVerifierRequestV1.getDefaultInstance()
-        val signature = ByteArray(64) { 9 }
+        val signing =
+            NativeContractFixtures
+                .request(
+                    "evidence-signing",
+                ).preparePersonaCredentialEvidencePresentationSigning
+        val assembly = NativeContractFixtures.request("evidence-assembly").assemblePersonaCredentialEvidencePresentation
+        val evidence = signing.evidenceProofSet
+        val status = signing.currentState
+        val request = signing.verifierRequest
+        val signature = assembly.holderSignatureP256Raw.toByteArray()
 
-        val digest = provider.preparePersonaCredentialEvidencePresentationSigning(evidence, status, request, 10L)
-        assertContentEquals(ByteArray(32) { 7 }, digest)
+        val digest = provider.preparePersonaCredentialEvidencePresentationSigning(evidence, status, request, 150L)
+        assertContentEquals(
+            NativeContractFixtures
+                .response(
+                    "evidence-signing",
+                ).result.personaCredentialEvidencePresentationSigningChallenge.digestSha256
+                .toByteArray(),
+            digest,
+        )
         val presentation =
             provider.assemblePersonaCredentialEvidencePresentation(
                 evidence,
                 status,
                 request,
-                10L,
+                150L,
                 signature,
             )
         assertContentEquals(signature, presentation.holderSignatureP256Raw.toByteArray())
@@ -265,30 +278,24 @@ private class PreparedSigningRecordingBridge : ReallyMeZkPlatformNativeBridge {
                 Manifest.ZkProviderOperationRequest.OperationCase
                     .PREPARE_PERSONA_CREDENTIAL_EVIDENCE_PRESENTATION_SIGNING,
                 -> {
-                    val challenge =
-                        Manifest.ZkPersonaCredentialEvidencePresentationSigningChallenge
-                            .newBuilder()
-                            .setDigestSha256(ByteString.copyFrom(ByteArray(32) { 7 }))
-                            .build()
-                    Manifest.ZkProviderOperationResult
-                        .newBuilder()
-                        .setPersonaCredentialEvidencePresentationSigningChallenge(challenge)
-                        .build()
+                    NativeContractFixtures
+                        .response(
+                            "evidence-signing",
+                        ).result
                 }
-                Manifest.ZkProviderOperationRequest.OperationCase.ASSEMBLE_PERSONA_CREDENTIAL_EVIDENCE_PRESENTATION -> {
-                    val assembly = operation.assemblePersonaCredentialEvidencePresentation
-                    val presentation =
-                        Manifest.ZkPersonaCredentialEvidencePresentation
-                            .newBuilder()
-                            .setVerifierRequest(assembly.verifierRequest)
-                            .setHolderSignatureP256Raw(assembly.holderSignatureP256Raw)
-                            .build()
-                    Manifest.ZkProviderOperationResult
-                        .newBuilder()
-                        .setPersonaCredentialEvidencePresentation(presentation)
-                        .build()
+
+                Manifest.ZkProviderOperationRequest.OperationCase
+                    .ASSEMBLE_PERSONA_CREDENTIAL_EVIDENCE_PRESENTATION,
+                -> {
+                    NativeContractFixtures
+                        .response(
+                            "evidence-assembly",
+                        ).result
                 }
-                else -> throw AssertionError("unexpected operation")
+
+                else -> {
+                    throw AssertionError("unexpected operation")
+                }
             }
         val response =
             Manifest.ZkProviderOperationResponse
@@ -339,47 +346,25 @@ private fun personaCredentialEvidenceStageProof(
         Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1,
     lane: Manifest.ZkCredentialHashAlgorithm = Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256,
 ): Manifest.ZkPersonaCredentialEvidenceStageProof {
-    val stage =
+    val modeName =
         if (mode ==
-            Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PRIVATE_PERSONA_ONE_TIME_V1
+            Manifest.ZkPersonaCredentialEvidenceMode.ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1
         ) {
-            Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PRIVATE_CLAIM
+            "public"
         } else {
-            Manifest.ZkCircuitStage.ZK_CIRCUIT_STAGE_EVIDENCE_PUBLIC_CLAIM
+            "private"
         }
-    val reference =
-        Manifest.ZkCircuitRef
-            .newBuilder()
-            .setFamily(Manifest.ZkCircuitFamily.ZK_CIRCUIT_FAMILY_PERSONA_CREDENTIAL_EVIDENCE_V1)
-            .setStage(stage)
-            .setCredentialHashAlgorithm(lane)
-            .setCircuitRevision(1)
-            .build()
-    val inputs =
-        Manifest.ZkPersonaCredentialEvidenceRawPublicInputs
-            .newBuilder()
-            .setMode(mode)
-            .setProofSlot(
-                Manifest.ZkPersonaCredentialEvidenceProofSlot
-                    .ZK_PERSONA_CREDENTIAL_EVIDENCE_PROOF_SLOT_SELECTED_CLAIM,
-            ).setCircuitRef(reference)
-            .setRawFields(ByteString.copyFrom(ByteArray(BYTES_32) { 1 }))
-            .build()
-    val digest =
-        Manifest.ZkArtifactSetIdentity
-            .newBuilder()
-            .setValue(ByteString.copyFrom(ByteArray(BYTES_32) { 2 }))
-            .build()
-    return Manifest.ZkPersonaCredentialEvidenceStageProof
-        .newBuilder()
-        .setMode(inputs.mode)
-        .setProofSlot(inputs.proofSlot)
-        .setCircuitRef(reference)
-        .setProof(ByteString.copyFrom(ByteArray(96) { 3 }))
-        .setPublicInputs(inputs)
-        .setArtifactSetIdentitySha256(digest)
-        .setProofSuite(PROOF_SUITE)
-        .build()
+    val laneName =
+        if (lane ==
+            Manifest.ZkCredentialHashAlgorithm.ZK_CREDENTIAL_HASH_ALGORITHM_SHA256
+        ) {
+            "sha256"
+        } else {
+            "poseidon2"
+        }
+    return Manifest.ZkPersonaCredentialEvidenceStageProof.parseFrom(
+        NativeContractFixtures.bytes("evidence-$laneName-$modeName-proof"),
+    )
 }
 
 private class PersonaCredentialEvidenceStageRecordingBridge(

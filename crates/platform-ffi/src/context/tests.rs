@@ -176,7 +176,7 @@ fn release_index_substitution_with_matching_digest_is_low_level_caller_trust() -
 fn matching_index_digest_cannot_admit_a_retired_capability_registry() -> Result<(), ZkError> {
     let retired = ReleaseIndex::try_new(
         ArtifactVersion::try_from_token("0.1.0")?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         ZkProofSuite::PRODUCTION,
         Digest32::from_bytes([0x53; 32]),
         release_artifact_pins()?,
@@ -604,7 +604,7 @@ fn retained_witness_ordered_take_returns_canonical_order() -> Result<(), ZkError
 fn substituted_release_index() -> Result<ReleaseIndex, ZkError> {
     ReleaseIndex::try_new(
         ArtifactVersion::try_from_token("0.1.0")?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         ZkProofSuite::PRODUCTION,
         build_capability_registry()?.sha256(),
         release_artifact_pins()?,

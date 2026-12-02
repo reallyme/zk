@@ -83,7 +83,7 @@ def encode_request(mode: str, stage: str, lane: str, witness: bytes) -> bytes:
 
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    manifest = ["filename\tsha256"]
+    manifest = []
     for lane in ("sha256", "poseidon2"):
         family = ROOT / "circuits" / lane / "families/persona_credential_evidence_v1"
         for persona in ("public", "private"):
@@ -138,8 +138,12 @@ def main() -> None:
                 encoded = encode_request(mode, stage, lane, witness)
                 name = f"{lane}-{persona}-{part}.pb"
                 (OUTPUT / name).write_bytes(encoded)
-                manifest.append(f"{name}\t{sha256(encoded).hexdigest()}")
-    (OUTPUT / "sha256.tsv").write_text("\n".join(manifest) + "\n")
+                manifest.extend((name, sha256(encoded).hexdigest()))
+    result = subprocess.run(
+        [str(ROOT / "scripts/release-evidence.sh"), "fixture-inventory-create", *manifest],
+        check=True, capture_output=True,
+    )
+    (OUTPUT / "inventory.binpb").write_bytes(result.stdout)
 
 
 if __name__ == "__main__":

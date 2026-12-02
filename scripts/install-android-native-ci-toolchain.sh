@@ -7,11 +7,11 @@ set -euo pipefail
 
 DEST="${1:?pass an absent absolute destination directory}"
 ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-${HOME}/Android/Sdk}}"
-ANDROID_NDK_VERSION="28.2.13676358"
-CMAKE_VERSION="4.4.5"
+ANDROID_NDK_VERSION="30.0.16248370"
+CMAKE_VERSION="4.5.1"
 CMAKE_ARCHIVE="cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz"
-CMAKE_URL="https://cmake.org/files/v4.4/${CMAKE_ARCHIVE}"
-CMAKE_SHA256="ed85135c5a5135b45e50423cb406dea04ca3338da0b8ef3c9ede963559680be0"
+CMAKE_URL="https://cmake.org/files/v4.5/${CMAKE_ARCHIVE}"
+CMAKE_SHA256="83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d"
 NINJA_VERSION="1.13.2"
 NINJA_ARCHIVE="ninja-linux-${NINJA_VERSION}.zip"
 NINJA_URL="https://github.com/ninja-build/ninja/releases/download/v${NINJA_VERSION}/ninja-linux.zip"
@@ -49,14 +49,20 @@ for command_name in curl sha256sum tar unzip java; do
 done
 
 SDKMANAGER="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-if [[ ! -x "${SDKMANAGER}" ]]; then
-  fail "sdkmanager is unavailable at ${SDKMANAGER}"
+ANDROID_CLI="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/android"
+if [[ ! -x "${ANDROID_CLI}" && ! -x "${SDKMANAGER}" ]]; then
+  fail "Android SDK package installer is unavailable"
 fi
 
 mkdir -m 0700 "${DEST}"
 mkdir -m 0700 "${DEST}/downloads" "${DEST}/cmake" "${DEST}/ninja"
 
-"${SDKMANAGER}" --install "ndk;${ANDROID_NDK_VERSION}" >/dev/null
+if [[ -x "${ANDROID_CLI}" ]]; then
+  "${ANDROID_CLI}" --no-metrics --sdk="${ANDROID_SDK_ROOT}" sdk install "ndk;${ANDROID_NDK_VERSION}" >/dev/null
+else
+  # Older runner images provide the Java SDK manager rather than Android CLI.
+  "${SDKMANAGER}" --install "ndk;${ANDROID_NDK_VERSION}" >/dev/null
+fi
 ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}"
 if [[ ! -d "${ANDROID_NDK_ROOT}" ]]; then
   fail "sdkmanager did not install pinned NDK ${ANDROID_NDK_VERSION}"

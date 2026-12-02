@@ -24,6 +24,7 @@ kotlin {
 
 dependencies {
     api(project(":"))
+    api(project(":proto-generated"))
     detektCli("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8")
     testImplementation(kotlin("test"))
 }
@@ -45,3 +46,6 @@ tasks.register<JavaExec>("detekt") {
 tasks.named("check") {
     dependsOn("ktlintCheck", "detekt", "test")
 }
+
+// The fixture wire contract is generated separately from production SDK APIs.
+sourceSets.main { java.srcDir("../../../gen/java/zk-fixture") }

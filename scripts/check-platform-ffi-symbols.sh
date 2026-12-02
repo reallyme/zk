@@ -123,6 +123,9 @@ case "${PLATFORM}" in
     "${llvm_nm_bin}" --defined-only "${ARCHIVE}" >"${TMP_SYMBOLS}" 2>/dev/null
     require_public_symbol "_reallyme_zk_platform_context_create" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_context_create_with_crs_files" "${TMP_SYMBOLS}"
+    require_public_symbol "_reallyme_zk_platform_context_create_from_configuration" "${TMP_SYMBOLS}"
+    require_public_symbol "_reallyme_zk_platform_validate_exchange" "${TMP_SYMBOLS}"
+    require_public_symbol "_reallyme_zk_platform_validate_request" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_dispatch" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_context_destroy" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_buffer_destroy" "${TMP_SYMBOLS}"
@@ -147,6 +150,9 @@ case "${PLATFORM}" in
     "${llvm_readelf_bin}" -Ws "${ARCHIVE}" >"${TMP_SYMBOLS}"
     require_public_symbol "reallyme_zk_platform_context_create" "${TMP_SYMBOLS}"
     require_public_symbol "reallyme_zk_platform_context_create_with_crs_files" "${TMP_SYMBOLS}"
+    require_public_symbol "reallyme_zk_platform_context_create_from_configuration" "${TMP_SYMBOLS}"
+    require_public_symbol "reallyme_zk_platform_validate_exchange" "${TMP_SYMBOLS}"
+    require_public_symbol "reallyme_zk_platform_validate_request" "${TMP_SYMBOLS}"
     require_public_symbol "reallyme_zk_platform_dispatch" "${TMP_SYMBOLS}"
     require_public_symbol "reallyme_zk_platform_context_destroy" "${TMP_SYMBOLS}"
     require_public_symbol "reallyme_zk_platform_buffer_destroy" "${TMP_SYMBOLS}"
@@ -169,14 +175,15 @@ case "${PLATFORM}" in
     fi
     awk '$7 != "UND" && $5 == "GLOBAL" {print $8}' "${TMP_SYMBOLS}" \
       >"${TMP_PRIVATE_SYMBOLS}"
-    require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreate" "${TMP_PRIVATE_SYMBOLS}"
-    require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreateWithCrsFiles" "${TMP_PRIVATE_SYMBOLS}"
+    require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextCreateFromConfiguration" "${TMP_PRIVATE_SYMBOLS}"
+    require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeValidateRequest" "${TMP_PRIVATE_SYMBOLS}"
+    require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeValidateExchange" "${TMP_PRIVATE_SYMBOLS}"
     require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeDispatch" "${TMP_PRIVATE_SYMBOLS}"
     require_public_symbol "Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_nativeContextDestroy" "${TMP_PRIVATE_SYMBOLS}"
     if grep -Eq "reallyme_zk_platform|reallyme_bbapi" "${TMP_PRIVATE_SYMBOLS}"; then
       fail "raw platform symbols are exported by ${ARCHIVE}"
     fi
-    if grep -Evq "^Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_native(ContextCreate|ContextCreateWithCrsFiles|Dispatch|ContextDestroy)$" "${TMP_PRIVATE_SYMBOLS}"; then
+    if grep -Evq "^Java_me_really_zk_JniReallyMeZkPlatformNativeBridge_native(ContextCreateFromConfiguration|ValidateExchange|ValidateRequest|Dispatch|ContextDestroy)$" "${TMP_PRIVATE_SYMBOLS}"; then
       fail "unexpected global JNI library export in ${ARCHIVE}"
     fi
     ;;

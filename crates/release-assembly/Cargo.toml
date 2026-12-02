@@ -23,13 +23,14 @@ native = [
 ]
 
 [dependencies]
-reallyme-zk-api = { path = "../api", version = "0.3.2", default-features = false }
+buffa = { workspace = true }
+reallyme-zk-api = { path = "../api", version = "0.4.0", default-features = false }
 reallyme-zk-artifact-package = { path = "../artifact-package", version = "0.1.0", default-features = false }
-reallyme-zk-artifacts = { path = "../artifacts", version = "0.3.2", default-features = false }
-reallyme-zk-backend-bb = { path = "../backend-bb", version = "0.3.2", default-features = false, optional = true }
+reallyme-zk-artifacts = { path = "../artifacts", version = "0.4.0", default-features = false }
+reallyme-zk-backend-bb = { path = "../backend-bb", version = "0.4.0", default-features = false, optional = true }
 reallyme-zk-conformance = { path = "../../conformance", version = "0.1.0", default-features = false, optional = true }
 reallyme-zk-noir-witness-core = { path = "../noir-witness-core", version = "0.1.0", default-features = false, optional = true }
-reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.3.2", default-features = false }
+reallyme-zk-proto-codec = { path = "../proto-codec", version = "0.4.0", default-features = false }
 reallyme-zk-release-process = { path = "../release-process", version = "0.1.0", default-features = false }
 serde = { workspace = true, features = ["derive"], optional = true }
 thiserror = { workspace = true }

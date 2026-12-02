@@ -18,10 +18,11 @@
     "LICENSE-MIT",
     "README.md",
     "src/index.d.ts",
-    "src/index.mjs"
+    "src/index.mjs",
+    "src/generated"
   ],
   "peerDependencies": {
-    "@aztec-foundation/bb.js": "6.0.0"
+    "@aztec-foundation/bb.js": "6.1.0"
   },
   "peerDependenciesMeta": {
     "@aztec-foundation/bb.js": {
@@ -29,6 +30,7 @@
     }
   },
   "scripts": {
+    "prepack": "python3 ../../scripts/check-repository-privacy.py --npm-package",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {

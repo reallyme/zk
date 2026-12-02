@@ -36,8 +36,8 @@ mod trust_root;
 mod witness;
 
 pub use ffi::{
-    reallyme_zk_platform_context_create, reallyme_zk_platform_context_create_with_crs_files,
-    reallyme_zk_platform_context_destroy, reallyme_zk_platform_dispatch, ReallyMeZkPlatformContext,
-    ReallyMeZkPlatformContextResult, REALLYME_ZK_PLATFORM_CRS_MODE_FULL_PROVER,
-    REALLYME_ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY,
+    reallyme_zk_platform_context_create, reallyme_zk_platform_context_create_from_configuration,
+    reallyme_zk_platform_context_create_with_crs_files, reallyme_zk_platform_context_destroy,
+    reallyme_zk_platform_dispatch, ReallyMeZkPlatformContext, ReallyMeZkPlatformContextResult,
+    REALLYME_ZK_PLATFORM_CRS_MODE_FULL_PROVER, REALLYME_ZK_PLATFORM_CRS_MODE_VERIFIER_ONLY,
 };

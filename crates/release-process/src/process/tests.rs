@@ -487,7 +487,7 @@ fn exact_versions_are_attested_before_commands_are_available() -> Result<(), Rel
     assert_eq!(process.toolchain().nargo_version().as_bytes(), b"1.0.0");
     assert_eq!(
         process.toolchain().barretenberg_version().as_bytes(),
-        b"6.0.0"
+        b"6.1.0"
     );
     let commands = process.runner.commands.borrow();
     assert_eq!(commands.len(), 2);

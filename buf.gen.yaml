@@ -12,6 +12,8 @@ plugins:
       - views=true
       - json=true
       - borrowed_views_only_in=.
+      - deny_view_json=.reallyme.zk.v1.ZkPlatformContextConfiguration
+      - deny_view_json=.reallyme.zk.v1.ZkPlatformCrsFiles
       - deny_view_json=.reallyme.zk.v1.Digest
       - deny_view_json=.reallyme.zk.v1.NamedPublicInput
       - deny_view_json=.reallyme.zk.v1.ZkCommonCredentialRootClaimExpectation
@@ -51,16 +53,16 @@ plugins:
   - local: protoc-gen-reallyme-buffa-packaging
     out: crates/proto/src/generated/buffa
     strategy: all
-  - remote: buf.build/apple/swift:v1.39.0
+  - remote: buf.build/apple/swift:v1.41.0
     out: packages/swift/Sources/Generated/ReallyMeZkProtoGenerated
     opt:
       - Visibility=Public
       - FileNaming=PathToUnderscores
-  - remote: buf.build/protocolbuffers/java:v35.1
+  - remote: buf.build/protocolbuffers/java:v36.2
     out: gen/java/zk
     opt:
       - lite
-  - remote: buf.build/protocolbuffers/kotlin:v35.1
+  - remote: buf.build/protocolbuffers/kotlin:v36.2
     out: gen/kotlin/zk
     opt:
       - lite

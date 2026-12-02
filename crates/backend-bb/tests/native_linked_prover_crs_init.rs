@@ -15,7 +15,7 @@ use thiserror::Error;
 const ENABLE_ENV: &str = "REALLYME_NATIVE_PROVER_CRS_INIT";
 const G1_PATH_ENV: &str = "REALLYME_BN254_G1_PATH";
 const G2_PATH_ENV: &str = "REALLYME_BN254_G2_PATH";
-const FULL_PROVER_G1_PREFIX_BYTES: usize = 67_108_928;
+const FULL_PROVER_G1_PREFIX_BYTES: usize = 75_497_472;
 const VERIFIER_G2_BYTES: usize = 128;
 
 #[test]

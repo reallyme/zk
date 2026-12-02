@@ -21,17 +21,7 @@ fail() {
 lock_value() {
   local json_path="$1"
 
-  node -e '
-const fs = require("node:fs");
-const keys = process.argv[2].split(".");
-let value = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-for (const key of keys) {
-  if (value === null || typeof value !== "object" || !(key in value)) process.exit(3);
-  value = value[key];
-}
-if (typeof value !== "number" && typeof value !== "string") process.exit(4);
-process.stdout.write(String(value));
-' "${TOOLCHAIN_LOCK}" "${json_path}"
+  node "${ROOT}/scripts/toolchain-catalog.mjs" "${TOOLCHAIN_LOCK}" "${json_path}"
 }
 
 sha256_file() {
@@ -108,16 +98,16 @@ g2_path="${BB_CRS_DIR}/bn254_g2.dat"
 require_file "${g1_path}" "G1 CRS"
 require_file "${g2_path}" "G2 CRS"
 expected_g1_bytes="$(
-  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g1SourceBytes"
+  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g1SourceBytes"
 )"
 expected_g1_sha256="$(
-  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g1SourceSha256"
+  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g1SourceSha256"
 )"
 expected_g2_bytes="$(
-  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g2Bytes"
+  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g2Bytes"
 )"
 expected_g2_sha256="$(
-  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1048577Points.g2Sha256"
+  lock_value "candidateMatchedPair.barretenberg.crsIdentities.bn254FullProver1179648Points.g2Sha256"
 )"
 if [[ "$(wc -c < "${g1_path}" | tr -d ' ')" != "${expected_g1_bytes}" ||
       "$(sha256_file "${g1_path}")" != "${expected_g1_sha256}" ||

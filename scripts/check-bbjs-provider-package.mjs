@@ -7,13 +7,14 @@ import { fileURLToPath } from "node:url";
 
 const PACKAGE_ROOT = "packages/bbjs-provider";
 const BBJS_PACKAGE = "@aztec-foundation/bb.js";
-const BBJS_VERSION = "6.0.0";
+const BBJS_VERSION = "6.1.0";
 const REQUIRED_FILES = Object.freeze([
   "LICENSE-APACHE",
   "LICENSE-MIT",
   "README.md",
   "src/index.d.ts",
   "src/index.mjs",
+  "src/generated",
 ]);
 
 export class BbjsProviderPackagePolicyError extends Error {
@@ -92,7 +93,7 @@ export function validateBbjsProviderPackagePolicy(sources) {
   requireIncludes(sources.runtime, "compressedWitness.fill(0)", "WITNESS_ZEROIZATION_REMOVED");
   requireIncludes(sources.runtime, "witnessForBackend.fill(0)", "BACKEND_WITNESS_ZEROIZATION_REMOVED");
 
-  requireIncludes(sources.declarations, "InvalidLimit: \"invalid_limit\"", "DECLARATION_ERROR_REASON_CHANGED");
+  requireIncludes(sources.declarations, "errorReason: ZkCanonicalErrorReason", "DECLARATION_ERROR_REASON_CHANGED");
   requireIncludes(sources.readme, `${BBJS_PACKAGE}@${BBJS_VERSION}`, "README_PIN_CHANGED");
   requireIncludes(sources.readme, "does not create a second circuit registry", "README_REGISTRY_BOUNDARY_CHANGED");
 }

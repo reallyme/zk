@@ -48,8 +48,8 @@ const G1_PATH_ENV: &str = "REALLYME_BN254_G1_PATH";
 const G2_PATH_ENV: &str = "REALLYME_BN254_G2_PATH";
 const VERIFIER_G1_PREFIX_BYTES: usize = 64;
 const VERIFIER_G2_BYTES: usize = 128;
-const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 67_108_928;
-const FULL_PROVER_CRS_POINTS: u64 = 1_048_577;
+const FULL_PROVER_CRS_G1_PREFIX_BYTES: usize = 75_497_472;
+const FULL_PROVER_CRS_POINTS: u64 = 1_179_648;
 
 #[test]
 fn native_backend_verifies_retained_private_persona_session_proof() -> Result<(), SmokeError> {
@@ -85,7 +85,7 @@ fn native_backend_verifies_retained_private_persona_session_proof() -> Result<()
         stage,
         circuit_ref,
         ArtifactManifestPin::try_new(ZkProofSuite::PRODUCTION, manifest_digest)?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref)?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([1_u8; 32]),
@@ -164,7 +164,7 @@ fn native_backend_proves_and_verifies_private_persona_session() -> Result<(), Sm
         stage,
         circuit_ref,
         ArtifactManifestPin::try_new(ZkProofSuite::PRODUCTION, manifest_digest)?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref)?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([1_u8; 32]),
@@ -270,7 +270,7 @@ fn native_backend_proves_and_verifies_private_persona_session() -> Result<(), Sm
         stage,
         circuit_ref,
         ArtifactManifestPin::try_new(ZkProofSuite::PRODUCTION, manifest_digest)?,
-        ArtifactToolchain::try_from_versions("1.0.0", "6.0.0")?,
+        ArtifactToolchain::try_from_versions("1.0.0", "6.1.0")?,
         circuit_ref_capabilities(circuit_ref)?,
         ArtifactDigests {
             noir_source_sha256: Digest32::from_bytes([1_u8; 32]),

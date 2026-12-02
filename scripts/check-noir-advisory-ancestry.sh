@@ -25,15 +25,7 @@ if [[ ! -f "${TOOLCHAIN_LOCK}" || ! -f "${ADVISORY_FIXES}" ]]; then
 fi
 
 candidate_revision="$(
-  node -e '
-const fs = require("node:fs");
-const lock = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-const revision = lock?.candidateMatchedPair?.noir?.revision;
-if (typeof revision !== "string" || !/^[0-9a-f]{40}$/u.test(revision)) {
-  process.exit(2);
-}
-process.stdout.write(revision);
-' "${TOOLCHAIN_LOCK}"
+  node "${ROOT}/scripts/toolchain-catalog.mjs" "${TOOLCHAIN_LOCK}" candidateMatchedPair.noir.revision
 )" || fail "candidate Noir revision is malformed"
 
 if ! git -C "${NOIR_CHECKOUT}" cat-file -e "${candidate_revision}^{commit}" 2>/dev/null; then
