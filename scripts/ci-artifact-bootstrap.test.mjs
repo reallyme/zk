@@ -35,6 +35,9 @@ test("CI consumers prepare the decoder and use read-only public cache restoratio
   const action = read(".github/actions/prepare-release-tooling/action.yml");
   assert.ok(action.indexOf("cargo build --locked") < action.indexOf("uses: actions/cache/restore@"));
   assert.match(action, /fail-on-cache-miss: true/u);
+  const producer = read(".github/workflows/prepare-ci-artifacts.yml");
+  assert.match(action, /path: build\/r2\n/u);
+  assert.match(producer, /path: build\/r2\n/u);
   assert.doesNotMatch(action, /secrets[.]|cache\/save@|restore-keys:/u);
   for (const path of ["circuits/toolchain-lock.json", "scripts/release-artifact-manifest.mjs"]) {
     assert.ok(action.includes(path));

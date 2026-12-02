@@ -1200,7 +1200,7 @@
     {
       "path": ".github/actions/prepare-release-tooling/action.yml",
       "role": "schema decoder preparation and read-only public artifact restoration",
-      "sha256": "f954cecc30922acd5c02b2640e4b15114ea686c5aec99a4c316381cfb10c0077"
+      "sha256": "04192d8224503c0aaf338964a3897854bcdbb4587b2b018930920f6591a26dc7"
     },
     {
       "path": ".github/workflows/prepare-ci-artifacts.yml",
@@ -1210,7 +1210,7 @@
     {
       "path": "scripts/ci-artifact-bootstrap.test.mjs",
       "role": "trusted artifact bootstrap and consumer ordering regressions",
-      "sha256": "e48d302f19d5b2921eb213544fdb7db013152eb3fd65c0736c7fb314aa99d996"
+      "sha256": "15417d58dbdc4d907fac971f51b99649657fd3b728dc608c30436cf20030ef39"
     },
     {
       "path": "scripts/test_install_barretenberg_native.py",
