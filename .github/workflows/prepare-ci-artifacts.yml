@@ -41,6 +41,8 @@ jobs:
           node-version: "26"
       - name: Build schema-owned release evidence codec
         run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
+      - name: Test publication privacy enforcement
+        run: python3 -m unittest discover -s scripts -p 'test_repository_privacy.py'
       - name: Download and admit immutable public inputs through R2
         env:
           REALLYME_ZK_ARTIFACT_TRANSPORT: r2
@@ -49,11 +51,16 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           aws --version
-          node scripts/release-artifact-cache.mjs --hydrate --ci-inputs-only --unpack-mobile-public-artifacts
-      - name: Enforce publication privacy
-        run: python3 scripts/check-repository-privacy.py --generated-publication build/r2
+          node scripts/release-artifact-cache.mjs --hydrate --check --ci-inputs-only --unpack-mobile-public-artifacts
+      - name: Enforce repository privacy before artifact upload
+        id: privacy_upload_1
+        env:
+          PRIVACY_UPLOAD_PATHS: |
+            build/r2
+        run: python3 scripts/check-repository-privacy.py --upload-artifact
       - name: Save admitted public inputs for secret-free CI
+        if: steps.privacy_upload_1.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/r2
-          key: zk-public-inputs-v1-${{ hashFiles('circuits/toolchain-lock.json', 'scripts/release-artifact-manifest.mjs') }}
+          key: zk-public-inputs-v2-${{ hashFiles('circuits/toolchain-lock.json', 'scripts/release-artifact-manifest.mjs') }}

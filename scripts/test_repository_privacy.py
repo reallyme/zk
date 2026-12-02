@@ -448,7 +448,21 @@ class PrivacyTests(unittest.TestCase):
             if path.suffix not in (".yml", ".yaml"):
                 continue
             steps = re.split(r"(?=^      - name:)", path.read_text(), flags=re.MULTILINE)
-            for step in steps:
+            for index, step in enumerate(steps):
+                if path.name == "prepare-ci-artifacts.yml" and re.search(
+                        r"^        uses: actions/cache/save@", step, re.MULTILINE):
+                    # Only the exact admitted public input inventory may be
+                    # shared. General build and dependency caches stay local.
+                    self.assertIn("        if: steps.privacy_upload_1.outcome == 'success'\n", step)
+                    self.assertIn("          path: build/r2\n", step)
+                    self.assertIn("          key: zk-public-inputs-v2-", step)
+                    guard = steps[index - 1]
+                    self.assertIn("        id: privacy_upload_1\n", guard)
+                    self.assertIn("          PRIVACY_UPLOAD_PATHS: |\n            build/r2\n", guard)
+                    self.assertIn("scripts/check-repository-privacy.py --upload-artifact", guard)
+                    self.assertIn("--hydrate --check --ci-inputs-only", steps[index - 2])
+                    self.assertIn("github.ref == 'refs/heads/main'", path.read_text())
+                    continue
                 self.assertNotRegex(step, r"(?m)^        uses: actions/cache(?:/save)?@")
                 if re.search(r"^        uses: Swatinem/rust-cache@", step, re.MULTILINE):
                     self.assertIn('          save-if: "false"\n', step)

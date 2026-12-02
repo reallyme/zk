@@ -124,9 +124,13 @@ if (
     !argumentsByName.has("--stage-upload") &&
     !argumentsByName.has("--verify-remote"))
 ) {
-  if (distributionOnly && !swiftOnly && !mobileOnly && !ciInputsOnly) {
+  if (ciInputsOnly || (distributionOnly && !swiftOnly && !mobileOnly)) {
     try {
-      synchronizeStaticMirror({ rows: uploadArtifactRows(mirrorArtifacts), outputRoot: mirrorRoot, checkOnly: true });
+      synchronizeStaticMirror({
+        rows: uploadArtifactRows(ciInputsOnly ? selectedArtifacts : mirrorArtifacts),
+        outputRoot: mirrorRoot,
+        checkOnly: true,
+      });
     } catch (error) {
       fail(error?.code ?? "mirror-verification-failed");
     }

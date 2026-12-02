@@ -23,10 +23,11 @@ test("only a verified main dispatch seeds public CI inputs with R2 credentials",
   assert.doesNotMatch(producer, /pull_request|workflow_run|contents: write/u);
   assert.match(producer, /github[.]repository == 'reallyme\/zk' && github[.]ref == 'refs\/heads\/main'/u);
   const verify = producer.indexOf('git ls-remote origin refs/heads/main');
-  const download = producer.indexOf("--hydrate --ci-inputs-only");
-  const privacy = producer.indexOf("--generated-publication build/r2");
+  const download = producer.indexOf("--hydrate --check --ci-inputs-only");
+  const privacy = producer.indexOf("scripts/check-repository-privacy.py --upload-artifact");
   const save = producer.indexOf("uses: actions/cache/save@");
   assert.ok(verify >= 0 && verify < download && download < privacy && privacy < save);
+  assert.match(producer, /if: steps[.]privacy_upload_1[.]outcome == 'success'/u);
   assert.match(producer, /REALLYME_ZK_ARTIFACT_TRANSPORT: r2/u);
   assert.match(producer, /R2_SECRET_ACCESS_KEY: \$\{\{ secrets[.]R2_SECRET_ACCESS_KEY \}\}/u);
 });

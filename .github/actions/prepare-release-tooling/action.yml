@@ -22,7 +22,7 @@ runs:
         # Cache versions include path spelling, even with the same key. Use
         # the producer's path across root and nested checkout layouts.
         path: build/r2
-        key: zk-public-inputs-v1-${{ hashFiles(format('{0}/circuits/toolchain-lock.json', inputs.workspace), format('{0}/scripts/release-artifact-manifest.mjs', inputs.workspace)) }}
+        key: zk-public-inputs-v2-${{ hashFiles(format('{0}/circuits/toolchain-lock.json', inputs.workspace), format('{0}/scripts/release-artifact-manifest.mjs', inputs.workspace)) }}
         fail-on-cache-miss: true
     - name: Stage public inputs under the checkout
       shell: bash

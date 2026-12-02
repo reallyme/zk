@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("./release-artifact-cache.mjs", import.meta.url));
-import { artifactByPath, localPath } from "./release-artifact-manifest.mjs";
+import { artifactByPath, localPath, nativeArtifacts } from "./release-artifact-manifest.mjs";
 const sealedArchive = localPath("mobile-circuit-artifacts-persona-credential-evidence-v1.tar");
 const swiftArchive = localPath("swiftpm/ReallyMeZKPlatformFFI.xcframework.zip");
 function mirrorPath(root, path) {
@@ -187,6 +187,40 @@ test("CI inputs contain only circuit, CRS, and native backend packages", () => {
   ].sort());
   for (const conflicting of ["--mobile-only", "--swift-only"]) {
     assert.notEqual(spawnSync(process.execPath, [script, "--list", "--ci-inputs-only", conflicting]).status, 0);
+  }
+});
+
+const ciArtifacts = [
+  artifactByPath("mobile-circuit-artifacts-persona-credential-evidence-v1.tar"),
+  artifactByPath("cdn/crs/bn254_g1.prover"),
+  artifactByPath("cdn/crs/bn254_g2.dat"),
+  ...nativeArtifacts,
+];
+
+test("CI cache publication rejects every object outside the admitted inventory", {
+  skip: ciArtifacts.some((artifact) => !existsSync(localPath(artifact.path))),
+}, () => {
+  const root = mkdtempSync(join(tmpdir(), "reallyme-zk-ci-inventory-test-"));
+  try {
+    for (const artifact of ciArtifacts) {
+      copyFileSync(localPath(artifact.path), mirrorPath(root, artifact.path));
+    }
+    const run = () => spawnSync(process.execPath, [script, "--check", "--ci-inputs-only"], {
+      encoding: "utf8",
+      env: { ...process.env, REALLYME_ZK_LOCAL_ARTIFACT_ROOT: root, REALLYME_ZK_R2_MIRROR_ROOT: join(root, "r2") },
+    });
+    const admitted = run();
+    assert.equal(admitted.status, 0, admitted.stderr);
+    for (const name of ["unreviewed.bin", ".DS_Store", "AGENTS.md"]) {
+      const extra = join(root, "r2", name);
+      writeFileSync(extra, "outside the approved public input inventory");
+      const rejected = run();
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /mirror-has-extra-entries/u);
+      unlinkSync(extra);
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
   }
 });
 

@@ -170,12 +170,12 @@
     {
       "path": "scripts/release-artifact-cache.mjs",
       "role": "distribution manifest and artifact admission",
-      "sha256": "d099268fdf58a461bad27eac8235612b5a9c7bb334d69020a0a8569ec32bd9e7"
+      "sha256": "433033094dde7923ea1985c050fa144ab922f6848d0c35491153551a5e063d26"
     },
     {
       "path": "scripts/release-artifact-cache.test.mjs",
       "role": "artifact admission and authenticated transport tests",
-      "sha256": "8de4c0ef05248c2d516dbf00893260c372d39b513aa19d54182a10fe1b7df7e8"
+      "sha256": "ba225a889c5c753cadb9c136c2c859b7405e60d47625c088023ba0855ecda7b3"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
@@ -915,7 +915,7 @@
     {
       "path": "scripts/test_repository_privacy.py",
       "role": "privacy enforcement regression tests",
-      "sha256": "1de61fa891286c71a9e49cd185062761d510cef33e38d155fc282e02c454b1d3"
+      "sha256": "cea4ed5590946a55676afae317348cedb9d0c12900b4a69387d706262a10af4e"
     },
     {
       "path": "scripts/repository-privacy.mjs",
@@ -1200,17 +1200,17 @@
     {
       "path": ".github/actions/prepare-release-tooling/action.yml",
       "role": "schema decoder preparation and read-only public artifact restoration",
-      "sha256": "04192d8224503c0aaf338964a3897854bcdbb4587b2b018930920f6591a26dc7"
+      "sha256": "d90a0fccfb29b99eac752037ea8c8275036100ca93854d771494ec7f49112f02"
     },
     {
       "path": ".github/workflows/prepare-ci-artifacts.yml",
       "role": "trusted R2 preparation of digest-pinned public CI inputs",
-      "sha256": "1be7072b80e53079a67fc2e7e90a39350a5a18df28da0d2031dee5347187d799"
+      "sha256": "422a1f9058e2eb7536ae34bb292a10ec6f6b8821955920f1340529bb080112bc"
     },
     {
       "path": "scripts/ci-artifact-bootstrap.test.mjs",
       "role": "trusted artifact bootstrap and consumer ordering regressions",
-      "sha256": "15417d58dbdc4d907fac971f51b99649657fd3b728dc608c30436cf20030ef39"
+      "sha256": "35ff034bcd40a535f12624d4a9ffffa27138f8600dba49a9aaf5025df9779fb6"
     },
     {
       "path": "scripts/test_install_barretenberg_native.py",
