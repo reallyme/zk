@@ -51,6 +51,10 @@ serde_json = { workspace = true }
 thiserror = { workspace = true, optional = true }
 zeroize = { workspace = true }
 
+# Verify the same gzip parser without linking the native backend.
+[target.'cfg(kani)'.dependencies]
+flate2 = { workspace = true }
+
 [dev-dependencies]
 crypto-p256 = { workspace = true, features = ["native"] }
 # The private witness harness is deliberately omitted from the normalized

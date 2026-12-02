@@ -39,7 +39,9 @@ class Lemma:
 
 
 def check_lemmas(lemmas: list[Lemma], *, label: str, description: str) -> int:
-    queries = ["(set-logic QF_AUFLIA)"]
+    # Constant arrays are a Z3 extension to the named SMT-LIB array logics.
+    # ALL admits the same formulas on distribution and current Z3 versions.
+    queries = ["(set-logic ALL)"]
     for lemma in lemmas:
         queries.extend(lemma.queries())
     try:

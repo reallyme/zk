@@ -28,6 +28,7 @@ macro_rules! request_digest_merge_proof {
     ($proof:ident, $slot:literal) => {
         #[kani::proof]
         #[kani::unwind(3)]
+        #[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
         #[kani::stub(Tag::decode, decode_one_merge_tag)]
         #[kani::stub(<RequestWire as core::ops::Drop>::drop, drop_request_wire)]
         fn $proof() {
@@ -73,6 +74,7 @@ fn assert_request_digest_step<const SLOT: usize>() {
     <HolderWire as core::ops::Drop>::drop,
     drop_holder_wire
 )]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn generated_holder_digest_loop_step_preserves_the_parsed_prefix() {
     let slot = usize::from(kani::any::<u8>());
     let digests = [kani::any(), kani::any(), kani::any()];

@@ -192,8 +192,7 @@ def merge_arm(field: Field) -> str:
             action = ""
             if field.erase:
                 action = f"::zeroize::Zeroize::zeroize(&mut {member}); "
-                if field.kind == "bytes":
-                    action += f"{member}.clear(); "
+                action += f"{member}.clear(); "
             action += f"::buffa::types::merge_{field.kind}(&mut {member}, buf)?;"
         case "message":
             action = f"""::buffa::Message::merge_length_delimited(
@@ -276,8 +275,10 @@ def emit_field(field: Field, *, measure: bool) -> str:
         )
         return f"if !{member}.is_empty() {{ {action} }}"
     repeated = field.kind == "repeated"
-    loop = f"for v in &{member}" if repeated else f"if {member}.is_set()"
-    element = "v" if repeated else member
+    loop = f"for v in &{member}" if repeated else (
+        f"if let ::core::option::Option::Some(__v) = {member}.as_option()"
+    )
+    element = "v" if repeated else "__v"
     action = f"""let __slot = __cache.reserve();
         let inner_size = {element}.compute_size(__cache);
         __cache.set(__slot, inner_size);

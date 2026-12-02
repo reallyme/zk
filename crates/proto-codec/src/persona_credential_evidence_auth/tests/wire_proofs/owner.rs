@@ -12,6 +12,7 @@ use super::{Auth, Mode, Request, RESPONSE_MODES};
 
 #[kani::proof]
 #[kani::unwind(35)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn admitted_holder_projection_can_reconstruct_the_complete_wire_owner() {
     let mode_id: i32 = kani::any();
     let bytes: [[u8; 32]; 3] = kani::any();
@@ -59,6 +60,7 @@ fn admitted_holder_projection_can_reconstruct_the_complete_wire_owner() {
 
 #[kani::proof]
 #[kani::unwind(35)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn admitted_request_projection_can_reconstruct_the_complete_wire_owner() {
     let (protocol, mode): (i32, i32) = kani::any();
     let bytes: [[u8; 32]; 6] = kani::any();

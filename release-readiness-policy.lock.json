@@ -945,7 +945,7 @@
     {
       "path": "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
       "role": "current Apple native build receipt",
-      "sha256": "37a07741db0d982b9f8a8700c7d6de508448aab16434f6763de38216c59dff79"
+      "sha256": "02fa3435ee1e745da58599a790cd6518deaf4562cf1c058a4c6019ad35c87591"
     },
     {
       "path": "scripts/check-provider-manifest.mjs",

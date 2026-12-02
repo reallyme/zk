@@ -29,6 +29,7 @@ static MATCHED_START: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
 #[kani::unwind(8)]
 #[kani::stub(Request::encode, encode_request)]
 #[kani::stub(<Request as core::ops::Drop>::drop, super::drop_request)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn preserves_matched_request_owner() {
     ENCODINGS.store(0, Relaxed);
     let bytes: [u8; WIRE_BYTES] = kani::any();
@@ -82,6 +83,7 @@ fn preserves_matched_request_owner() {
     request_signing_digest
 )]
 #[kani::stub(Digest32::sha256, model_digest)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn signs_matched_request_bytes() {
     ENCODINGS.store(0, Relaxed);
     REQUEST_HASHES.store(0, Relaxed);
@@ -163,3 +165,6 @@ fn model_digest(bytes: &[u8]) -> Digest32 {
     digest[1..=bytes.len()].copy_from_slice(bytes);
     Digest32::from_bytes(digest)
 }
+
+#[path = "../../../../tests/zeroize_model.rs"]
+mod zeroize_model;

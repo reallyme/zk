@@ -15,6 +15,7 @@ const SENTINEL: u8 = 0xa5;
 
 #[kani::proof]
 #[kani::unwind(38)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn request_field_decoder_preserves_every_canonical_digest() {
     let field: u8 = kani::any();
     kani::assume((3..=8).contains(&field));
@@ -40,6 +41,7 @@ fn request_field_decoder_preserves_every_canonical_digest() {
 
 #[kani::proof]
 #[kani::unwind(38)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn holder_field_decoder_preserves_every_canonical_digest() {
     let field: u8 = kani::any();
     kani::assume((2..=4).contains(&field));
@@ -62,6 +64,7 @@ fn holder_field_decoder_preserves_every_canonical_digest() {
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn request_field_decoder_assigns_each_timestamp_in_the_full_u64_range() {
     let issued: bool = kani::any();
     let timestamp: u64 = kani::any();
@@ -89,6 +92,7 @@ fn request_field_decoder_assigns_each_timestamp_in_the_full_u64_range() {
 #[kani::proof]
 #[kani::unwind(3)]
 #[kani::stub(Tag::decode, super::merge_step::decode_one_merge_tag)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn generated_enum_loop_steps_preserve_the_single_byte_enum_numbers() {
     let id: u8 = kani::any();
     kani::assume(id < 128);

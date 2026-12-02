@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io::{ErrorKind, Write};
+use std::mem::ManuallyDrop;
 use zeroize::Zeroizing;
 
 use super::{bounded_witness_len, CapacityWriter, CountingWriter, MAX_WITNESS_BYTES};
@@ -54,7 +55,10 @@ fn witness_counting_rejection_preserves_the_count_before_allocation() {
 #[kani::proof]
 #[kani::unwind(8)]
 fn witness_plaintext_write_preserves_the_allocation_and_rejects_growth() {
-    let mut plaintext = Zeroizing::new(Vec::with_capacity(4));
+    // This harness checks writes while the owner is live. Its destructor's
+    // assembly compiler barrier is outside Kani's instruction model and does
+    // not participate in the allocation or bounds properties checked here.
+    let mut plaintext = ManuallyDrop::new(Zeroizing::new(Vec::with_capacity(4)));
     let initial: u8 = kani::any();
     plaintext.push(initial);
     let allocation = plaintext.as_ptr();

@@ -81,6 +81,18 @@ class RepeatedFieldTests(unittest.TestCase):
         substitute = source.replace(bundle, "self.issuer_credential_status.get_or_insert_default()")
         self.assertFalse(check(substitute))
 
+    def test_optional_children_must_use_their_own_presence_and_value(self) -> None:
+        source = MODEL["GENERATED"].read_text(encoding="utf-8")
+        check = MODEL["check_generated_dispatch"]
+        presence = "self.circuit_ref.as_option()"
+        self.assertIn(presence, source)
+        self.assertFalse(check(source.replace(presence, "self.public_inputs.as_option()")))
+        value = "let inner_size = __v.compute_size(__cache);"
+        self.assertIn(value, source)
+        self.assertFalse(check(source.replace(
+            value, "let inner_size = self.public_inputs.compute_size(__cache);"
+        )))
+
     def test_nested_bytes_must_route_to_the_exact_member(self) -> None:
         source = MODEL["GENERATED"].read_text(encoding="utf-8")
         check = MODEL["check_generated_dispatch"]
@@ -113,6 +125,8 @@ class RepeatedFieldTests(unittest.TestCase):
              "self.siblings.push(elem);", "self.siblings.insert(0, elem);"),
             ("ZkCommonCredentialRootPrivateLineageMaterial",
              "                ::zeroize::Zeroize::zeroize(&mut self.relationship_did);\n", ""),
+            ("ZkCommonCredentialRootPrivateLineageMaterial",
+             "                self.relationship_did.clear();\n", ""),
         )
         for owner, before, after in mutations:
             with self.subTest(owner=owner, before=before):

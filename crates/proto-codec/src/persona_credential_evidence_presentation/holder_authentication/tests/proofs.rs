@@ -45,6 +45,7 @@ static TRACE: AtomicU8 = AtomicU8::new(INITIAL);
     AdmittedHolderAuthentication::verify_holder_signature,
     model_live_signature
 )]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn holder_auth_precedes_replay() {
     TRACE.store(INITIAL, Ordering::Relaxed);
     let mode = if kani::any() {
@@ -277,3 +278,6 @@ fn model_live_signature<'a: 'a>(
         }
     }
 }
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;

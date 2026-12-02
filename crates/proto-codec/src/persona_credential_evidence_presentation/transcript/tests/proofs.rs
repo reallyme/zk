@@ -146,6 +146,7 @@ fn pairing_keeps_every_original_envelope_with_its_decoded_role() {
 #[kani::proof]
 #[kani::unwind(14)]
 #[kani::stub(<StageWire as core::ops::Drop>::drop, ignore_stage_erasure)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn credential_transcript_writer_emits_every_original_segment() {
     let bytes: [u8; 4] = kani::any();
     let framed = bytes.map(|value| [1, value]);
@@ -170,3 +171,6 @@ fn credential_transcript_writer_emits_every_original_segment() {
     reason = "Erasure after pairing and the assertions is outside this proof"
 )]
 fn ignore_stage_erasure(_: &mut StageWire) {}
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;

@@ -72,6 +72,7 @@ fn canonical_codec_rejects_the_first_oversized_message() {
 
 #[kani::proof]
 #[kani::unwind(36)]
+#[kani::stub(zeroize::optimization_barrier, model_zeroize_barrier)]
 fn typed_request_fields_round_trip_through_the_generated_message() {
     let direct: bool = kani::any();
     let mode = usize::from(kani::any::<u8>());
@@ -114,6 +115,7 @@ fn typed_request_fields_round_trip_through_the_generated_message() {
 
 #[kani::proof]
 #[kani::unwind(36)]
+#[kani::stub(zeroize::optimization_barrier, model_zeroize_barrier)]
 fn typed_holder_fields_round_trip_through_the_generated_message() {
     let private: bool = kani::any();
     let digests: [[u8; 32]; 3] = kani::any();
@@ -159,6 +161,7 @@ fn generated_request_writer_emits_exact_canonical_fields() {
 #[kani::unwind(14)]
 #[kani::stub(<Request as core::ops::Drop>::drop, drop_request_after_write)]
 #[kani::stub(<RequestWire as core::ops::Drop>::drop, drop_request_wire_after_write)]
+#[kani::stub(zeroize::optimization_barrier, model_zeroize_barrier)]
 fn nested_request_writer_preserves_the_payload() {
     assert_request_writer::<true>();
 }
@@ -368,4 +371,19 @@ fn assert_generated_byte(wire: &impl Message, position: usize, length: usize, ex
     wire.write_to(&mut cache, &mut observed);
     assert_eq!(observed.written, length);
     assert_eq!(observed.byte, Some(expected));
+}
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;
+use zeroize_model::optimization_barrier as model_zeroize_barrier;
+
+#[kani::proof]
+#[kani::unwind(5)]
+#[kani::stub(zeroize::optimization_barrier, model_zeroize_barrier)]
+fn barrier_model_preserves_zeroizing_writes() {
+    use zeroize::Zeroize;
+
+    let mut bytes: [u8; 4] = kani::any();
+    bytes.zeroize();
+    assert_eq!(bytes, [0; 4]);
 }

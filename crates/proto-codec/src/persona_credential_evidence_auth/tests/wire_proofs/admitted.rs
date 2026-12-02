@@ -21,6 +21,7 @@ const DIGEST_BYTES: usize = 32;
 
 #[kani::proof]
 #[kani::unwind(38)]
+#[kani::stub(zeroize::optimization_barrier, super::model_zeroize_barrier)]
 fn nested_holder_writer_preserves_the_payload() {
     let private: bool = kani::any();
     let mode_id = if private { 2 } else { 1 };
