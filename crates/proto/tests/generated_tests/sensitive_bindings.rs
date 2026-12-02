@@ -11,8 +11,8 @@ use buffa::{
 };
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1::{
     ZkCircuitCapabilitiesView, ZkCommonCredentialRootPrivateLineageMaterial, ZkInputBytes32,
-    ZkInputMerkleClaimProof, ZkInputMerklePath, ZkProviderOperationResponseView, ZkPublicInputs,
-    ZkPublicInputsView,
+    ZkInputMerkleClaimProof, ZkInputMerklePath, ZkPlatformContextConfigurationView,
+    ZkPlatformCrsFilesView, ZkProviderOperationResponseView, ZkPublicInputs, ZkPublicInputsView,
 };
 
 // These test-only includes inspect the complete generated secret-handling code.
@@ -100,9 +100,11 @@ fn sensitive_protojson_bytes_use_zeroizing_base64_staging() {
 
 #[test]
 fn sensitive_generated_fields_are_redacted_and_zeroized_on_drop() {
-    const GENERATED_MESSAGE_COUNT: usize = 126;
-    const SENSITIVE_FIELD_COUNT: usize = 71;
-    const DROP_MARKERS: [&str; 33] = [
+    const GENERATED_MESSAGE_COUNT: usize = 129;
+    const SENSITIVE_FIELD_COUNT: usize = 74;
+    const DROP_MARKERS: [&str; 35] = [
+        "impl ::core::ops::Drop for ZkPlatformCrsFiles",
+        "impl ::core::ops::Drop for ZkPlatformContextConfiguration",
         "impl ::core::ops::Drop for Digest",
         "impl ::core::ops::Drop for ZkPublicInputs",
         "impl ::core::ops::Drop for ZkCommonCredentialRootRawPublicInputs",
@@ -137,7 +139,10 @@ fn sensitive_generated_fields_are_redacted_and_zeroized_on_drop() {
         "impl ::core::ops::Drop for ZkPersonaCredentialEvidenceStageProof",
         "impl ::core::ops::Drop for ZkPersonaCredentialEvidencePresentation",
     ];
-    const ZEROIZE_MARKERS: [(&str, usize); 40] = [
+    const ZEROIZE_MARKERS: [(&str, usize); 43] = [
+        ("Zeroize::zeroize(&mut self.g1_path);", 3),
+        ("Zeroize::zeroize(&mut self.g2_path);", 3),
+        ("Zeroize::zeroize(&mut self.artifact_root);", 3),
         ("Zeroize::zeroize(&mut self.value);", 15),
         ("Zeroize::zeroize(&mut self.encoded);", 6),
         ("Zeroize::zeroize(&mut self.proof);", 12),
@@ -179,7 +184,9 @@ fn sensitive_generated_fields_are_redacted_and_zeroized_on_drop() {
         ("Zeroize::zeroize(&mut self.holder_signature_p256_raw);", 6),
         ("Zeroize::zeroize(&mut self.feed_id);", 6),
     ];
-    const SENSITIVE_VIEWS: [&str; 108] = [
+    const SENSITIVE_VIEWS: [&str; 110] = [
+        "ZkPlatformCrsFiles",
+        "ZkPlatformContextConfiguration",
         "Digest",
         "ZkArtifactManifest",
         "ZkPublicInputs",
@@ -398,11 +405,12 @@ fn sensitive_repeated_wire_occurrences_zeroize_prior_allocations_before_merge() 
         );
         assert_eq!(GENERATED_MESSAGE_SOURCE.matches(&marker).count(), expected);
     }
-    assert!(GENERATED_MESSAGE_SOURCE.contains(concat!(
-        "::zeroize::Zeroize::zeroize(&mut self.relationship_did);\n",
-        "                self.relationship_did.clear();\n",
-        "                ::buffa::types::merge_string(&mut self.relationship_did, buf)?;",
-    )));
+    for field in ["relationship_did", "g1_path", "g2_path", "artifact_root"] {
+        let marker = format!(
+            "::zeroize::Zeroize::zeroize(&mut self.{field});\n                self.{field}.clear();\n                ::buffa::types::merge_string(&mut self.{field}, buf)?;"
+        );
+        assert_eq!(GENERATED_MESSAGE_SOURCE.matches(&marker).count(), 1);
+    }
 }
 
 #[test]
@@ -440,6 +448,8 @@ fn sensitive_borrowed_views_are_binary_only() {
     // A containing view rejects export before serializing its fields, even
     // when the sensitive child is absent.
     assert!(serde_json::to_string(&ZkProviderOperationResponseView::default()).is_err());
+    assert!(serde_json::to_string(&ZkPlatformCrsFilesView::default()).is_err());
+    assert!(serde_json::to_string(&ZkPlatformContextConfigurationView::default()).is_err());
     assert_eq!(
         serde_json::to_string(&ZkCircuitCapabilitiesView::default()).unwrap(),
         "{}"
@@ -448,7 +458,7 @@ fn sensitive_borrowed_views_are_binary_only() {
         GENERATED_VIEW_SOURCE
             .matches("::buffa::json_helpers::ViewJsonErrorReason::Denied")
             .count(),
-        108
+        110
     );
 }
 
