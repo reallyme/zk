@@ -39,13 +39,6 @@ export const artifacts = [
     label: "BN254 prover CRS",
   },
   {
-    path: "cdn/crs/bn254_g1.dat",
-    remotePath: "crs/ea6069e3563ad79f186d1c0088499309cbdaeb54254346760ffec7fe15ae49cd/bn254_g1.dat",
-    sha256: "ea6069e3563ad79f186d1c0088499309cbdaeb54254346760ffec7fe15ae49cd",
-    distribution: true,
-    label: "BN254 full G1 source CRS",
-  },
-  {
     path: "cdn/crs/bn254_g2.dat",
     remotePath: "crs/01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f/bn254_g2.dat",
     sha256: "01797bfc4de5a96f0e516a9ea4537d18786dc30cb991aca4274c95822b69c32f",
@@ -66,86 +59,24 @@ export const artifacts = [
   },
 ];
 
-// Published SDK versions keep their immutable binary target available.
-export const retainedArtifacts = [{
-  "path": "swiftpm/53ca85c47881ab98d507a157a9800ed4104dc4ff38059c8d96f8d52678d63df2/ReallyMeZKPlatformFFI.xcframework.zip",
-  "remotePath": "swift/53ca85c47881ab98d507a157a9800ed4104dc4ff38059c8d96f8d52678d63df2/ReallyMeZKPlatformFFI.xcframework.zip",
-  "sha256": "53ca85c47881ab98d507a157a9800ed4104dc4ff38059c8d96f8d52678d63df2",
-  "distribution": true,
-  "label": "Retained SwiftPM binary target"
-}, {
-  "path": "rust-cli/darwin-arm64/637cab2a23b232a70cd0b3151bedb44f5766fcee637ac2a1dc29bc62adb120fe/reallyme-zk",
-  "remotePath": "cli/macos-arm64/637cab2a23b232a70cd0b3151bedb44f5766fcee637ac2a1dc29bc62adb120fe/reallyme-zk",
-  "sha256": "637cab2a23b232a70cd0b3151bedb44f5766fcee637ac2a1dc29bc62adb120fe",
-  "distribution": true,
-  "label": "Retained macOS arm64 CLI"
-}, {
-  path: "swiftpm/48e13ddc059ed7dc057a164fa79498b55aaeb9e7e7f4c08be93576470038e8de/ReallyMeZKPlatformFFI.xcframework.zip",
-  remotePath: "swift/48e13ddc059ed7dc057a164fa79498b55aaeb9e7e7f4c08be93576470038e8de/ReallyMeZKPlatformFFI.xcframework.zip",
-  sha256: "48e13ddc059ed7dc057a164fa79498b55aaeb9e7e7f4c08be93576470038e8de",
-  distribution: true,
-  label: "Retained SwiftPM binary target",
-}, {
-  path: "rust-cli/darwin-arm64/73392b1a35d08426e4e122ba2af84ece30a22e36ff1806ee80ce2aa9da66af0d/reallyme-zk",
-  remotePath: "cli/macos-arm64/73392b1a35d08426e4e122ba2af84ece30a22e36ff1806ee80ce2aa9da66af0d/reallyme-zk",
-  sha256: "73392b1a35d08426e4e122ba2af84ece30a22e36ff1806ee80ce2aa9da66af0d",
-  distribution: true,
-  label: "Retained macOS arm64 CLI",
-}, {
-  path: "swiftpm/5271d7e06547b2b1fab8b1f59be69ef089724c6e041eb679f618a71f808d6ae9/ReallyMeZKPlatformFFI.xcframework.zip",
-  remotePath: "swift/5271d7e06547b2b1fab8b1f59be69ef089724c6e041eb679f618a71f808d6ae9/ReallyMeZKPlatformFFI.xcframework.zip",
-  sha256: "5271d7e06547b2b1fab8b1f59be69ef089724c6e041eb679f618a71f808d6ae9",
-  distribution: true,
-  label: "Retained SwiftPM binary target",
-}, {
-  path: "rust-cli/darwin-arm64/feaa63a58b28b7ba4bcad528100bcf9915d1886182dcea5da41435fc9599a0b2/reallyme-zk",
-  remotePath: "cli/macos-arm64/feaa63a58b28b7ba4bcad528100bcf9915d1886182dcea5da41435fc9599a0b2/reallyme-zk",
-  sha256: "feaa63a58b28b7ba4bcad528100bcf9915d1886182dcea5da41435fc9599a0b2",
-  distribution: true,
-  label: "Retained macOS arm64 CLI",
-}, {
-  path: "swiftpm/46075d9acef17bece45d55d9c818f5c08c8ec3eb31a76bec11a05be05f71ad3e/ReallyMeZKPlatformFFI.xcframework.zip",
-  remotePath: "swift/46075d9acef17bece45d55d9c818f5c08c8ec3eb31a76bec11a05be05f71ad3e/ReallyMeZKPlatformFFI.xcframework.zip",
-  sha256: "46075d9acef17bece45d55d9c818f5c08c8ec3eb31a76bec11a05be05f71ad3e",
-  distribution: true,
-  label: "Retained SwiftPM binary target",
-}, {
-  path: "rust-cli/darwin-arm64/9696dd24dd06059e1a3bab1e89d68cac9cf28b965bd56d27f92e483dd36e7e56/reallyme-zk",
-  remotePath: "cli/macos-arm64/9696dd24dd06059e1a3bab1e89d68cac9cf28b965bd56d27f92e483dd36e7e56/reallyme-zk",
-  sha256: "9696dd24dd06059e1a3bab1e89d68cac9cf28b965bd56d27f92e483dd36e7e56",
-  distribution: true,
-  label: "Retained macOS arm64 CLI",
-}, {
-  path: "swiftpm/c03b9d375cf3776bbef5c256754007fd8815fc8f8281fd3463a9198e71cd4dc4/ReallyMeZKPlatformFFI.xcframework.zip",
-  remotePath: "swift/c03b9d375cf3776bbef5c256754007fd8815fc8f8281fd3463a9198e71cd4dc4/ReallyMeZKPlatformFFI.xcframework.zip",
-  sha256: "c03b9d375cf3776bbef5c256754007fd8815fc8f8281fd3463a9198e71cd4dc4",
-  distribution: true,
-  label: "Retained SwiftPM binary target",
-}, {
-  path: "rust-cli/darwin-arm64/2b3256666dd9b4fe6a3b95a619afab5279b30c47e5e7f4085e9788038bbc7538/reallyme-zk",
-  remotePath: "cli/macos-arm64/2b3256666dd9b4fe6a3b95a619afab5279b30c47e5e7f4085e9788038bbc7538/reallyme-zk",
-  sha256: "2b3256666dd9b4fe6a3b95a619afab5279b30c47e5e7f4085e9788038bbc7538",
-  distribution: true,
-  label: "Retained macOS arm64 CLI",
-}, {
-  path: "cdn/crs/bn254_g1-1048577.prover",
-  remotePath: "crs/0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5/bn254_g1.prover",
-  sha256: "0f238856e55722f15a4d64ef0de12b4260e218245590bd3a6c900aee188de8e5",
-  distribution: true,
-  label: "Published SDK legacy BN254 prover CRS",
-}, {
-  path: "swiftpm/0.3.1/ReallyMeZKPlatformFFI.xcframework.zip",
-  remotePath: "swift/60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341/ReallyMeZKPlatformFFI.xcframework.zip",
-  sha256: "60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341",
-  distribution: true,
-  label: "Published Swift 0.3.1 XCFramework",
-}, {
-  path: "swiftpm/0.3.0/ReallyMeZKPlatformFFI.xcframework.zip",
-  remotePath: "swift/da09e0d12c29c9173867374a74af93edf7ce1c16037e34ca6efd43aa9a42471b/ReallyMeZKPlatformFFI.xcframework.zip",
-  sha256: "da09e0d12c29c9173867374a74af93edf7ce1c16037e34ca6efd43aa9a42471b",
-  distribution: true,
-  label: "Published Swift 0.3.0 XCFramework",
-}];
+// These archives are pinned by the manifests at the published release tags.
+export const publishedArtifacts = [
+  {
+    path: "swiftpm/0.3.0/ReallyMeZKPlatformFFI.xcframework.zip",
+    remotePath: "swift/da09e0d12c29c9173867374a74af93edf7ce1c16037e34ca6efd43aa9a42471b/ReallyMeZKPlatformFFI.xcframework.zip",
+    sha256: "da09e0d12c29c9173867374a74af93edf7ce1c16037e34ca6efd43aa9a42471b",
+    distribution: true,
+    label: "Published Swift 0.3.0 XCFramework",
+  },
+  {
+    path: "swiftpm/0.3.1/ReallyMeZKPlatformFFI.xcframework.zip",
+    remotePath: "swift/60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341/ReallyMeZKPlatformFFI.xcframework.zip",
+    sha256: "60505f149fcf345a3c6132478aeed05dbc8ee8a7b245d96a7fedeeee4d27d341",
+    distribution: true,
+    label: "Published Swift 0.3.1 XCFramework",
+  },
+];
+
 export const nativeArtifacts = [
   {
     "path": "native-backend/androidArm64/barretenberg-native.tar.gz",
@@ -197,11 +128,11 @@ export const nativeArtifacts = [
     "label": "Qualified Barretenberg native backend linuxAmd64"
   }
 ];
-export const mirrorArtifacts = [...artifacts.filter((artifact) => artifact.distribution), ...retainedArtifacts, ...nativeArtifacts];
-const knownArtifacts = [...artifacts, ...retainedArtifacts, ...nativeArtifacts];
+export const mirrorArtifacts = [...artifacts.filter((artifact) => artifact.distribution), ...publishedArtifacts, ...nativeArtifacts];
+const knownArtifacts = [...artifacts, ...publishedArtifacts, ...nativeArtifacts];
 for (const artifact of knownArtifacts) Object.freeze(artifact);
 Object.freeze(artifacts);
-Object.freeze(retainedArtifacts);
+Object.freeze(publishedArtifacts);
 Object.freeze(nativeArtifacts);
 Object.freeze(mirrorArtifacts);
 

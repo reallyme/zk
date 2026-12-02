@@ -143,7 +143,7 @@ test("upload list rejects ambiguous or unauthenticated CDN bases", () => {
   }
 });
 
-test("R2 inventory contains the runtime objects and the published Swift archive", () => {
+test("R2 inventory contains current runtime objects and only published historical SDKs", () => {
   const result = spawnSync(process.execPath, [script, "--list", "--distribution-only"], {
     encoding: "utf8",
   });
@@ -156,14 +156,12 @@ test("R2 inventory contains the runtime objects and the published Swift archive"
   });
   assert.deepEqual(objects.sort(), [
     "circuits/<sha256>/mobile-circuits.tar",
-    ...Array(6).fill("cli/macos-arm64/<sha256>/reallyme-zk"),
-    "crs/<sha256>/bn254_g1.dat",
-    "crs/<sha256>/bn254_g1.prover",
+    "cli/macos-arm64/<sha256>/reallyme-zk",
     "crs/<sha256>/bn254_g1.prover",
     "crs/<sha256>/bn254_g2.dat",
     ...["androidArm64", "androidX86_64", "darwinArm64", "darwinX86_64", "iosArm64", "iosSimulatorArm64", "linuxAmd64"]
       .map((target) => `native/${target}/<sha256>/barretenberg-native.tar.gz`),
-    ...Array(8).fill("swift/<sha256>/ReallyMeZKPlatformFFI.xcframework.zip"),
+    ...Array(3).fill("swift/<sha256>/ReallyMeZKPlatformFFI.xcframework.zip"),
   ].sort());
 });
 
