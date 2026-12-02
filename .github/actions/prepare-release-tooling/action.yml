@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026 ReallyMe Technologies Limited. All rights reserved
+#
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Prepare release tooling
+description: Build the schema-owned decoder and restore admitted public CI inputs
+inputs:
+  workspace:
+    description: Relative path to the ZK checkout
+    required: false
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Build schema-owned release evidence codec
+      shell: bash
+      working-directory: ${{ inputs.workspace }}
+      run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
+    - name: Restore public circuit and native inputs
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.workspace }}/build/r2
+        key: zk-public-inputs-v1-${{ hashFiles(format('{0}/circuits/toolchain-lock.json', inputs.workspace), format('{0}/scripts/release-artifact-manifest.mjs', inputs.workspace)) }}
+        fail-on-cache-miss: true

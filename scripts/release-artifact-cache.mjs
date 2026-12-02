@@ -32,6 +32,7 @@ validateArtifactManifest();
 const argumentsByName = new Set(process.argv.slice(2));
 const supportedArguments = new Set([
   "--check",
+  "--ci-inputs-only",
   "--distribution-only",
   "--hydrate",
   "--list",
@@ -54,15 +55,19 @@ for (const argument of argumentsByName) {
 const distributionOnly = argumentsByName.has("--distribution-only");
 const swiftOnly = argumentsByName.has("--swift-only");
 const mobileOnly = argumentsByName.has("--mobile-only");
-if (swiftOnly && mobileOnly) {
-  fail("Swift and mobile artifact selections are mutually exclusive");
+const ciInputsOnly = argumentsByName.has("--ci-inputs-only");
+if ([swiftOnly, mobileOnly, ciInputsOnly].filter(Boolean).length > 1) {
+  fail("artifact selections are mutually exclusive");
 }
 if ((argumentsByName.has("--upload-list") || argumentsByName.has("--stage-upload")) && !distributionOnly) {
   fail("--upload-list and --stage-upload require --distribution-only");
 }
-const inventory = distributionOnly && !swiftOnly && !mobileOnly ? mirrorArtifacts : artifacts;
+const inventory = ciInputsOnly || (distributionOnly && !swiftOnly && !mobileOnly) ? mirrorArtifacts : artifacts;
 const selectedArtifacts = inventory.filter(
   (artifact) =>
+    (!ciInputsOnly || artifact.path.startsWith("native-backend/") ||
+      artifact.path === "mobile-circuit-artifacts-persona-credential-evidence-v1.tar" ||
+      artifact.path === "cdn/crs/bn254_g1.prover" || artifact.path === "cdn/crs/bn254_g2.dat") &&
     (!distributionOnly || artifact.distribution) &&
     (!swiftOnly || artifact.path === "swiftpm/ReallyMeZKPlatformFFI.xcframework.zip") &&
     (!mobileOnly || artifact.path === "mobile-circuit-artifacts-persona-credential-evidence-v1.tar" ||
@@ -119,7 +124,7 @@ if (
     !argumentsByName.has("--stage-upload") &&
     !argumentsByName.has("--verify-remote"))
 ) {
-  if (distributionOnly && !swiftOnly && !mobileOnly) {
+  if (distributionOnly && !swiftOnly && !mobileOnly && !ciInputsOnly) {
     try {
       synchronizeStaticMirror({ rows: uploadArtifactRows(mirrorArtifacts), outputRoot: mirrorRoot, checkOnly: true });
     } catch (error) {

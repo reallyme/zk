@@ -98,12 +98,21 @@ def install(args: argparse.Namespace) -> None:
         verify_directory(destination, package)
         return
     require(not args.verify_only, "installed_package_unavailable")
+    # CI restores public, immutable packages from a cache seeded through R2.
+    # A present cache entry must pass the same admission as a fresh download;
+    # corrupted cached bytes must never trigger a silent transport fallback.
+    local = args.archive
+    if local is None:
+        key = f"zk/native/{args.target}/{package['sha256']}/barretenberg-native.tar.gz"
+        require(package["url"] == "https://static.reallyme.net/" + key, "invalid_download_origin")
+        mirrored = ROOT / "build/r2" / key
+        if mirrored.exists() or mirrored.is_symlink():
+            local = mirrored
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Keeping the staging directory beside the output makes rename atomic.
     with tempfile.TemporaryDirectory(prefix=".native-install-", dir=destination.parent) as temporary:
         staging = Path(temporary)
         archive = staging / "package.tar.gz"
-        local = args.archive
         if local is not None:
             verify(local, package)
             archive = local

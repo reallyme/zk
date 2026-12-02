@@ -170,6 +170,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+      - name: Restore admitted public CI inputs
+        uses: ./.github/actions/prepare-release-tooling
+
       - name: Admit pinned Linux Barretenberg static library
         shell: bash
         run: |

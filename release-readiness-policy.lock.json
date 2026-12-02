@@ -35,7 +35,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "be0f6571edf81d595ef99ecd7c71b03ee7d62e8738149ac3dc1bfa215bf69579"
+      "sha256": "733e45c939758f6bd64875e786764e708bf8d060e267b7d2315fdfd019a4b44b"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
@@ -85,7 +85,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "f8b4a6e14eda1f8a5762e84516b92844a58a5f1e34feffebe4b0ff7af1884eb9"
+      "sha256": "52e2e675143b92d99f308fd566e5d88a701e667a2754fd9a1882cef94f058d0d"
     },
     {
       "path": ".github/workflows/fuzz.yml",
@@ -100,7 +100,7 @@
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "81a585ddaf25ac6569cae3b1eff4fc7bf9dc62952202b8a0721c8f707a1bf3e3"
+      "sha256": "ea1c4126ef6dc2a167113cad161476750cd9656f2a84eccf94fca8bb46c13e9d"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
@@ -170,12 +170,12 @@
     {
       "path": "scripts/release-artifact-cache.mjs",
       "role": "distribution manifest and artifact admission",
-      "sha256": "da8df551ce50f469814c86c9991f357af6e1219728aad13f726c2745801e1019"
+      "sha256": "d099268fdf58a461bad27eac8235612b5a9c7bb334d69020a0a8569ec32bd9e7"
     },
     {
       "path": "scripts/release-artifact-cache.test.mjs",
       "role": "artifact admission and authenticated transport tests",
-      "sha256": "e2b0477aaa9bd949a2fd6811b0166cfd7518702945455d856291cbbb97f3df77"
+      "sha256": "8de4c0ef05248c2d516dbf00893260c372d39b513aa19d54182a10fe1b7df7e8"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
@@ -975,7 +975,7 @@
     {
       "path": "scripts/install_barretenberg_native.py",
       "role": "native package identity and HTTP dependency admission",
-      "sha256": "01b979e81dad8a30bb75d8b8ee369c3f7eebd56b86836a7e5f45012892d86170"
+      "sha256": "cd3e73ab253a70d1b01d72b8275b3b1e667795993ce87639c3525c05aba72d99"
     },
     {
       "path": "scripts/audit-native-dependencies.py",
@@ -1196,6 +1196,26 @@
       "path": "scripts/test_native_crate_baseline.py",
       "role": "native API baseline admission rejection tests",
       "sha256": "6476ae63fb158f3f4a4de57fa164834289f2c6c4e9681ba93b059d26c89a55eb"
+    },
+    {
+      "path": ".github/actions/prepare-release-tooling/action.yml",
+      "role": "schema decoder preparation and read-only public artifact restoration",
+      "sha256": "f954cecc30922acd5c02b2640e4b15114ea686c5aec99a4c316381cfb10c0077"
+    },
+    {
+      "path": ".github/workflows/prepare-ci-artifacts.yml",
+      "role": "trusted R2 preparation of digest-pinned public CI inputs",
+      "sha256": "1be7072b80e53079a67fc2e7e90a39350a5a18df28da0d2031dee5347187d799"
+    },
+    {
+      "path": "scripts/ci-artifact-bootstrap.test.mjs",
+      "role": "trusted artifact bootstrap and consumer ordering regressions",
+      "sha256": "e48d302f19d5b2921eb213544fdb7db013152eb3fd65c0736c7fb314aa99d996"
+    },
+    {
+      "path": "scripts/test_install_barretenberg_native.py",
+      "role": "native cache integrity and invalid input regressions",
+      "sha256": "f836ec342922e9b20643fbed5e4639586d5bef85579fd8104137f54f28df8ca8"
     }
   ],
   "requiredFragments": [

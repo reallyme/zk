@@ -45,7 +45,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.android == 'true' || needs.changes.outputs.circuits == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,12 +59,15 @@ jobs:
       # Admission includes unpacking, so malformed packs fail before any native
       # compilation or proving. Consumers use these same bytes without another fetch.
       # Use the same digest-pinned public inputs for every reusable CI run.
-      - name: Restore pinned circuit and CRS downloads
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Install Rust for schema-owned artifact admission
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          path: |
-            zk/build/r2
-          key: mobile-inputs-${{ hashFiles('zk/scripts/release-artifact-cache.mjs', 'zk/scripts/release-artifact-manifest.mjs') }}
+          toolchain: 1.100.1
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Download and admit pinned mobile artifacts
         working-directory: zk
         env:
@@ -159,6 +162,11 @@ jobs:
         with:
           node-version: "26"
 
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Install pinned Barretenberg 6.1.0 static library for native checks
         shell: bash
         run: |
@@ -220,10 +228,6 @@ jobs:
       - name: ZK boundary policy
         working-directory: zk
         run: scripts/check-open-stack-boundaries.sh
-
-      - name: Build schema-owned release evidence codec
-        working-directory: zk
-        run: cargo build --locked -p reallyme-zk-release-process --bin release-evidence
 
       - name: Test repository policy scripts
         working-directory: zk
@@ -296,6 +300,11 @@ jobs:
         with:
           tool: cargo-nextest@0.9.152
 
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Install pinned Barretenberg 6.1.0 static library for native checks
         shell: bash
         run: |
@@ -357,6 +366,9 @@ jobs:
       - name: Check duplicate dependency versions
         run: cargo +1.100.1 deny --locked --workspace --all-features --config deny.toml check bans
 
+      - name: Prepare release tooling and public inputs
+        uses: ./.github/actions/prepare-release-tooling
+
       - name: Install pinned Barretenberg 6.1.0 static library for native checks
         shell: bash
         run: |
@@ -405,6 +417,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Admit pinned Linux Barretenberg static library
         shell: bash
         run: |
@@ -459,6 +476,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Admit pinned Linux Barretenberg static library
         shell: bash
         run: |
@@ -625,6 +647,11 @@ jobs:
           restore-keys: |
             swift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('zk/Package.swift', 'zk/Package.resolved', 'zk/circuits/toolchain-lock.json') }}-
 
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Build and bind the Swift provider from this commit
         working-directory: zk
         run: |
@@ -693,6 +720,11 @@ jobs:
       # Gradle stages demo assets through the Rust integrity checker in offline
       # mode. Prepare that checker before starting the platform build so a
       # fresh runner never depends on an incidental Cargo cache.
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Prepare offline mobile artifact checker
         working-directory: zk
         run: |
@@ -780,6 +812,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+      - name: Prepare release tooling and public inputs
+        uses: ./.github/actions/prepare-release-tooling
+
       - name: Admit pinned Linux Barretenberg static library
         shell: bash
         run: |
@@ -830,6 +865,11 @@ jobs:
           save-if: "false"
           workspaces: zk
           cache-bin: false
+
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
 
       - name: Install pinned Barretenberg 6.1.0 static library for iOS
         shell: bash
@@ -885,6 +925,11 @@ jobs:
 
       # Native archives depend on their reviewed source/build inputs, not this
       # repository's commit. Never restore a partial or differently pinned pair.
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Restore pinned Android upstream libraries
         id: android-libraries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1017,6 +1062,29 @@ jobs:
         with:
           name: public-ci-artifacts-${{ github.sha }}
           path: zk/build/r2
+      - name: Install Rust for the canonical circuit registry
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.1
+
+      - name: Restore circuit Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: "false"
+          workspaces: zk
+          cache-bin: false
+
+      # Later witness/parity tests intentionally forbid network access. A
+      # fresh runner must hydrate their complete locked host dependency graph.
+      - name: Fetch locked dependencies for offline circuit tests
+        working-directory: zk
+        run: cargo fetch --locked --target x86_64-unknown-linux-gnu
+
+      - name: Prepare release tooling and public inputs
+        uses: ./zk/.github/actions/prepare-release-tooling
+        with:
+          workspace: zk
+
       - name: Recheck and unpack the admitted circuit pack
         working-directory: zk
         run: node scripts/release-artifact-cache.mjs --check --mobile-only --unpack-mobile-public-artifacts
@@ -1036,24 +1104,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
-
-      - name: Install Rust for the canonical circuit registry
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
-        with:
-          toolchain: 1.100.1
-
-      - name: Restore circuit Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: "false"
-          workspaces: zk
-          cache-bin: false
-
-      # Later witness/parity tests intentionally forbid network access. A
-      # fresh runner must hydrate their complete locked host dependency graph.
-      - name: Fetch locked dependencies for offline circuit tests
-        working-directory: zk
-        run: cargo fetch --locked --target x86_64-unknown-linux-gnu
 
       - name: Install Python for deterministic circuit fixtures
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

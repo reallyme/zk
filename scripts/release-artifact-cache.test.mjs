@@ -174,6 +174,22 @@ test("mobile artifact selection excludes SDK binaries and unrelated registry art
   assert.notEqual(conflicting.status, 0);
 });
 
+test("CI inputs contain only circuit, CRS, and native backend packages", () => {
+  const result = spawnSync(process.execPath, [script, "--list", "--ci-inputs-only"], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const paths = result.stdout.trim().split("\n").slice(1).map((row) => row.split("\t")[1]);
+  assert.deepEqual(paths.sort(), [
+    "mobile-circuit-artifacts-persona-credential-evidence-v1.tar",
+    "cdn/crs/bn254_g1.prover",
+    "cdn/crs/bn254_g2.dat",
+    ...["androidArm64", "androidX86_64", "darwinArm64", "darwinX86_64", "iosArm64", "iosSimulatorArm64", "linuxAmd64"]
+      .map((target) => `native-backend/${target}/barretenberg-native.tar.gz`),
+  ].sort());
+  for (const conflicting of ["--mobile-only", "--swift-only"]) {
+    assert.notEqual(spawnSync(process.execPath, [script, "--list", "--ci-inputs-only", conflicting]).status, 0);
+  }
+});
+
 test("rejected public downloads report only bounded edge diagnostics", () => {
   const temporaryRoot = mkdtempSync(join(tmpdir(), "reallyme-zk-edge-diagnostics-"));
   try {

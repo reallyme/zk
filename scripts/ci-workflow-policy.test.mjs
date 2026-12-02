@@ -109,7 +109,10 @@ test("release record consumers build their schema codec before first use", () =>
     ["crates-release.yml", "publish", "node scripts/verify_release_attestation.mjs"],
     ["swift-package-release.yml", "swift-release", "node scripts/verify_release_attestation.mjs"],
   ]) {
-    const source = jobSource(readWorkflow(workflow), job);
+    const source = jobSource(readWorkflow(workflow), job).replace(
+      "uses: ./zk/.github/actions/prepare-release-tooling",
+      readFileSync(".github/actions/prepare-release-tooling/action.yml", "utf8"),
+    );
     const buildOffset = source.indexOf(build);
     const useOffset = source.indexOf(consumer);
     assert.ok(buildOffset >= 0 && useOffset > buildOffset, `${workflow}: ${consumer}`);
@@ -816,8 +819,8 @@ test("release gates use admitted inputs without probing public SDK download comp
   }
   assert.doesNotMatch(manifest, /github[.]com\/reallyme\/zk\/releases\/download/u);
   const inputs = jobSource(rust, "public-artifacts");
-  assert.match(inputs, /key: mobile-inputs-\$\{\{ hashFiles\('zk\/scripts\/release-artifact-cache[.]mjs', 'zk\/scripts\/release-artifact-manifest[.]mjs'\) \}\}/u);
-  assert.ok(inputs.indexOf("name: Cache pinned circuit and CRS downloads") < inputs.indexOf("--hydrate --mobile-only"));
+  assert.match(inputs, /uses: [.]\/zk\/[.]github\/actions\/prepare-release-tooling/u);
+  assert.ok(inputs.indexOf("name: Prepare release tooling and public inputs") < inputs.indexOf("--hydrate --mobile-only"));
   assert.match(inputs, /REALLYME_ZK_ARTIFACT_TRANSPORT: cdn/u);
   assert.doesNotMatch(inputs, /secrets[.]R2_/u);
   assert.doesNotMatch(workflows, /pull_request_target:/u);
