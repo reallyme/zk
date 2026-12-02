@@ -340,12 +340,12 @@
     {
       "path": "scripts/check-public-crate-baselines.mjs",
       "role": "public crate compatibility baselines",
-      "sha256": "9067b2c8d0ba6c843bdf7f856dc3b50ef6fe9df07051cfdc0685f929a6f2f44d"
+      "sha256": "9abadc897c8bc9777b1f06d7e9fe4f450068c0aa336a65dfdf8f6cece360f1ee"
     },
     {
       "path": "scripts/check-public-crate-baselines.test.mjs",
       "role": "public crate version and baseline tests",
-      "sha256": "58d06a008c0d41ed90ee5daa5e1daa3794407ed37014d6721f8a10a9ca2d8d7d"
+      "sha256": "52e7b4a5f847ab6a17956d4bb6fc9f7727718f5b3224599cb05b71ba4d01aec6"
     },
     {
       "path": "scripts/package-inventory-policy.mjs",
@@ -930,7 +930,7 @@
     {
       "path": ".github/workflows/repository-privacy.yml",
       "role": "unconditional repository privacy workflow",
-      "sha256": "c67b5a91aa2ae8c87d270d6c723669cb3632bf3c157668148c13b46577a009aa"
+      "sha256": "d5b73ee6451220440dfffebf6eb42b568f776c9e7b42fe837e057e894e93a033"
     },
     {
       "path": "packages/bbjs-provider/package.json",
@@ -1186,6 +1186,16 @@
       "path": "scripts/check-spdx-headers.test.mjs",
       "role": "managed configuration SPDX regression checks",
       "sha256": "d91e5175e41bea5c76298160bfb1e3132cac60a1ccf0fc86d0cfe6a818191019"
+    },
+    {
+      "path": "scripts/check-native-crate-baseline.py",
+      "role": "version-specific native API baseline admission",
+      "sha256": "b402ffe64dbbe4430714b3ffb90ac021991e67377772b2408d6b3a23fc5df097"
+    },
+    {
+      "path": "scripts/test_native_crate_baseline.py",
+      "role": "native API baseline admission rejection tests",
+      "sha256": "6476ae63fb158f3f4a4de57fa164834289f2c6c4e9681ba93b059d26c89a55eb"
     }
   ],
   "requiredFragments": [

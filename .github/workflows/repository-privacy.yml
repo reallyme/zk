@@ -28,5 +28,7 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_repository_privacy.py'
       - name: Test native package admission
         run: python3 -m unittest discover -s scripts -p 'test_native_package_admission.py'
+      - name: Test native baseline admission
+        run: python3 -m unittest discover -s scripts -p 'test_native_crate_baseline.py'
       - name: Reject excluded tracked files and historical additions
         run: python3 scripts/check-repository-privacy.py --ci

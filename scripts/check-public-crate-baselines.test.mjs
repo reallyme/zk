@@ -11,7 +11,24 @@ import {
   publicManifestVersions,
   plannedPublicReleaseVersion,
   PublicCrateBaselineError,
+  runSemverCheck,
 } from "./check-public-crate-baselines.mjs";
+
+test("native comparisons admit both versions while ordinary crates keep exact registry baselines", () => {
+  const calls = [];
+  const spawn = (...args) => { calls.push(args); return { status: 0 }; };
+  runSemverCheck({ name: "reallyme-zk-backend-bb", manifest: "crates/backend-bb/Cargo.toml" }, "0.3.2", { spawn });
+  runSemverCheck({ name: "reallyme-zk-api", manifest: "crates/api/Cargo.toml" }, "0.3.2", { spawn });
+  assert.equal(calls[0][0], "python3");
+  assert.match(calls[0][1][0], /\/check-native-crate-baseline[.]py$/u);
+  assert.deepEqual(calls[0][1].slice(1), ["--manifest-path", "crates/backend-bb/Cargo.toml", "--baseline-version", "0.3.2"]);
+  assert.equal(calls[1][0], "cargo");
+  assert.deepEqual(calls[1][1], ["semver-checks", "--manifest-path", "crates/api/Cargo.toml", "--baseline-version", "0.3.2", "--all-features"]);
+  for (const result of [{ status: 1 }, { status: null, error: new TypeError() }]) {
+    assert.throws(() => runSemverCheck({ name: "reallyme-zk-backend-bb" }, "0.3.2", { spawn: () => result }),
+      (error) => error instanceof PublicCrateBaselineError && error.code === "semver-check-failed");
+  }
+});
 
 function response(status, versions = []) {
   return Object.freeze({

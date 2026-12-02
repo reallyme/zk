@@ -126,10 +126,15 @@ async function registryBaseline(packageName, fetchImpl) {
   return latestPublishedVersion(payload);
 }
 
-function runSemverCheck(crate, baselineVersion) {
-  const result = spawnSync(
-    "cargo",
-    [
+export function runSemverCheck(crate, baselineVersion, { spawn = spawnSync } = {}) {
+  const nativeBackend = crate.name === "reallyme-zk-backend-bb";
+  const result = spawn(
+    nativeBackend ? "python3" : "cargo",
+    nativeBackend ? [
+      fileURLToPath(new URL("./check-native-crate-baseline.py", import.meta.url)),
+      "--manifest-path", crate.manifest,
+      "--baseline-version", baselineVersion,
+    ] : [
       "semver-checks",
       "--manifest-path",
       crate.manifest,
