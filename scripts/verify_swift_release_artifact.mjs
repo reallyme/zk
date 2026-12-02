@@ -99,14 +99,16 @@ try {
 } catch {
   fail("XCFramework archive cannot be listed");
 }
+const frameworkName = "ReallyMeZKPlatformFFI";
+const slices = ["macos-arm64", "ios-arm64", "ios-arm64-simulator"];
+const frameworkPaths = slices.map((slice) => `${frameworkName}.xcframework/${slice}/${frameworkName}.framework`);
 for (const required of [
-  "ReallyMeZKPlatformFFI.xcframework/Info.plist",
-  "ReallyMeZKPlatformFFI.xcframework/macos-arm64/Headers/reallyme_zk_platform_abi.h",
-  "ReallyMeZKPlatformFFI.xcframework/ios-arm64/Headers/reallyme_zk_platform_abi.h",
-  "ReallyMeZKPlatformFFI.xcframework/ios-arm64-simulator/Headers/reallyme_zk_platform_abi.h",
-  "ReallyMeZKPlatformFFI.xcframework/macos-arm64/Headers/module.modulemap",
-  "ReallyMeZKPlatformFFI.xcframework/ios-arm64/Headers/module.modulemap",
-  "ReallyMeZKPlatformFFI.xcframework/ios-arm64-simulator/Headers/module.modulemap",
+  `${frameworkName}.xcframework/Info.plist`,
+  ...frameworkPaths.flatMap((framework) => [
+    `${framework}/Info.plist`,
+    `${framework}/Headers/reallyme_zk_platform_abi.h`,
+    `${framework}/Modules/module.modulemap`,
+  ]),
 ]) {
   if (!entries.includes(required)) {
     fail(`XCFramework is missing ${required}`);
@@ -120,11 +122,7 @@ if (
   fail("Package.swift binary target is not checksum bound to the ReallyMe static release artifact");
 }
 
-const libraries = [
-  "ReallyMeZKPlatformFFI.xcframework/macos-arm64/libreallyme_zk_platform_ffi.a",
-  "ReallyMeZKPlatformFFI.xcframework/ios-arm64/libreallyme_zk_platform_ffi.a",
-  "ReallyMeZKPlatformFFI.xcframework/ios-arm64-simulator/libreallyme_zk_platform_ffi.a",
-];
+const libraries = frameworkPaths.map((framework) => `${framework}/${frameworkName}`);
 let llvmNm;
 try {
   const rustTargetLibrary = execFileSync("rustc", ["--print", "target-libdir"], {
@@ -161,8 +159,20 @@ try {
       maxBuffer: maximumArchiveBytes,
       stdio: ["ignore", "pipe", "ignore"],
     });
-    const path = join(temporaryDirectory, `slice-${index}.a`);
+    const path = join(temporaryDirectory, `slice-${index}.dylib`);
     writeFileSync(path, bytes, { mode: 0o600 });
+    const header = execFileSync("otool", ["-hv", path], {
+      encoding: "utf8", maxBuffer: 16_384, stdio: ["ignore", "pipe", "ignore"],
+    });
+    if (!/\bARM64\b/u.test(header) || !/\bDYLIB\b/u.test(header)) {
+      throw new SwiftArtifactError(`${library} must be an arm64 dynamic library`);
+    }
+    const identity = execFileSync("otool", ["-D", path], {
+      encoding: "utf8", maxBuffer: 4096, stdio: ["ignore", "pipe", "ignore"],
+    }).trim().split(/\r?\n/u);
+    if (identity.length !== 2 || identity[1] !== `@rpath/${frameworkName}.framework/${frameworkName}`) {
+      throw new SwiftArtifactError(`${library} has an invalid framework install name`);
+    }
     const symbols = execFileSync(llvmNm, ["-g", "--defined-only", path], {
       encoding: "utf8",
       maxBuffer: 16_777_216,
@@ -172,6 +182,13 @@ try {
       if (!new RegExp(`(?:^|\\s)T[\\t ]+_?${symbol}$`, "mu").test(symbols)) {
         throw new SwiftArtifactError(`${library} is missing required C ABI symbols`);
       }
+    }
+    const exports = symbols.trim().split(/\r?\n/u);
+    if (exports.length !== requiredSymbols.length || exports.some((line) => {
+      const match = /^[0-9a-f]+\s+T\s+_?([a-z0-9_]+)$/iu.exec(line.trim());
+      return match === null || !requiredSymbols.includes(match[1]);
+    })) {
+      throw new SwiftArtifactError(`${library} exports symbols outside its C ABI`);
     }
   }
 } catch (error) {

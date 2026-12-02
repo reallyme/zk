@@ -5,6 +5,10 @@
 
 set -euo pipefail
 
+# Release packaging owns the panic strategy and source remapping. Encoded
+# ambient flags would otherwise silently take precedence over RUSTFLAGS.
+unset CARGO_ENCODED_RUSTFLAGS
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 MACOS_BB_LIB_DIR="${MACOS_BB_LIB_DIR:-}"
 IOS_BB_LIB_DIR="${IOS_BB_LIB_DIR:-}"
@@ -31,7 +35,14 @@ XCFRAMEWORK_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework"
 METADATA_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework.build.binpb"
 CRATE="reallyme-zk-platform-ffi"
 HEADER_SOURCE="${ROOT}/crates/proto-codec/include/reallyme_zk_platform_abi.h"
-MODULE_MAP_SOURCE="${ROOT}/crates/proto-codec/include/module.modulemap"
+MODULE_MAP_SOURCE="${ROOT}/scripts/apple-platform-ffi.modulemap"
+FRAMEWORK_NAME="ReallyMeZKPlatformFFI"
+DYLIB_INSTALL_NAME="@rpath/${FRAMEWORK_NAME}.framework/${FRAMEWORK_NAME}"
+PACKAGE_VERSION="$(sed -n 's/^version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p' "${ROOT}/crates/api/Cargo.toml")"
+if [[ ! "${PACKAGE_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "apple platform ffi build failed: invalid public API version" >&2
+  exit 2
+fi
 TOOLCHAIN_LOCK="${ROOT}/circuits/toolchain-lock.json"
 EXPECTED_BARRETENBERG_VERSION="6.1.0"
 EXPECTED_MACOS_BB_LIB_SHA256="$(node "${ROOT}/scripts/toolchain-catalog.mjs" "${ROOT}/circuits/toolchain-lock.json" "candidateMatchedPair.barretenberg.linkableStaticLibraries.darwinArm64.sha256")"
@@ -135,7 +146,9 @@ source_closure_file_hash_lines() {
   (
     cd "${ROOT}"
     {
-      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json rust-toolchain.toml
+      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json rust-toolchain.toml \
+        scripts/apple-platform-ffi.modulemap scripts/apple-platform-ffi-linker.py \
+        scripts/build_apple_platform_ffi_xcframework.sh
       find \
         crates/api \
         crates/artifacts \
@@ -167,9 +180,9 @@ write_metadata() {
     "${CARGO_PROFILE}" "${PLATFORM_FFI_FEATURES}" "${MACOS_DEPLOYMENT_TARGET}" "${IOS_DEPLOYMENT_TARGET}" \
     "${EXPECTED_BARRETENBERG_VERSION}" "$(source_closure_sha256)" \
     "$(sha256_file "${HEADER_SOURCE}")" "$(sha256_file "${MODULE_MAP_SOURCE}")" \
-    "${EXPECTED_MACOS_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")" \
-    "${EXPECTED_IOS_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")" \
-    "${EXPECTED_IOS_SIM_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a")" >"${METADATA_PATH}"
+    "${EXPECTED_MACOS_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.dylib")" \
+    "${EXPECTED_IOS_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.dylib")" \
+    "${EXPECTED_IOS_SIM_BB_LIB_SHA256}" "$(sha256_file "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.dylib")" >"${METADATA_PATH}"
 }
 
 rm -rf "${OUTPUT_DIR}"
@@ -200,13 +213,18 @@ build_target() {
       IPHONEOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET}" \
       CFLAGS="${CFLAGS:+${CFLAGS} }${target_cflags}" \
       REALLYME_BARRETENBERG_LIB_DIR="${bb_lib_dir}" \
-      RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }${SOURCE_REMAP_FLAG}" \
-      cargo build \
+      RUSTFLAGS="${SOURCE_REMAP_FLAG}" \
+      cargo rustc \
+        --lib --crate-type cdylib \
+        --manifest-path "${ROOT}/Cargo.toml" \
+        --target-dir "${TARGET_DIR}" \
         --profile "${CARGO_PROFILE}" \
         --locked \
         --target "${target}" \
         -p "${CRATE}" \
-        --features "${PLATFORM_FFI_FEATURES}"
+        --features "${PLATFORM_FFI_FEATURES}" \
+        -- -C "link-arg=-Wl,-install_name,${DYLIB_INSTALL_NAME}" \
+        -C "linker=${ROOT}/scripts/apple-platform-ffi-linker.py"
   )
 }
 
@@ -214,40 +232,51 @@ build_target "aarch64-apple-darwin" "${MACOS_BB_LIB_DIR}"
 build_target "aarch64-apple-ios" "${IOS_BB_LIB_DIR}"
 build_target "aarch64-apple-ios-sim" "${IOS_SIM_BB_LIB_DIR}"
 
-verify_archive_deployment_target \
-  "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a" \
-  "${MACOS_DEPLOYMENT_TARGET}"
-verify_archive_deployment_target \
-  "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a" \
-  "${IOS_DEPLOYMENT_TARGET}"
-verify_archive_deployment_target \
-  "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a" \
-  "${IOS_DEPLOYMENT_TARGET}"
+verify_archive_deployment_target "${MACOS_BB_LIB_DIR}/libbb-external.a" "${MACOS_DEPLOYMENT_TARGET}"
+verify_archive_deployment_target "${IOS_BB_LIB_DIR}/libbb-external.a" "${IOS_DEPLOYMENT_TARGET}"
+verify_archive_deployment_target "${IOS_SIM_BB_LIB_DIR}/libbb-external.a" "${IOS_DEPLOYMENT_TARGET}"
 
-"${ROOT}/scripts/check-platform-ffi-symbols.sh" \
-  apple \
-  "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a"
-"${ROOT}/scripts/check-platform-ffi-symbols.sh" \
-  apple \
-  "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a"
-"${ROOT}/scripts/check-platform-ffi-symbols.sh" \
-  apple \
-  "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a"
+make_framework() {
+  local target="$1"
+  local deployment_target="$2"
+  local library="${TARGET_DIR}/${target}/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.dylib"
+  local framework="${OUTPUT_DIR}/frameworks/${target}/${FRAMEWORK_NAME}.framework"
 
-for target in aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim; do
-  archive="${TARGET_DIR}/${target}/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a"
-  if strings "${archive}" | grep -F "${HOME}" >/dev/null; then
-    fail "${target} archive contains a build-host home path"
+  verify_archive_deployment_target "${library}" "${deployment_target}"
+  "${ROOT}/scripts/check-platform-ffi-symbols.sh" apple "${library}"
+  if strings "${library}" | grep -F "${HOME}" >/dev/null; then
+    fail "${target} library contains a build-host home path"
   fi
-done
+  mkdir -p "${framework}/Headers" "${framework}/Modules"
+  cp "${library}" "${framework}/${FRAMEWORK_NAME}"
+  cp "${HEADER_SOURCE}" "${framework}/Headers/"
+  cp "${MODULE_MAP_SOURCE}" "${framework}/Modules/module.modulemap"
+  cat >"${framework}/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>${FRAMEWORK_NAME}</string>
+  <key>CFBundleIdentifier</key><string>me.really.zk.platform.ffi</string>
+  <key>CFBundleName</key><string>${FRAMEWORK_NAME}</string>
+  <key>CFBundlePackageType</key><string>FMWK</string>
+  <key>CFBundleShortVersionString</key><string>${PACKAGE_VERSION}</string>
+  <key>CFBundleVersion</key><string>${PACKAGE_VERSION}</string>
+</dict>
+</plist>
+PLIST
+}
+
+# A separate dynamic image keeps ZK's Rust unwind runtime private when an app
+# also links another Rust provider, such as Codec's static XCFramework.
+make_framework aarch64-apple-darwin "${MACOS_DEPLOYMENT_TARGET}"
+make_framework aarch64-apple-ios "${IOS_DEPLOYMENT_TARGET}"
+make_framework aarch64-apple-ios-sim "${IOS_DEPLOYMENT_TARGET}"
 
 xcodebuild -create-xcframework \
-  -library "${TARGET_DIR}/aarch64-apple-darwin/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a" \
-  -headers "${HEADER_DIR}" \
-  -library "${TARGET_DIR}/aarch64-apple-ios/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a" \
-  -headers "${HEADER_DIR}" \
-  -library "${TARGET_DIR}/aarch64-apple-ios-sim/${CARGO_PROFILE}/libreallyme_zk_platform_ffi.a" \
-  -headers "${HEADER_DIR}" \
+  -framework "${OUTPUT_DIR}/frameworks/aarch64-apple-darwin/${FRAMEWORK_NAME}.framework" \
+  -framework "${OUTPUT_DIR}/frameworks/aarch64-apple-ios/${FRAMEWORK_NAME}.framework" \
+  -framework "${OUTPUT_DIR}/frameworks/aarch64-apple-ios-sim/${FRAMEWORK_NAME}.framework" \
   -output "${XCFRAMEWORK_PATH}"
 
 python3 "${ROOT}/scripts/normalize_xcframework_info.py" "${XCFRAMEWORK_PATH}/Info.plist"

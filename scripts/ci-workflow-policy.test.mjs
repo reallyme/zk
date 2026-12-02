@@ -670,6 +670,7 @@ test("platform source tests run on their own capable runners", () => {
   assert.match(kotlin, /android-native-source-\$\{\{ github[.]sha \}\}/u);
   assert.match(kotlin, /--check --mobile-only --unpack-mobile-public-artifacts/u);
   assert.match(kotlin, /:android-native:check/u);
+  assert.match(kotlin, /scripts\/maven-central-bundle[.]local[.]sh --unsigned/u);
   assert.match(kotlin, /scripts\/prepare_android_native_manifest[.]mjs/u);
   assert.match(kotlin, /java-version: \|[\s\S]*\n\s+17[\s\S]*\n\s+21/u);
   assert.match(kotlin, /:demo-android:testDebugUnitTest/u);
@@ -857,11 +858,18 @@ test("native CI selects the pinned NDK and the matching Linux C++ runtime", () =
   for (const job of ["rust-checks", "workspace-tests", "production-circuits"]) {
     const source = jobSource(rust, job);
     assert.match(source, /CXX: clang[+][+]-20/u);
-    assert.match(source, /apt-get install --yes clang-20 libc[+][+]-20-dev libc[+][+]abi-20-dev/u);
+    assert.match(source, /apt-get install --yes --no-install-recommends clang-20 libc[+][+]-20-dev libc[+][+]abi-20-dev/u);
   }
   const mutation = jobSource(rust, "security-mutations");
   assert.match(mutation, /cargo mutants --gitignore true/u);
   assert.doesNotMatch(mutation, /--copy-target/u);
+});
+
+test("npm package declarations and publication hooks run in required source CI", () => {
+  const source = jobSource(readWorkflow("rust-ci.yml"), "rust-checks");
+  assert.match(source, /npm --prefix packages\/bbjs-provider ci --ignore-scripts/u);
+  assert.match(source, /npm --prefix packages\/bbjs-provider run typecheck/u);
+  assert.match(source, /working-directory: zk\/packages\/bbjs-provider\n\s+run: npm pack --dry-run/u);
 });
 
 test("circuit fixtures use an explicit Python environment and verified binary dependencies", () => {

@@ -5,7 +5,7 @@
     {
       "path": "scripts/check_release_readiness.mjs",
       "role": "consumer release-readiness policy declaration",
-      "sha256": "c64e2f56e65703cb7d3f7fefa20e7a4fb1c4ef020716f87dcd7a240c896ceea8"
+      "sha256": "012b4c820938b805c0af802d7037274e585d2d33aee0079d8adf46fb6de83687"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",
@@ -35,7 +35,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "11e7ac92c40f9b3aefd8c010e9e19e08ac9f7e0dd3fab35df7601f5a5c004fbe"
+      "sha256": "6bbe5e0458822cf7aca398fa281d08f83e97a4c71dfd5a324a26c6d37a9cff82"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
@@ -60,7 +60,7 @@
     {
       "path": "scripts/verify_swift_release_artifact.mjs",
       "role": "Swift binary artifact verifier",
-      "sha256": "fc335dee8a003ced4d55be657f72495c828f3a283f69a919d242fee3f54c803d"
+      "sha256": "7a0851e761042c549657b7d101a1d935775d4ff667083a95c1ac4b31ed272ad1"
     },
     {
       "path": "scripts/verify_swift_release_preflight.mjs",
@@ -85,7 +85,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "9408f485deffa00dfc34c73f063290e72409f99b9eb849be6b4482838c90bb6e"
+      "sha256": "b76d99788c4ac020743a2c30776d3c4957bd9711a7ab5ff00e3739bf0f191c28"
     },
     {
       "path": ".github/workflows/fuzz.yml",
@@ -100,7 +100,7 @@
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "e7fdc53adb67ed24811ed14d70aae5f9ff143ce70bfc6e1672a8a2f8214c8bd1"
+      "sha256": "1d3182d152e05c0297989419f83f7764cac142165ea52c4cfee141a8a8ff4ef5"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
@@ -180,12 +180,12 @@
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
       "role": "native ABI visibility admission",
-      "sha256": "c907d99faf166ccd8c1166d8f5c69f1647d1ff2458f3e077fb4cb344ae249a5c"
+      "sha256": "c0759e62249f217ee920d68cf04dfb55128e0c867387355417216d16d7d3afcf"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.test.mjs",
       "role": "native ABI tool discovery and visibility tests",
-      "sha256": "3828f046aa4c51d932f15922da94e874724afb659965bcc98667e9a0bab106a6"
+      "sha256": "be02229867d97c16f77bf153cdd540c238d928d560662ff3f76fe52f18401233"
     },
     {
       "path": "scripts/r2-artifact-source.mjs",
@@ -250,12 +250,12 @@
     {
       "path": "scripts/android-upstream-cache.test.mjs",
       "role": "Android cache tampering and compiler-free admission tests",
-      "sha256": "615bd37ca94edef72c48bc745669fd6884085567f1d8e70fe19ac93c15c5294e"
+      "sha256": "893f2c6a02da98bd538b9346ab23395ec848e80d9e3966cba632a97c5f04c18d"
     },
     {
       "path": "scripts/release-artifact-manifest.mjs",
       "role": "runtime artifact identities and canonical build paths",
-      "sha256": "55c75a0f2112d8c1fdd9b899fed370d412d818009068d0456280179d28520cb7"
+      "sha256": "81b48658a2b2d8a84ae2d759d8b2de54d741f1496b7e9828e801cba455bd5d39"
     },
     {
       "path": "scripts/release-artifact-manifest.test.mjs",
@@ -265,7 +265,12 @@
     {
       "path": "scripts/build_apple_platform_ffi_xcframework.sh",
       "role": "native Apple framework build and metadata normalization",
-      "sha256": "88ae3dd4b548be6aee834894a2e62f1d5e9e64ee267fda9b59dbdb6e36dc61ab"
+      "sha256": "7d9bb5766197cdc3bbe53162e677fcb0c359deaa63fd740d342e1288c73b9df7"
+    },
+    {
+      "path": "scripts/apple-platform-ffi.modulemap",
+      "role": "Apple dynamic framework Clang module boundary",
+      "sha256": "42c7f9dc6dfb287072b40acec66574498e2c705bf3000cb7f7329cebcf506ad0"
     },
     {
       "path": "scripts/normalize_xcframework_info.py",
@@ -685,7 +690,7 @@
     {
       "path": "scripts/check-apple-platform-ffi-freshness.sh",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "c7ec786e2801070489804ec1282862a3ad6376569c7a938e6f7378963ade579e"
+      "sha256": "acc228f6d5d5316e655386e08392d2488ba7568179e54dbd40cb22f9682812fe"
     },
     {
       "path": "scripts/check-claim-acir.sh",
@@ -720,7 +725,7 @@
     {
       "path": "scripts/verify-sealed-qualification-report.test.mjs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "e4cfc171fd6b6e11c8df375418a86a7e2d2831bb2055fc59f9a416ca8626571c"
+      "sha256": "61283ecf7be39f1e1bc5dc3a8895b06d0c1f4388947c3f651005af3c82a50ea3"
     },
     {
       "path": "buf.fixture.gen.yaml",
@@ -770,7 +775,7 @@
     {
       "path": "packages/kotlin/android-native/build.gradle.kts",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "cbca3b4ddc70d67e0a0483630c7f93fe49ebbeab520324c42fc7eb17a65b836a"
+      "sha256": "dff7d7b6b3f248ed256e2709bf086231c73c782a1cf09920329b21710edfe4b1"
     },
     {
       "path": "packages/kotlin/demo-android/build.gradle.kts",
@@ -935,7 +940,7 @@
     {
       "path": "packages/bbjs-provider/package.json",
       "role": "public npm package privacy lifecycle",
-      "sha256": "39de4b926a1626dc4e8ed7b88911694dabb3fbd6a28825cf563e6f016fa4bce9"
+      "sha256": "eb5cb4d83a9e6c0d90fc3e5b219137ef5e4634dbf1f8ca7b467555915cb52375"
     },
     {
       "path": ".github/documentation-policy.json",
@@ -945,7 +950,7 @@
     {
       "path": "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
       "role": "current Apple native build receipt",
-      "sha256": "c1c08764b0dfd96a014dbcbda5187c5144b2f4737131326e8db614c8b6c1cf1a"
+      "sha256": "7ec3d997d845db49fcbd77dc351229d9ff430e37dfe4813f26f2d95965731139"
     },
     {
       "path": "scripts/check-provider-manifest.mjs",
@@ -1216,6 +1221,16 @@
       "path": "scripts/test_install_barretenberg_native.py",
       "role": "native cache integrity and invalid input regressions",
       "sha256": "f836ec342922e9b20643fbed5e4639586d5bef85579fd8104137f54f28df8ca8"
+    },
+    {
+      "path": "scripts/apple-platform-ffi-linker.py",
+      "role": "Apple provider C ABI export policy",
+      "sha256": "28c03a15b85514453acb60ef06835ac9dc318e34a2d5965c07bc3e535dfa1703"
+    },
+    {
+      "path": "scripts/apple-platform-ffi-linker.test.mjs",
+      "role": "Apple linker scope, driver and export isolation regression tests",
+      "sha256": "fc60cbd35ca85425da1729e101ac6833e8b1419b0e7359fedece0e1b5a235dcd"
     }
   ],
   "requiredFragments": [
@@ -1374,7 +1389,7 @@
     {
       "path": "packages/bbjs-provider/package.json",
       "contains": [
-        "\"prepack\": \"python3 ../../scripts/check-repository-privacy.py --npm-package\""
+        "\"prepack\": \"npm run typecheck && npm test && python3 ../../scripts/check-repository-privacy.py --npm-package\""
       ]
     },
     {

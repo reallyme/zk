@@ -71,7 +71,8 @@ printf 'validated protobuf fixture'
       env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter), TMPDIR: scratch, RUNNER_TEMP: workspace,
         GITHUB_OUTPUT: output, GITHUB_SHA: "7".repeat(40), GITHUB_WORKSPACE: workspace,
         GITHUB_RUN_ATTEMPT: String(attempt), RELEASE_VERSION: "0.3.3", EXPECTED_INDEX_SHA256: review,
-        CATALOG_VALIDATOR: fileURLToPath(new URL("../target/debug/release-evidence", import.meta.url)),
+        CATALOG_VALIDATOR: process.env.REALLYME_ZK_RELEASE_EVIDENCE_BIN ??
+          fileURLToPath(new URL("../target/debug/release-evidence", import.meta.url)),
         REVIEWED_INDEX: index, FAIL_PHASE: phase } });
     assert.ifError(run.error);
     assert.equal(run.status === 0, success, `${phase || "complete"}: ${run.stderr}`);

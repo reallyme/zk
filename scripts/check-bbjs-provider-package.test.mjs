@@ -17,6 +17,20 @@ test("pins the reviewed bb.js provider package boundary", () => {
   assert.doesNotThrow(() => validateBbjsProviderPackagePolicy(sources));
 });
 
+for (const [name, mutate, code] of [
+  ["missing declaration checks", (value) => { delete value.scripts.typecheck; }, "PACKAGE_TYPECHECK_CHANGED"],
+  ["an unpinned compiler", (value) => { value.devDependencies.typescript = "*"; }, "PACKAGE_COMPILER_NOT_PINNED"],
+  ["a prepack hook without privacy admission", (value) => { value.scripts.prepack = "npm test"; }, "PACKAGE_PREPACK_CHANGED"],
+  ["an unreviewed publication registry", (value) => { value.publishConfig.registry = "https://example.invalid"; }, "PACKAGE_PUBLISH_REGISTRY_CHANGED"],
+]) {
+  test(`rejects ${name}`, () => {
+    const value = JSON.parse(sources.packageJson);
+    mutate(value);
+    assert.throws(() => validateBbjsProviderPackagePolicy({ ...sources, packageJson: JSON.stringify(value) }),
+      (error) => error instanceof BbjsProviderPackagePolicyError && error.code === code);
+  });
+}
+
 test("rejects unreviewed bb.js peer version drift", () => {
   const changed = {
     ...sources,

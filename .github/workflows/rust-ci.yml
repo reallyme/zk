@@ -137,7 +137,7 @@ jobs:
       - name: Install LLVM 20 C++ runtime for Barretenberg
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
@@ -161,6 +161,18 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+
+      - name: Install pinned npm provider development dependencies
+        working-directory: zk
+        run: npm --prefix packages/bbjs-provider ci --ignore-scripts
+
+      - name: Type-check the public npm provider declarations
+        working-directory: zk
+        run: npm --prefix packages/bbjs-provider run typecheck
+
+      - name: Validate the npm publication package
+        working-directory: zk/packages/bbjs-provider
+        run: npm pack --dry-run
 
       - name: Prepare release tooling and public inputs
         uses: ./zk/.github/actions/prepare-release-tooling
@@ -276,7 +288,7 @@ jobs:
       - name: Install LLVM 20 C++ runtime for Barretenberg
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
@@ -341,7 +353,7 @@ jobs:
       - name: Install LLVM 20 C++ runtime for Barretenberg
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
@@ -416,7 +428,7 @@ jobs:
       - name: Install native archive verification prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
       - name: Prepare release tooling and public inputs
         uses: ./zk/.github/actions/prepare-release-tooling
         with:
@@ -475,7 +487,7 @@ jobs:
       - name: Install native archive verification prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
       - name: Prepare release tooling and public inputs
         uses: ./zk/.github/actions/prepare-release-tooling
         with:
@@ -777,6 +789,10 @@ jobs:
           :demo-shared:test :demo-android:testDebugUnitTest
           :android-native:check
 
+      - name: Validate Maven Central publication artifacts
+        working-directory: zk
+        run: scripts/maven-central-bundle.local.sh --unsigned
+
   public-crate-msrv:
     name: public crate MSRV (Rust 1.100)
     runs-on: ubuntu-24.04
@@ -811,7 +827,7 @@ jobs:
       - name: Install native archive verification prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
       - name: Prepare release tooling and public inputs
         uses: ./.github/actions/prepare-release-tooling
 
@@ -1103,7 +1119,7 @@ jobs:
       - name: Install LLVM 20 C++ runtime for Barretenberg
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-20 libc++-20-dev libc++abi-20-dev
+          sudo apt-get install --yes --no-install-recommends clang-20 libc++-20-dev libc++abi-20-dev
 
       - name: Install Python for deterministic circuit fixtures
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

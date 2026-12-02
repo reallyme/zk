@@ -9,14 +9,16 @@ The paths below are defaults. The build scripts accept
 
 ## Apple native package
 
-`scripts/build_apple_platform_ffi_xcframework.sh` builds arm64 iOS,
-iOS-simulator, and macOS static slices. It requires the caller-supplied,
+`scripts/build_apple_platform_ffi_xcframework.sh` builds arm64 dynamic framework
+slices for iOS, the iOS simulator, and macOS. It requires the caller-supplied,
 toolchain-pinned Barretenberg archive directories and packages the platform
 ABI header with a Clang module map. The output is:
 
 ```text
 build/native/apple-platform-ffi/ReallyMeZKPlatformFFI.xcframework
 ```
+
+The consuming application must embed `ReallyMeZKPlatformFFI.framework`.
 
 The root Swift package provides `ReallyMeZKKit` and
 `ReallyMeZKPlatformNative`. The latter supplies the C bridge and links the

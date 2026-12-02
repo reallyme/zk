@@ -6,7 +6,7 @@
 import Foundation
 import PackageDescription
 
-let ffiArtifactChecksum = "335184173fa019adbc57232245c6a5d0a0c54a5e8618d29bea2b8e1b018dfc22"
+let ffiArtifactChecksum = "4f54f547bb19034468e0860d0e0e24132b0579e02cfdc37a0b9a4ebb283a9f99"
 let ffiArtifactVersion = "0.4.0"
 let ffiArtifactLocalPathOverride = ""
 

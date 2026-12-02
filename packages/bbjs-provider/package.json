@@ -30,11 +30,19 @@
     }
   },
   "scripts": {
-    "prepack": "python3 ../../scripts/check-repository-privacy.py --npm-package",
+    "prepack": "npm run typecheck && npm test && python3 ../../scripts/check-repository-privacy.py --npm-package",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {
     "node": ">=24"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
 }

@@ -38,18 +38,23 @@ const writeExecutable = (path, source) => {
   chmodSync(path, 0o700);
 };
 
-const writeFixture = (root, { bound = true, forgedSidecar = false, omitSymbol = false, undefinedSymbol = false } = {}) => {
+const writeFixture = (root, { bound = true, forgedSidecar = false, omitSymbol = false, undefinedSymbol = false,
+  staticLibrary = false, installName = "@rpath/ReallyMeZKPlatformFFI.framework/ReallyMeZKPlatformFFI",
+  extraSymbols = [], omitModuleMap = false } = {}) => {
   const payload = join(root, "payload");
   const framework = join(payload, "ReallyMeZKPlatformFFI.xcframework");
   const slices = ["macos-arm64", "ios-arm64", "ios-arm64-simulator"];
   mkdirSync(framework, { recursive: true });
   writeFileSync(join(framework, "Info.plist"), "fixture\n");
   for (const slice of slices) {
-    const headers = join(framework, slice, "Headers");
+    const bundle = join(framework, slice, "ReallyMeZKPlatformFFI.framework");
+    const headers = join(bundle, "Headers");
     mkdirSync(headers, { recursive: true });
+    mkdirSync(join(bundle, "Modules"));
+    writeFileSync(join(bundle, "Info.plist"), "fixture\n");
     writeFileSync(join(headers, "reallyme_zk_platform_abi.h"), "/* fixture */\n");
-    writeFileSync(join(headers, "module.modulemap"), "module Fixture {}\n");
-    writeFileSync(join(framework, slice, "libreallyme_zk_platform_ffi.a"), `fixture ${slice}\n`);
+    if (!omitModuleMap) writeFileSync(join(bundle, "Modules/module.modulemap"), "framework module Fixture {}\n");
+    writeFileSync(join(bundle, "ReallyMeZKPlatformFFI"), `fixture ${slice}\n`);
   }
 
   const archive = join(root, "ReallyMeZKPlatformFFI.xcframework.zip");
@@ -86,7 +91,8 @@ let ffiArtifactLocalPathOverride = ""
     "#!/bin/sh\nset -eu\n[ \"$1\" = package ]\n[ \"$2\" = compute-checksum ]\nshasum -a 256 \"$3\" | cut -d ' ' -f 1\n",
   );
   writeExecutable(join(tools, "rustc"), `#!/bin/sh\nprintf '%s\\n' '${rustTargetLibrary}'\n`);
-  const symbols = omitSymbol === true ? requiredSymbols.slice(1) : requiredSymbols.filter((symbol) => symbol !== omitSymbol);
+  writeExecutable(join(tools, "otool"), `#!/bin/sh\nset -eu\ncase "$1" in\n-hv) printf '%s\\n' 'ARM64 ${staticLibrary ? "OBJECT" : "DYLIB"}' ;;\n-D) printf '%s\\n' "$2:" '${installName}' ;;\n*) exit 1 ;;\nesac\n`);
+  const symbols = [...(omitSymbol === true ? requiredSymbols.slice(1) : requiredSymbols.filter((symbol) => symbol !== omitSymbol)), ...extraSymbols];
   writeExecutable(
     join(llvmBin, "llvm-nm"),
     `#!/bin/sh\ncase \" $* \" in *\" --defined-only \"*) ;; *) exit 1 ;; esac\nprintf '%s\\n' ${symbols
@@ -164,6 +170,20 @@ for (const symbol of ["reallyme_zk_platform_context_create_from_configuration", 
   test(`rejects a framework without ${symbol}`, () => {
     const root = mkdtempSync(join(tmpdir(), "reallyme-zk-swift-release-"));
     try { assert.throws(() => runVerifier(writeFixture(root, { omitSymbol: symbol }))); }
+    finally { rmSync(root, { force: true, recursive: true }); }
+  });
+}
+
+for (const [name, options] of [
+  ["a static library that would share its Rust unwind runtime", { staticLibrary: true }],
+  ["an absolute framework install name", { installName: "/private/build/ReallyMeZKPlatformFFI" }],
+  ["an exported Rust unwind personality", { extraSymbols: ["rust_eh_personality"] }],
+  ["an exported upstream proving entry point", { extraSymbols: ["bbapi"] }],
+  ["a framework without its Clang module", { omitModuleMap: true }],
+]) {
+  test(`rejects ${name}`, () => {
+    const root = mkdtempSync(join(tmpdir(), "reallyme-zk-swift-release-"));
+    try { assert.throws(() => runVerifier(writeFixture(root, options))); }
     finally { rmSync(root, { force: true, recursive: true }); }
   });
 }

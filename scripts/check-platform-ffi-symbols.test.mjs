@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-test("Apple archive checks discover llvm-nm in the active Rust toolchain", () => {
+test("Apple dynamic framework checks discover LLVM and reject runtime exports", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-apple-symbols-"));
   try {
     const bin = join(temporary, "bin");
@@ -18,7 +18,7 @@ test("Apple archive checks discover llvm-nm in the active Rust toolchain", () =>
     const llvmBin = join(sysroot, "lib/rustlib/fixture-apple-darwin/bin");
     mkdirSync(bin);
     mkdirSync(llvmBin, { recursive: true });
-    for (const tool of ["dirname", "grep", "sed", "mktemp", "rm"]) {
+    for (const tool of ["dirname", "grep", "sed", "mktemp", "rm", "tail", "awk"]) {
       const found = spawnSync("which", [tool], { encoding: "utf8" });
       assert.equal(found.status, 0);
       symlinkSync(found.stdout.trim(), join(bin, tool));
@@ -28,19 +28,28 @@ test("Apple archive checks discover llvm-nm in the active Rust toolchain", () =>
       chmodSync(path, 0o700);
     };
     executable(join(bin, "rustc"), 'case "$1" in --print) printf "%s\\n" "$FIXTURE_SYSROOT";; -vV) printf "host: fixture-apple-darwin\\n";; esac');
-    executable(join(bin, "nm"), 'printf "private external _reallyme_bbapi_call\\nprivate external _reallyme_bbapi_free\\n"');
+    executable(join(bin, "otool"), 'case "$1" in -hv) printf "ARM64 DYLIB\\n";; -D) printf "%s\\n%s\\n" "$2:" "@rpath/ReallyMeZKPlatformFFI.framework/ReallyMeZKPlatformFFI";; esac');
     const symbols = ["context_create", "context_create_with_crs_files", "context_create_from_configuration", "validate_exchange", "validate_request", "dispatch",
       "context_destroy", "buffer_destroy", "encode_failure_response"]
       .map((name) => `_reallyme_zk_platform_${name}`).join("\\n");
     executable(join(llvmBin, "llvm-nm"), `printf '${symbols}\\n'`);
-    const archive = join(temporary, "libfixture.a");
+    const archive = join(temporary, "libfixture.dylib");
     writeFileSync(archive, Buffer.from([0]));
-    const result = spawnSync("/bin/bash", ["scripts/check-platform-ffi-symbols.sh", "apple", archive], {
+    const run = () => spawnSync("/bin/bash", ["scripts/check-platform-ffi-symbols.sh", "apple", archive], {
       encoding: "utf8",
       env: { ...process.env, PATH: bin, LLVM_NM: "", FIXTURE_SYSROOT: sysroot },
     });
+    const result = run();
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /symbol check passed for apple/u);
+    executable(join(llvmBin, "llvm-nm"), `printf '${symbols}\\n_rust_eh_personality\\n'`);
+    const leakedRuntime = run();
+    assert.equal(leakedRuntime.status, 2);
+    assert.match(leakedRuntime.stderr, /exports symbols outside its C ABI/u);
+    executable(join(bin, "otool"), 'printf "ARM64 OBJECT\\n"');
+    const staticLibrary = run();
+    assert.equal(staticLibrary.status, 2);
+    assert.match(staticLibrary.stderr, /must be a dynamic library/u);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

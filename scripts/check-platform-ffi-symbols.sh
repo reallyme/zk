@@ -20,7 +20,7 @@ if [[ "${PLATFORM}" != "apple" && "${PLATFORM}" != "apple-linked" && "${PLATFORM
   fail "first argument must be apple, apple-linked, android, or android-jni"
 fi
 if [[ -z "${ARCHIVE}" || ! -f "${ARCHIVE}" ]]; then
-  fail "second argument must name an existing static archive"
+  fail "second argument must name an existing native library or executable"
 fi
 
 require_public_symbol() {
@@ -120,7 +120,14 @@ require_header_text "release_index_sha256_ptr"
 case "${PLATFORM}" in
   apple)
     llvm_nm_bin="$(find_llvm_nm)"
-    "${llvm_nm_bin}" --defined-only "${ARCHIVE}" >"${TMP_SYMBOLS}" 2>/dev/null
+    if ! otool -hv "${ARCHIVE}" | grep -Eq '[[:space:]]DYLIB([[:space:]]|$)'; then
+      fail "Apple provider must be a dynamic library"
+    fi
+    install_name="$(otool -D "${ARCHIVE}" | tail -n 1)"
+    if [[ "${install_name}" != "@rpath/ReallyMeZKPlatformFFI.framework/ReallyMeZKPlatformFFI" ]]; then
+      fail "Apple provider has an unexpected dynamic framework install name"
+    fi
+    "${llvm_nm_bin}" -g --defined-only "${ARCHIVE}" >"${TMP_SYMBOLS}" 2>/dev/null
     require_public_symbol "_reallyme_zk_platform_context_create" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_context_create_with_crs_files" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_context_create_from_configuration" "${TMP_SYMBOLS}"
@@ -130,12 +137,11 @@ case "${PLATFORM}" in
     require_public_symbol "_reallyme_zk_platform_context_destroy" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_buffer_destroy" "${TMP_SYMBOLS}"
     require_public_symbol "_reallyme_zk_platform_encode_failure_response" "${TMP_SYMBOLS}"
-    nm -m "${ARCHIVE}" >"${TMP_PRIVATE_SYMBOLS}" 2>/dev/null || true
-    if ! grep -Eq "private external _reallyme_bbapi_call$" "${TMP_PRIVATE_SYMBOLS}"; then
-      fail "raw bbapi call symbol is not private external in ${ARCHIVE}"
-    fi
-    if ! grep -Eq "private external _reallyme_bbapi_free$" "${TMP_PRIVATE_SYMBOLS}"; then
-      fail "raw bbapi free symbol is not private external in ${ARCHIVE}"
+    # Export only the stable C boundary. Rust runtime and upstream proving
+    # symbols must stay inside this image when other providers are linked.
+    awk 'NF {print $NF}' "${TMP_SYMBOLS}" >"${TMP_PRIVATE_SYMBOLS}"
+    if grep -Evq '^_reallyme_zk_platform_(context_create|context_create_with_crs_files|context_create_from_configuration|validate_exchange|validate_request|dispatch|context_destroy|buffer_destroy|encode_failure_response)$' "${TMP_PRIVATE_SYMBOLS}"; then
+      fail "Apple provider exports symbols outside its C ABI"
     fi
     ;;
   apple-linked)

@@ -54,6 +54,15 @@ export function validateBbjsProviderPackagePolicy(sources) {
   );
   requireArrayEqual(packageJson.files, REQUIRED_FILES, "PACKAGE_FILES_CHANGED");
   requireEqual(packageJson.scripts?.test, "node --test test/*.test.mjs", "PACKAGE_TEST_CHANGED");
+  requireEqual(packageJson.scripts?.typecheck, "tsc --noEmit --project tsconfig.json", "PACKAGE_TYPECHECK_CHANGED");
+  requireEqual(packageJson.scripts?.prepack,
+    "npm run typecheck && npm test && python3 ../../scripts/check-repository-privacy.py --npm-package",
+    "PACKAGE_PREPACK_CHANGED");
+  if (!/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u.test(packageJson.devDependencies?.typescript ?? "")) {
+    throw new BbjsProviderPackagePolicyError("PACKAGE_COMPILER_NOT_PINNED");
+  }
+  requireEqual(packageJson.publishConfig?.access, "public", "PACKAGE_PUBLISH_ACCESS_CHANGED");
+  requireEqual(packageJson.publishConfig?.registry, "https://registry.npmjs.org", "PACKAGE_PUBLISH_REGISTRY_CHANGED");
 
   requireIncludes(sources.runtime, `const DEFAULT_BBJS_PACKAGE = "${BBJS_PACKAGE}";`, "BBJS_DEFAULT_CHANGED");
   requireIncludes(sources.runtime, "await import(specifier)", "BBJS_DYNAMIC_IMPORT_REMOVED");

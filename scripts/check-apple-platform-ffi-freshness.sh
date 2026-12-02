@@ -11,7 +11,7 @@ OUTPUT_DIR="${OUTPUT_DIR:-${LOCAL_ARTIFACT_ROOT}/apple-platform-ffi}"
 XCFRAMEWORK_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework"
 METADATA_PATH="${OUTPUT_DIR}/ReallyMeZKPlatformFFI.xcframework.build.binpb"
 HEADER_SOURCE="${ROOT}/crates/proto-codec/include/reallyme_zk_platform_abi.h"
-MODULE_MAP_SOURCE="${ROOT}/crates/proto-codec/include/module.modulemap"
+MODULE_MAP_SOURCE="${ROOT}/scripts/apple-platform-ffi.modulemap"
 TOOLCHAIN_LOCK="${ROOT}/circuits/toolchain-lock.json"
 EXPECTED_BARRETENBERG_VERSION="6.1.0"
 EXPECTED_CARGO_PROFILE="mobile-release"
@@ -45,7 +45,9 @@ source_closure_file_hash_lines() {
   (
     cd "${ROOT}"
     {
-      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json rust-toolchain.toml
+      printf '%s\n' Cargo.lock Cargo.toml circuits/toolchain-lock.json rust-toolchain.toml \
+        scripts/apple-platform-ffi.modulemap scripts/apple-platform-ffi-linker.py \
+        scripts/build_apple_platform_ffi_xcframework.sh
       find \
         crates/api \
         crates/artifacts \
@@ -86,8 +88,8 @@ require_toolchain_lock_pin "${EXPECTED_IOS_SIM_BB_LIB_SHA256}"
     "${EXPECTED_CARGO_PROFILE}" "${EXPECTED_CARGO_FEATURES}" "${EXPECTED_MACOS_DEPLOYMENT_TARGET}" "${EXPECTED_IOS_DEPLOYMENT_TARGET}" \
     "${EXPECTED_BARRETENBERG_VERSION}" "$(source_closure_sha256)" \
     "$(sha256_file "${HEADER_SOURCE}")" "$(sha256_file "${MODULE_MAP_SOURCE}")" \
-    "${EXPECTED_MACOS_BB_LIB_SHA256}" "$(sha256_file "${XCFRAMEWORK_PATH}/macos-arm64/libreallyme_zk_platform_ffi.a")" \
-    "${EXPECTED_IOS_BB_LIB_SHA256}" "$(sha256_file "${XCFRAMEWORK_PATH}/ios-arm64/libreallyme_zk_platform_ffi.a")" \
-    "${EXPECTED_IOS_SIM_BB_LIB_SHA256}" "$(sha256_file "${XCFRAMEWORK_PATH}/ios-arm64-simulator/libreallyme_zk_platform_ffi.a")" || fail "protobuf build receipt does not match reviewed inputs and archives"
+    "${EXPECTED_MACOS_BB_LIB_SHA256}" "$(sha256_file "${XCFRAMEWORK_PATH}/macos-arm64/ReallyMeZKPlatformFFI.framework/ReallyMeZKPlatformFFI")" \
+    "${EXPECTED_IOS_BB_LIB_SHA256}" "$(sha256_file "${XCFRAMEWORK_PATH}/ios-arm64/ReallyMeZKPlatformFFI.framework/ReallyMeZKPlatformFFI")" \
+    "${EXPECTED_IOS_SIM_BB_LIB_SHA256}" "$(sha256_file "${XCFRAMEWORK_PATH}/ios-arm64-simulator/ReallyMeZKPlatformFFI.framework/ReallyMeZKPlatformFFI")" || fail "protobuf build receipt does not match reviewed inputs and libraries"
 
 echo "apple platform ffi freshness check passed"

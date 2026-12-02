@@ -50,7 +50,8 @@ function fixture(action) {
     encoding: "utf8", timeout: 10_000,
     env: {
       ...process.env, TOOLCHAIN_LOCK: lock, OUTPUT_DIR: output,
-      REALLYME_ZK_RELEASE_EVIDENCE_BIN: fileURLToPath(new URL("../target/debug/release-evidence", import.meta.url)),
+      REALLYME_ZK_RELEASE_EVIDENCE_BIN: process.env.REALLYME_ZK_RELEASE_EVIDENCE_BIN ??
+        fileURLToPath(new URL("../target/debug/release-evidence", import.meta.url)),
       ANDROID_NDK_HOME: join(root, "no-ndk"), CMAKE_BIN: "no-compiler-may-run", NINJA_BIN: "no-ninja-may-run",
     },
   });
