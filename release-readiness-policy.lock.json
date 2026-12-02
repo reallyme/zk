@@ -260,7 +260,7 @@
     {
       "path": "scripts/release-artifact-manifest.test.mjs",
       "role": "canonical artifact key and output path regressions",
-      "sha256": "704b02027eb623750a011174a679eb31608d551a90848d57a7a85a4e8cd7a419"
+      "sha256": "51e6a4366f236e95f2e8edf1979af4c762500af68243e09f5ecf5fd636b6128f"
     },
     {
       "path": "scripts/build_apple_platform_ffi_xcframework.sh",
@@ -1210,7 +1210,7 @@
     {
       "path": "scripts/ci-artifact-bootstrap.test.mjs",
       "role": "trusted artifact bootstrap and consumer ordering regressions",
-      "sha256": "35ff034bcd40a535f12624d4a9ffffa27138f8600dba49a9aaf5025df9779fb6"
+      "sha256": "b78ae85e6de8acff312cb58a9f7944d96a24064626c8ba3d8b2182a71d8f4a63"
     },
     {
       "path": "scripts/test_install_barretenberg_native.py",

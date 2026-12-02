@@ -39,7 +39,13 @@ test("CI consumers prepare the decoder and use read-only public cache restoratio
   const producer = read(".github/workflows/prepare-ci-artifacts.yml");
   assert.match(action, /path: build\/r2\n/u);
   assert.match(producer, /path: build\/r2\n/u);
-  assert.doesNotMatch(action, /secrets[.]|cache\/save@|restore-keys:/u);
+  assert.doesNotMatch(action, /secrets[.]|cache\/save@/u);
+  const restorePrefixes = [...action.matchAll(/^        restore-keys: ([^\n]+)$/gmu)];
+  assert.deepEqual(restorePrefixes.map((match) => match[1]), ["zk-public-inputs-v2-"]);
+  const restore = action.indexOf("uses: actions/cache/restore@");
+  const stage = action.indexOf("name: Stage public inputs under the checkout");
+  const admission = action.indexOf("node scripts/release-artifact-cache.mjs --check --ci-inputs-only");
+  assert.ok(restore >= 0 && stage > restore && admission > stage);
   for (const path of ["circuits/toolchain-lock.json", "scripts/release-artifact-manifest.mjs"]) {
     assert.ok(action.includes(path));
     assert.ok(read(".github/workflows/prepare-ci-artifacts.yml").includes(path));

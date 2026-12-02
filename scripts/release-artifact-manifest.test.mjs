@@ -3,12 +3,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { artifactByPath, artifacts, localPath, mirrorArtifacts, mirrorRoot, repositoryRoot, publishedArtifacts, nativeArtifacts, ReleaseArtifactPathError } from "./release-artifact-manifest.mjs";
 
 const swiftId = "swiftpm/ReallyMeZKPlatformFFI.xcframework.zip";
-const swiftDigest = "3fb524fc3936da5eaa99da2fe89b7c5f49aecf83c505a2d58ea1cf689a1e6273";
+const swiftChecksums = [...readFileSync(new URL("../Package.swift", import.meta.url), "utf8")
+  .matchAll(/^let ffiArtifactChecksum = "([a-f0-9]{64})"$/gmu)];
+assert.equal(swiftChecksums.length, 1);
+const swiftDigest = swiftChecksums[0][1];
 
 test("the Swift archive has exactly its checksum-addressed R2 key", () => {
   assert.equal(localPath(swiftId), join(mirrorRoot, "zk/swift", swiftDigest, "ReallyMeZKPlatformFFI.xcframework.zip"));
