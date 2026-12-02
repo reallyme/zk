@@ -132,9 +132,39 @@ fn generated_snapshot_scalar_fields_preserve_unsigned_values_and_the_original_su
 #[kani::unwind(5)]
 #[kani::stub(buffa::types::merge_bytes, model_snapshot_payload_copy)]
 #[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
-fn generated_snapshot_payload_fields_route_original_buffer_and_propagate_copy_errors() {
-    let signature_field: bool = kani::any();
-    let length_delimited: bool = kani::any();
+fn generated_snapshot_root_payload_routes_original_buffer_and_propagates_copy_errors() {
+    check_snapshot_payload_dispatch::<false, true>();
+}
+
+#[kani::proof]
+#[kani::unwind(5)]
+#[kani::stub(buffa::types::merge_bytes, model_snapshot_payload_copy)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
+fn generated_snapshot_signature_payload_routes_original_buffer_and_propagates_copy_errors() {
+    check_snapshot_payload_dispatch::<true, true>();
+}
+
+#[kani::proof]
+#[kani::unwind(5)]
+#[kani::stub(buffa::types::merge_bytes, model_snapshot_payload_copy)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
+fn generated_snapshot_root_payload_rejects_wrong_wire_type_without_mutation() {
+    check_snapshot_payload_dispatch::<false, false>();
+}
+
+#[kani::proof]
+#[kani::unwind(5)]
+#[kani::stub(buffa::types::merge_bytes, model_snapshot_payload_copy)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
+fn generated_snapshot_signature_payload_rejects_wrong_wire_type_without_mutation() {
+    check_snapshot_payload_dispatch::<true, false>();
+}
+
+// Separate dispatch cases keep allocator alias analysis local while retaining
+// every combination of field, wire type, payload marker and prior field value.
+fn check_snapshot_payload_dispatch<const SIGNATURE_FIELD: bool, const LENGTH_DELIMITED: bool>() {
+    let signature_field = SIGNATURE_FIELD;
+    let length_delimited = LENGTH_DELIMITED;
     let previous_root: u8 = kani::any();
     let previous_signature: u8 = kani::any();
     let original: [u8; 2] = kani::any();
@@ -182,10 +212,12 @@ fn generated_snapshot_payload_fields_route_original_buffer_and_propagate_copy_er
         assert!(core::ptr::eq(remaining, original.as_slice()));
         assert_eq!(selected.as_slice(), &[previous]);
     }
-    kani::cover!(length_delimited && marker != 0 && signature_field);
-    kani::cover!(length_delimited && marker != 0 && !signature_field);
-    kani::cover!(length_delimited && marker == 0);
-    kani::cover!(!length_delimited);
+    if length_delimited {
+        kani::cover!(marker != 0);
+        kani::cover!(marker == 0);
+    } else {
+        kani::cover!(result.is_err());
+    }
 }
 
 // The shared payload proof checks Buffa's copy over its full length range.
