@@ -108,7 +108,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/ssi
-          ref: 1cf3c36a7efe4c2cf44339b1678fcd4c7eb5915c
+          ref: ce51deafded15b527dc69a47f3a7dae4f84bfd74 # reallyme-ssi-v0.8.0
           path: ssi
           fetch-depth: 1
           persist-credentials: false

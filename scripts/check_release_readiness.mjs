@@ -1742,7 +1742,7 @@ readiness.assertTextPolicy({
         "demo_stage_fixtures_dispatch_witness_release_prove_and_verify_through_platform_provider",
         "test demo_stage_fixtures_dispatch_witness_release_prove_and_verify_through_platform_provider ... ok",
         "repository: reallyme/ssi",
-        "ref: 1cf3c36a7efe4c2cf44339b1678fcd4c7eb5915c",
+        "ref: ce51deafded15b527dc69a47f3a7dae4f84bfd74",
         "repository: reallyme/openid4vci",
         "ref: 34e0759d642b2c6a43cb291d963c457d6172d991",
         "repository: reallyme/openid4vp",

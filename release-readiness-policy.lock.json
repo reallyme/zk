@@ -5,7 +5,7 @@
     {
       "path": "scripts/check_release_readiness.mjs",
       "role": "consumer release-readiness policy declaration",
-      "sha256": "72713fa2ee29e2cdb24bbd35b4331e72e4664edf586ced74e50b3481273893e3"
+      "sha256": "c64e2f56e65703cb7d3f7fefa20e7a4fb1c4ef020716f87dcd7a240c896ceea8"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",
@@ -35,7 +35,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "00f8f51727073e28eee41918f0b80bf007ea9d8a8a00f28df9bfdabfbbd60dd1"
+      "sha256": "be0f6571edf81d595ef99ecd7c71b03ee7d62e8738149ac3dc1bfa215bf69579"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
@@ -85,7 +85,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "15b95c54fbbff881839d3582cc9c829eab0e2a59dff00bf333ab89fceca50af6"
+      "sha256": "f8b4a6e14eda1f8a5762e84516b92844a58a5f1e34feffebe4b0ff7af1884eb9"
     },
     {
       "path": ".github/workflows/fuzz.yml",

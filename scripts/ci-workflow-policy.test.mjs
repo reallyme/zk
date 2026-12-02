@@ -610,7 +610,7 @@ test("Rust CI checks fuzz contracts and documentation misuse guards", () => {
   assert.match(readWorkflow("release-readiness.yml"), /node [.]release-readiness\/scripts\/run-consumer-check[.]mjs/u);
   assert.match(readFileSync("scripts/check_release_readiness.mjs", "utf8"), /scripts\/check-release-readiness-policy-lock[.]mjs/u);
   assert.match(rustCi, /--exclude reallyme-zk-noir-witness-core[\s\S]*--target wasm32-unknown-unknown/u);
-  assert.match(audit, /repository: reallyme\/ssi[\s\S]*ref: 1cf3c36a7efe4c2cf44339b1678fcd4c7eb5915c/u);
+  assert.match(audit, /repository: reallyme\/ssi[\s\S]*ref: ce51deafded15b527dc69a47f3a7dae4f84bfd74/u);
   assert.match(audit, /repository: reallyme\/openid4vci[\s\S]*ref: 34e0759d642b2c6a43cb291d963c457d6172d991/u);
   assert.match(audit, /repository: reallyme\/openid4vp[\s\S]*ref: bf6582d89b87fdf545ad9bef433af90b81dd7200/u);
   assert.match(audit, /REALLYME_ZK_REQUIRED_OPEN_STACK_CHECKOUTS: ssi,openid4vci,openid4vp/u);
