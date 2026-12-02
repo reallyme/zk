@@ -85,7 +85,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "754b7ae33111952659759f9803dad9663a1149e504ee6e9f03cc113116c2f44d"
+      "sha256": "59c13dcfaec28c953495b432e3c856fda2f88c393e76ea40eb60e1a4c4d52f57"
     },
     {
       "path": ".github/workflows/fuzz.yml",

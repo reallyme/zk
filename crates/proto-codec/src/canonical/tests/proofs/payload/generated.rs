@@ -21,12 +21,14 @@ use super::{arbitrary_payload, assert_payload, MAX_PREFIX_BYTES, MAX_ZK_PROTO_OP
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_compact_proof_field_copies_the_complete_original_payload() {
     assert_generated_payload_field::<pb::ZkProofPackage>(5, MAX_PROOF_BYTES, |owner| &owner.proof);
 }
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_common_root_proof_field_copies_the_complete_original_payload() {
     assert_generated_payload_field::<pb::ZkCommonCredentialRootRawProofPackage>(
         4,
@@ -37,6 +39,7 @@ fn generated_common_root_proof_field_copies_the_complete_original_payload() {
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_status_proof_field_copies_the_complete_original_payload() {
     assert_generated_payload_field::<pb::ZkCredentialStatusProofPackage>(
         4,
@@ -47,6 +50,7 @@ fn generated_status_proof_field_copies_the_complete_original_payload() {
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_compact_public_inputs_copy_the_complete_original_payload() {
     assert_generated_payload_field::<pb::ZkPublicInputs>(1, MAX_PUBLIC_INPUT_BYTES, |owner| {
         &owner.encoded
@@ -55,6 +59,7 @@ fn generated_compact_public_inputs_copy_the_complete_original_payload() {
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_raw_public_inputs_copy_the_complete_original_payload() {
     assert_generated_payload_field::<pb::ZkCommonCredentialRootRawPublicInputs>(
         4,
@@ -121,3 +126,6 @@ fn assert_generated_payload_field_from_body<M: Message>(
     assert!(core::ptr::eq(*input.last_ref(), &body[length..]));
     assert_payload(payload(&wire), body, length, maximum);
 }
+
+#[path = "../../../../tests/zeroize_model.rs"]
+mod zeroize_model;

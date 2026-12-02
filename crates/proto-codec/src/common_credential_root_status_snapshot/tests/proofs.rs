@@ -81,6 +81,7 @@ fn field_at_length(storage: [u8; WIRE_CAP], length: usize) -> Vec<u8> {
 
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_snapshot_scalar_fields_preserve_unsigned_values_and_the_original_suffix() {
     let field: u8 = kani::any();
     kani::assume(field < 4);
@@ -130,6 +131,7 @@ fn generated_snapshot_scalar_fields_preserve_unsigned_values_and_the_original_su
 #[kani::proof]
 #[kani::unwind(5)]
 #[kani::stub(buffa::types::merge_bytes, model_snapshot_payload_copy)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn generated_snapshot_payload_fields_route_original_buffer_and_propagate_copy_errors() {
     let signature_field: bool = kani::any();
     let length_delimited: bool = kani::any();
@@ -197,3 +199,6 @@ fn model_snapshot_payload_copy(value: &mut Vec<u8>, buf: &mut impl Buf) -> Resul
     *value = vec![marker];
     Ok(())
 }
+
+#[path = "../../tests/zeroize_model.rs"]
+mod zeroize_model;

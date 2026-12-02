@@ -45,6 +45,7 @@ const STAGES: [Stage; 6] = [
 )]
 #[kani::stub(Digest32::sha256, modeled_hash)]
 #[kani::stub(BbapiCircuitVerifyCommand::try_new_raw_fields, model_command)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn prepared_command_uses_only_exact_artifacts_and_original_inputs() {
     verify_prepared_command().expect("fixture owners meet the admitted boundary");
 }
@@ -296,3 +297,6 @@ fn modeled_hash(bytes: &[u8]) -> Digest32 {
     digest[..bytes.len()].copy_from_slice(bytes);
     Digest32::from_bytes(digest)
 }
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;

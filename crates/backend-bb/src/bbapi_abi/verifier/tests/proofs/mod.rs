@@ -15,6 +15,7 @@ const MSGPACK_FALSE: u8 = 0xc2;
 
 #[kani::proof]
 #[kani::unwind(36)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn verify_call_requires_admitted_command_and_ready_crs() {
     let command_bytes: [u8; 4] = kani::any();
     let command_available: bool = kani::any();
@@ -128,3 +129,6 @@ impl AsRef<[u8]> for Response<'_> {
         self.bytes
     }
 }
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;

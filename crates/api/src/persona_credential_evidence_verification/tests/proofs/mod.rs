@@ -34,6 +34,7 @@ const ISSUER: ZkIssuerPublicKey = ZkIssuerPublicKey {
     modeled_pointer
 )]
 #[kani::stub(ZkPersonaCredentialEvidenceRawPublicInputs::status_feed, modeled_feed)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn prepared_status_requires_the_signed_pointer_and_exact_authenticated_feed() {
     let lane = if kani::any() {
         ZkCredentialHashAlgorithm::Sha256
@@ -177,3 +178,6 @@ fn modeled_feed(
     assert_eq!(inputs.as_bytes()[0], 0);
     Ok(baseline_feed())
 }
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;

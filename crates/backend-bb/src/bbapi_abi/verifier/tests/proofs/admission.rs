@@ -62,6 +62,7 @@ enum Fault {
 #[kani::stub(<Decoded as core::ops::Drop>::drop, drop_decoded)]
 #[kani::stub(ZkSessionBinding::decode_and_validate, model_binding)]
 #[kani::stub(Command::try_new, model_compact_command)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn compact_admission_preserves_authorized_input() {
     check_compact().expect("fixtures meet the modeled admission contracts");
 }
@@ -179,6 +180,7 @@ fn check_compact() -> Result<(), ZkError> {
     model_raw_input
 )]
 #[kani::stub(Command::try_new_raw_common_credential_root, model_raw_command)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn common_root_admission_preserves_raw_input() {
     check_raw().expect("fixtures meet the modeled admission contracts");
 }
@@ -368,3 +370,6 @@ fn model_capabilities(_: ZkCircuitRef) -> Result<ZkCircuitCapabilities, ZkError>
         semantic_guarantees: &[],
     })
 }
+
+#[path = "../../../tests/zeroize_model.rs"]
+mod zeroize_model;

@@ -175,6 +175,7 @@ fn valid_source() -> RawProofSource {
 
 #[kani::proof]
 #[kani::unwind(12)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn common_root_generated_raw_fields_preserve_the_original_payload() {
     const MAX_MODEL_PAYLOAD: usize = 8;
     let payload: [u8; MAX_MODEL_PAYLOAD] = kani::any();
@@ -213,3 +214,6 @@ fn common_root_generated_raw_fields_preserve_the_original_payload() {
     kani::cover!(count == 0);
     kani::cover!(count == MAX_MODEL_PAYLOAD);
 }
+
+#[path = "../../tests/zeroize_model.rs"]
+mod zeroize_model;

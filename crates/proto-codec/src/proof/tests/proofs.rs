@@ -155,6 +155,7 @@ const SENTINEL: u8 = 0xa5;
 
 #[kani::proof]
 #[kani::unwind(14)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn exact_package_generated_proof_field_keeps_the_original_payload() {
     let payload: [u8; PAYLOAD_BOUND] = kani::any();
     let length: u8 = kani::any();
@@ -182,6 +183,7 @@ fn exact_package_generated_proof_field_keeps_the_original_payload() {
 
 #[kani::proof]
 #[kani::unwind(7)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn exact_package_generated_nested_inputs_keep_the_original_payload() {
     let payload: [u8; 2] = kani::any();
     let mut wire = pb::ZkProofPackage::default();
@@ -216,3 +218,6 @@ fn merge_payload(wire: &mut impl Message, number: u32, frame: &[u8]) {
     assert!(core::ptr::eq(rest, &frame[frame.len() - 1..]));
     assert_eq!(rest, &[SENTINEL]);
 }
+
+#[path = "../../tests/zeroize_model.rs"]
+mod zeroize_model;

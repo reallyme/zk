@@ -67,6 +67,7 @@ fn prepared_claims_require_exact_issuer_and_lane() {
 
 #[kani::proof]
 #[kani::unwind(66)]
+#[kani::stub(zeroize::optimization_barrier, zeroize_model::optimization_barrier)]
 fn prepared_opening_preserves_ordered_fields() {
     const MAX_VALUE: usize = 64;
     const DEPTH: usize = 6;
@@ -157,3 +158,6 @@ fn opening_field_conversion_requires_exact_width() {
     kani::cover!(!salt && length == 32);
     kani::cover!(!salt && length == payload.len());
 }
+
+#[path = "../../tests/zeroize_model.rs"]
+mod zeroize_model;
