@@ -114,7 +114,7 @@ Repository development, package preflight, and publication use the pinned Rust
 separate CI job tests each of the five approved public crates at that minimum
 supported version.
 
-ZK uses Release Readiness 0.9.12 for public CI, the CLA check, and coordinated
+ZK uses Release Readiness 0.9.13 for public CI, the CLA check, and coordinated
 Rust and Swift releases. Both ecosystems use one release version and one full
 source SHA. The policy, Rust, protobuf, and bounded fuzz lanes feed the `Required
 CI` check. A successful run on the exact commit supplies the CI receipt for both

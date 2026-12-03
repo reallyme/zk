@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
+          ref: 6586332b039ac6ca9723bc09bfc3003359132a6f # v0.9.13
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
@@ -185,7 +185,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d # v0.9.12
+          ref: 6586332b039ac6ca9723bc09bfc3003359132a6f # v0.9.13
           path: .release-readiness
           persist-credentials: false
 

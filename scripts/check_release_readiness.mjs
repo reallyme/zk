@@ -22,7 +22,7 @@ const coreUrl = usesExternalCore
 const { createReleaseReadinessContext } = await import(coreUrl);
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const releaseReadinessVersion = "0.9.12";
+const releaseReadinessVersion = "0.9.13";
 
 const supportedArguments = new Set([
   "--generated-freshness",

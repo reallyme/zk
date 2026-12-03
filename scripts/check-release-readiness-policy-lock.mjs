@@ -21,7 +21,7 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const SEMVER_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 const RELATIVE_PATH_PATTERN = /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/u;
 const EXPECTED_SCHEMA_VERSION = 1;
-const EXPECTED_RELEASE_READINESS_VERSION = "0.9.12";
+const EXPECTED_RELEASE_READINESS_VERSION = "0.9.13";
 
 const TOP_LEVEL_KEYS = Object.freeze([
   "hashedFiles",

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "releaseReadinessVersion": "0.9.12",
+  "releaseReadinessVersion": "0.9.13",
   "hashedFiles": [
     {
       "path": "scripts/check_release_readiness.mjs",
       "role": "consumer release-readiness policy declaration",
-      "sha256": "012b4c820938b805c0af802d7037274e585d2d33aee0079d8adf46fb6de83687"
+      "sha256": "3938e9a4ac9c66a78966607c968901450ddcec900cfd4161479aab4829cffc0b"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",
@@ -20,12 +20,12 @@
     {
       "path": "scripts/check-release-readiness-policy-lock.mjs",
       "role": "reviewed policy lock verifier",
-      "sha256": "ff463201267df6d6ea22783e4f7d568d60eeb7de522f9582e77f6394f5b9c91f"
+      "sha256": "660a7316ae4f841633b2eb6c93fc223696afec67d822f47b0dbae9a68bc06c9b"
     },
     {
       "path": "scripts/check-release-readiness-policy-lock.test.mjs",
       "role": "reviewed policy lock verifier tests",
-      "sha256": "257bfd109fefa05b2783fa58d7811c24493412790d50f24b0bd292ac71edd6ae"
+      "sha256": "d00fc54820b27acbd79db8b5723e2e2063c0ad7211cd1930a9622dee4c4f7d1d"
     },
     {
       "path": "scripts/check_release_readiness.test.mjs",
@@ -74,8 +74,8 @@
     },
     {
       "path": "scripts/release-readiness/core.mjs",
-      "role": "Release Readiness 0.9.12 core at upstream commit 6846528ed9ada3f1d2a0d34004b01e9a8dcf053d",
-      "sha256": "9dedc519becfd603a797bd97d892fac35b0f74f7bcec8aa9b910a325f2fa8850"
+      "role": "Release Readiness 0.9.13 core at upstream commit 6586332b039ac6ca9723bc09bfc3003359132a6f",
+      "sha256": "bea4bb7a69d4f61536c80a12c7ff7abda7f64613610b946707346b4ae3fa8191"
     },
     {
       "path": "scripts/check-generated-protos.sh",
@@ -95,12 +95,12 @@
     {
       "path": ".github/workflows/sealed-release-attestation-policy.yml",
       "role": "release policy workflow",
-      "sha256": "49a911140d176d5d642ee5ec364c1eeaad1bf09c17e38424b2aba21a74a9d061"
+      "sha256": "bc898a083d2d232d3a1deff0f51603807cf21e0caefbb7a7901e3cde155af325"
     },
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "1d3182d152e05c0297989419f83f7764cac142165ea52c4cfee141a8a8ff4ef5"
+      "sha256": "1970c363dbdf3cd45576495670c118581ff743f0ebd92bfb71aac6f076a5eb5f"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
@@ -110,12 +110,12 @@
     {
       "path": ".github/workflows/swift-package-preflight.yml",
       "role": "Swift binary package preflight workflow",
-      "sha256": "54190be77969f2a868e9c7f3b0d8fbc1e52366f16c39d9ccb43fa697f5ff4ec5"
+      "sha256": "39d618897b3bf7392364941334435c9fc2cdd7bb5f62a36867f95813b9d159f1"
     },
     {
       "path": ".github/workflows/swift-package-release.yml",
       "role": "Swift binary package release workflow",
-      "sha256": "82728cab01fce20f8c44bb63ecd8acd68e76fc784f69f9154d7b778a70b8b0a2"
+      "sha256": "f6d073065064e5b4bda236203943457c706f8dc6be78c70802fdb6604e03143a"
     },
     {
       "path": "scripts/test-modern-soundness-regressions.sh",
@@ -285,7 +285,7 @@
     {
       "path": ".github/workflows/crates-release.yml",
       "role": "reviewed crate publication workflow",
-      "sha256": "89ba32e157bc95f0684706fb1486622079967bbed87a3b5558174d082ce2f1fa"
+      "sha256": "e314a613eb1159f0ee292b8f47e45866e8e827bbb7291a0e7fd6232d0af36a51"
     },
     {
       "path": "scripts/publish_github_release.mjs",
@@ -395,7 +395,7 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "role": "pinned release-readiness policy lane",
-      "sha256": "e53687a1ee31ab6a36d0e6871b63ddec3b1dd60ee1bf80f98283570a641f0a0b"
+      "sha256": "10210fcd0dd5d40325cd8a40f7316e376e7975177e9846787ca07a9c98c075e1"
     },
     {
       "path": ".github/workflows/fuzz-ci.yml",
@@ -1239,7 +1239,7 @@
       "contains": [
         "RELEASE_READINESS_CORE_URL",
         "assertReallyMeReleasePackagePolicy",
-        "releaseReadinessVersion = \"0.9.12\"",
+        "releaseReadinessVersion = \"0.9.13\"",
         "scripts/check-release-readiness-policy-lock.mjs",
         "scripts/check-platform-facade-pins.mjs",
         "scripts/check-platform-facade-pins.test.mjs",
@@ -1311,7 +1311,7 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "contains": [
-        "6846528ed9ada3f1d2a0d34004b01e9a8dcf053d",
+        "6586332b039ac6ca9723bc09bfc3003359132a6f",
         "node .release-readiness/scripts/run-consumer-check.mjs",
         "verified_sha:"
       ]
