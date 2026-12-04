@@ -374,9 +374,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.12.0"
+version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95e45cf2980b2d467be49a9ed942c9179b701063a7ca3d037de7ee9bd67f8d66"
+checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
 dependencies = [
  "find-msvc-tools",
  "shlex",
@@ -637,9 +637,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
 name = "flate2"
@@ -1302,9 +1302,9 @@ dependencies = [
 
 [[package]]
 name = "reallyme-crypto-core"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7af04c74fdf3a5b56799028045aa536410d36f23bc9a964d707a42d161d1f55b"
+checksum = "81c2f8d0e54b51fe2e7ae534bce6a973b6dfd98b6c81c6c95c1cf2eba981926a"
 dependencies = [
  "cpufeatures",
  "reallyme-crypto-proto",
@@ -1313,9 +1313,9 @@ dependencies = [
 
 [[package]]
 name = "reallyme-crypto-csprng"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a295c1360f971bbb5d1198d01417cad05190b7a69fc82fef6cab44552439a65"
+checksum = "cc0150bc1e6946a794ae3d3eeb1a0903392f2602dd80ef7739ecb4e55bf78040"
 dependencies = [
  "getrandom 0.4.3",
  "reallyme-crypto-core",
@@ -1326,9 +1326,9 @@ dependencies = [
 
 [[package]]
 name = "reallyme-crypto-hkdf"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b3e0d673c966421226fd729677e822d3bdc11013c12fa7df5f7fa0219fd20b3"
+checksum = "ba3bee2943450136e8300be4d661fa90deca336564a6ad452924de65727c5d97"
 dependencies = [
  "hkdf",
  "hybrid-array",
@@ -1339,9 +1339,9 @@ dependencies = [
 
 [[package]]
 name = "reallyme-crypto-p256"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d9d78fe3d102697a6384c034ff9aa20f240eb84d063d8234a61b30fd7d529305"
+checksum = "d3284195a33cda449176b771e59582aeec1047bf8a44f668ac312b8dab0ce176"
 dependencies = [
  "ecdsa",
  "getrandom 0.4.3",
@@ -1355,9 +1355,9 @@ dependencies = [
 
 [[package]]
 name = "reallyme-crypto-poseidon2"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49ab8b9d2900aeeb4d496c003537e283a3efdb6a22168a4c4753871f9c0faf97"
+checksum = "b9e11e580d8be4a7525d1150c9e026e43ed2b1736e89c3cbbc736898852dfd64"
 dependencies = [
  "ark-bn254",
  "ark-ff",
@@ -1369,18 +1369,18 @@ dependencies = [
 
 [[package]]
 name = "reallyme-crypto-proto"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb1715181945e2045e40416d1a329e2fee3cf5eb9ec4a7fd455f8e91ed45d241"
+checksum = "b2cb39c47d27d7bd35a5469c2591be2d99959d831c57b19add36f62ded870884"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "reallyme-crypto-sha2-256"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36d64c5f19cbdd5970daf1c3e3d0868ad5cd5a9e7a58b77f7c129f5f497be96a"
+checksum = "f7a49b9166c5cf4ba00a9cf8c6e9e953089314de1daf9f6e85f11e58222ac6ef"
 dependencies = [
  "reallyme-crypto-proto",
  "sha2",
@@ -1389,7 +1389,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-api"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "reallyme-crypto-core",
  "reallyme-crypto-csprng",
@@ -1421,7 +1421,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-artifacts"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "reallyme-crypto-sha2-256",
  "reallyme-zk-api",
@@ -1430,7 +1430,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-backend-bb"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64",
  "cc",
@@ -1545,7 +1545,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-proto"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64",
  "reallyme-buffa",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "reallyme-zk-proto-codec"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "reallyme-buffa",
  "reallyme-crypto-core",

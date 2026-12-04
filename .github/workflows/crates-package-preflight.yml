@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 6586332b039ac6ca9723bc09bfc3003359132a6f # v0.9.13
+          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
@@ -68,14 +68,14 @@ jobs:
       - name: Install pinned Buf for public schema compatibility
         uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
         with:
-          version: 1.75.0
+          version: 1.76.0
           github_token: ${{ github.token }}
 
       - name: Check pinned public protobuf baseline
         run: scripts/check-proto-breaking.sh
 
       - name: Install dependency maintenance tools
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-audit@0.23.0,cargo-outdated@0.20.0
 
@@ -140,7 +140,7 @@ jobs:
           node-version: "26"
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-audit@0.23.0
 
@@ -154,7 +154,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 6586332b039ac6ca9723bc09bfc3003359132a6f # v0.9.13
+          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
           path: .release-readiness
           persist-credentials: false
 
@@ -183,7 +183,7 @@ jobs:
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Install pinned Rust API compatibility checker
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-semver-checks@0.52.0
 

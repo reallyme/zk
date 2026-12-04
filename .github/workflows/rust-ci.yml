@@ -153,9 +153,9 @@ jobs:
           workspaces: zk
 
       - name: Install Rust CI tools
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
-          tool: cargo-nextest@0.9.152,cargo-deny@0.22.2,cargo-audit@0.23.0,ripgrep@16.0.0
+          tool: cargo-nextest@0.9.152,cargo-deny@0.22.3,cargo-audit@0.23.0,ripgrep@16.0.0
 
       - name: Install Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -308,7 +308,7 @@ jobs:
           cache-bin: false
 
       - name: Install nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest@0.9.152
 
@@ -367,9 +367,9 @@ jobs:
           cache-bin: false
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
-          tool: cargo-deny@0.22.2
+          tool: cargo-deny@0.22.3
           fallback: none
 
       - name: Review release dependencies
@@ -480,7 +480,7 @@ jobs:
           cache-bin: false
 
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-semver-checks@0.52.0
 
@@ -553,7 +553,7 @@ jobs:
           cache-bin: false
 
       - name: Install cargo-mutants
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-mutants@27.1.0
 

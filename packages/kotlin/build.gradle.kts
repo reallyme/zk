@@ -22,7 +22,7 @@ plugins {
 }
 
 group = "me.really"
-version = "0.4.1"
+version = "0.4.2"
 
 if (providers.gradleProperty("reallymeZkCentralStaging").isPresent) {
     apply(from = "gradle/central-publication.gradle.kts")

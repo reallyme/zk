@@ -1,11 +1,16 @@
 {
   "schemaVersion": 1,
-  "releaseReadinessVersion": "0.9.13",
+  "releaseReadinessVersion": "0.9.14",
   "hashedFiles": [
     {
       "path": "scripts/check_release_readiness.mjs",
       "role": "consumer release-readiness policy declaration",
-      "sha256": "3938e9a4ac9c66a78966607c968901450ddcec900cfd4161479aab4829cffc0b"
+      "sha256": "af605fee580053e0ad145ce893775d885b0b0605efc05331f98ff59f736b5ae3"
+    },
+    {
+      "path": ".github/dependency-maintenance.json",
+      "role": "ReallyMe Cargo dependency exceptions",
+      "sha256": "33ea4e95c6efe75c9c4a7d6871d9efc6257382ccddbf7e1f895253133102cbf8"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",
@@ -20,12 +25,12 @@
     {
       "path": "scripts/check-release-readiness-policy-lock.mjs",
       "role": "reviewed policy lock verifier",
-      "sha256": "660a7316ae4f841633b2eb6c93fc223696afec67d822f47b0dbae9a68bc06c9b"
+      "sha256": "f6d1321dc2313e9e601f020045386c88aa971588fdcfd4da90ba04f90b4fc672"
     },
     {
       "path": "scripts/check-release-readiness-policy-lock.test.mjs",
       "role": "reviewed policy lock verifier tests",
-      "sha256": "d00fc54820b27acbd79db8b5723e2e2063c0ad7211cd1930a9622dee4c4f7d1d"
+      "sha256": "7d6357255d76f5eb3380119d757f7b13fac723c353197d7d82effb1a990acfba"
     },
     {
       "path": "scripts/check_release_readiness.test.mjs",
@@ -74,8 +79,8 @@
     },
     {
       "path": "scripts/release-readiness/core.mjs",
-      "role": "Release Readiness 0.9.13 core at upstream commit 6586332b039ac6ca9723bc09bfc3003359132a6f",
-      "sha256": "bea4bb7a69d4f61536c80a12c7ff7abda7f64613610b946707346b4ae3fa8191"
+      "role": "Release Readiness 0.9.14 core at upstream commit 79dd0b7bb73eecaa654648434b39d74eb6f150fd",
+      "sha256": "f6a40ec37f97031512d4672d24bfa2f5169b2529f44f203b3fda8a59bee3f717"
     },
     {
       "path": "scripts/check-generated-protos.sh",
@@ -85,7 +90,7 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "b76d99788c4ac020743a2c30776d3c4957bd9711a7ab5ff00e3739bf0f191c28"
+      "sha256": "1faf5050e41f7baf1c2f0862147e611ab95af4fffbf21a4f93112e41cd31c5ea"
     },
     {
       "path": ".github/workflows/fuzz.yml",
@@ -95,27 +100,27 @@
     {
       "path": ".github/workflows/sealed-release-attestation-policy.yml",
       "role": "release policy workflow",
-      "sha256": "bc898a083d2d232d3a1deff0f51603807cf21e0caefbb7a7901e3cde155af325"
+      "sha256": "030ded9c2958889379127fc91fcb6afa6bc50846f1ce90dadb4094de6812bf07"
     },
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "1970c363dbdf3cd45576495670c118581ff743f0ebd92bfb71aac6f076a5eb5f"
+      "sha256": "dfc599718e4ff03e1fdeded71d87448098d99193690f5d20a024707e852b4b98"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
       "role": "generated-freshness workflow",
-      "sha256": "598fa65c9069a86ecf208c17f51a7ea164e9833c427c56ce62b10221a73b10ab"
+      "sha256": "7330daf7b486b3cc9aed3c2f881c40d47cd47c29d947f588954560843dfe70f1"
     },
     {
       "path": ".github/workflows/swift-package-preflight.yml",
       "role": "Swift binary package preflight workflow",
-      "sha256": "39d618897b3bf7392364941334435c9fc2cdd7bb5f62a36867f95813b9d159f1"
+      "sha256": "f5f593eea0fe184e667a21c752227ecc2caf4720dc62a96e12b9998af3910e72"
     },
     {
       "path": ".github/workflows/swift-package-release.yml",
       "role": "Swift binary package release workflow",
-      "sha256": "f6d073065064e5b4bda236203943457c706f8dc6be78c70802fdb6604e03143a"
+      "sha256": "0bf9d8a801e1f236471026f90f463e9b30a65d497cc55d15e25b0115a2eaaf3d"
     },
     {
       "path": "scripts/test-modern-soundness-regressions.sh",
@@ -175,7 +180,7 @@
     {
       "path": "scripts/release-artifact-cache.test.mjs",
       "role": "artifact admission and authenticated transport tests",
-      "sha256": "5a1ed4652fb75af7a8298d9ec2e4d2f8466afcabb49be877ddcfb15912d7421a"
+      "sha256": "18ed44ee0a12b3ae9d80a9d311638ceaccf7a1bf20fd9d7164af75ba0f959a7d"
     },
     {
       "path": "scripts/check-platform-ffi-symbols.sh",
@@ -255,12 +260,12 @@
     {
       "path": "scripts/release-artifact-manifest.mjs",
       "role": "runtime artifact identities and canonical build paths",
-      "sha256": "ac700d8d7b84cf1118c670f263ea679fa1855bc81fa9f5f65664e9fa6e9c65df"
+      "sha256": "927fa4a916b3bd1896ab38256c4b3d466fb08e3747336c9725e81bf24e4ea196"
     },
     {
       "path": "scripts/release-artifact-manifest.test.mjs",
       "role": "canonical artifact key and output path regressions",
-      "sha256": "f28dca1d207c9ffeb4bad56b189bd410dc369a4382b556308ab1d11c14ac892d"
+      "sha256": "db559809e2eefa0d8f9f77ac67a60c3f8428be5edc2b9b26047cfd3f6c1ba74d"
     },
     {
       "path": "scripts/build_apple_platform_ffi_xcframework.sh",
@@ -285,7 +290,7 @@
     {
       "path": ".github/workflows/crates-release.yml",
       "role": "reviewed crate publication workflow",
-      "sha256": "e314a613eb1159f0ee292b8f47e45866e8e827bbb7291a0e7fd6232d0af36a51"
+      "sha256": "c771aa7b30109dd3e8f92304c715fe024a6fb0dc5047ce4a3caf24f8ae15f023"
     },
     {
       "path": "scripts/publish_github_release.mjs",
@@ -395,7 +400,7 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "role": "pinned release-readiness policy lane",
-      "sha256": "10210fcd0dd5d40325cd8a40f7316e376e7975177e9846787ca07a9c98c075e1"
+      "sha256": "5702f5403fd45c13fba77babde273d13742fbc04d5b8015ef7edff85d3aaf74d"
     },
     {
       "path": ".github/workflows/fuzz-ci.yml",
@@ -485,7 +490,7 @@
     {
       "path": "scripts/generate-zk-platform-protos.sh",
       "role": "pinned runtime and release protobuf generation",
-      "sha256": "054c69e86b7057bdc2890df41d87b8df6389767ff8f16e83c02032335af427ee"
+      "sha256": "2411cef9998c281645e2a04b6857560250b80d94613609b65f4d18aa2f93b090"
     },
     {
       "path": "crates/release-process/src/release_evidence/error.rs",
@@ -775,12 +780,12 @@
     {
       "path": "packages/kotlin/android-native/build.gradle.kts",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "7135f7c57d48e2831023750dcc109be3109e3c96e5033e726a6d99522b74726d"
+      "sha256": "2f77dcb3f179b0da5c084352996912299c791dd5df654801de58b90710ac7af1"
     },
     {
       "path": "packages/kotlin/demo-android/build.gradle.kts",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "9ca792666fe0768f128fbabf9e7b413e9de49416a0a2fa02ffdf19aebfbcad15"
+      "sha256": "b5c5b0298141f08e5ac6284770d076f69c027b5835bc010be632ee50a1e2c8a8"
     },
     {
       "path": "packages/kotlin/demo-android/src/main/kotlin/me/really/zk/demo/android/AndroidDemoCommonCredentialRootAssets.kt",
@@ -950,7 +955,7 @@
     {
       "path": "packages/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb",
       "role": "current Apple native build receipt",
-      "sha256": "faadfaedf4d39db81a250c04e98c41c474ab5c7ec031ff890d8608649bfa33e2"
+      "sha256": "9384bc905a54a1030a2ce9db25e8f854d06b0be62cdb4fa0cde6f81bbee253fd"
     },
     {
       "path": "scripts/check-provider-manifest.mjs",
@@ -1115,7 +1120,7 @@
     {
       "path": "packages/kotlin/build.gradle.kts",
       "role": "canonical platform contract implementation",
-      "sha256": "367b721b53d9ab5a7351e5511191ec7d68bf6966a6456f4d0b3f055b979a48b7"
+      "sha256": "e0fcb8b318fc00771e81896ef2f05735e727620fc60924466ac44ab741ffd3df"
     },
     {
       "path": "crates/proto-codec/src/platform_abi.rs",
@@ -1239,7 +1244,7 @@
       "contains": [
         "RELEASE_READINESS_CORE_URL",
         "assertReallyMeReleasePackagePolicy",
-        "releaseReadinessVersion = \"0.9.13\"",
+        "releaseReadinessVersion = \"0.9.14\"",
         "scripts/check-release-readiness-policy-lock.mjs",
         "scripts/check-platform-facade-pins.mjs",
         "scripts/check-platform-facade-pins.test.mjs",
@@ -1311,7 +1316,7 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "contains": [
-        "6586332b039ac6ca9723bc09bfc3003359132a6f",
+        "79dd0b7bb73eecaa654648434b39d74eb6f150fd",
         "node .release-readiness/scripts/run-consumer-check.mjs",
         "verified_sha:"
       ]

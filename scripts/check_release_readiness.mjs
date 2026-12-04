@@ -22,7 +22,7 @@ const coreUrl = usesExternalCore
 const { createReleaseReadinessContext } = await import(coreUrl);
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const releaseReadinessVersion = "0.9.13";
+const releaseReadinessVersion = "0.9.14";
 
 const supportedArguments = new Set([
   "--generated-freshness",
@@ -598,9 +598,9 @@ readiness.assertTextPolicy({
         'expect_used = "deny"',
         'panic = "deny"',
         'base64 = { version = "0.23.1"',
-        'buffa = { package = "reallyme-buffa", version = "=0.1.3"',
+        'buffa = { package = "reallyme-buffa", version = "^0.1.3"',
         'p256 = { version = "0.14.0"',
-        'reallyme-codec = { version = "0.4.7"',
+        'reallyme-codec = { version = "^0.4.7"',
         'rust-version = "1.100"',
         'sha2 = "0.11.2"',
       ],

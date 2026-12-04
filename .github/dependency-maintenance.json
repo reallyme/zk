@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "exceptions": [],
+  "cargoCaretExceptions": [
+    {
+      "path": "crates/backend-bb/Cargo.toml",
+      "table": ["dev-dependencies"],
+      "dependency": "reallyme-zk-noir-witness-core",
+      "package": "reallyme-zk-noir-witness-core",
+      "requirement": null,
+      "reason": "Cargo omits the versionless private witness test dependency from the published backend manifest.",
+      "expires": "2027-03-04"
+    }
+  ]
+}

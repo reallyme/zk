@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+- Update the Rust crates and native SDKs to ReallyMe Crypto `0.5.2`.
+- Adopt Release Readiness `0.9.14` and declare ReallyMe Cargo dependencies with
+  explicit caret requirements. Cargo lockfiles record exact resolved versions.
+
 ## 0.4.1
 
 - Fix compilation of the lineage restoration proof harness by checking subject

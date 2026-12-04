@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 6586332b039ac6ca9723bc09bfc3003359132a6f # v0.9.13
+          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
@@ -65,7 +65,7 @@ jobs:
           node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
 
       - name: Install dependency maintenance tools
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-audit@0.23.0,cargo-outdated@0.20.0
 
@@ -124,7 +124,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 6586332b039ac6ca9723bc09bfc3003359132a6f # v0.9.13
+          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
           path: .release-readiness
           persist-credentials: false
       - name: Build schema-owned release evidence codec
