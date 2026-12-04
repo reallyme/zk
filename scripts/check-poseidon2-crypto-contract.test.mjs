@@ -9,9 +9,11 @@ import test from "node:test";
 test("poseidon2 crypto contract uses the published crates.io package", () => {
   const script = readFileSync("scripts/check-poseidon2-crypto-contract.sh", "utf8");
   const manifest = readFileSync("Cargo.toml", "utf8");
-  const cryptoVersion = manifest.match(/crypto-core = \{ package = "reallyme-crypto-core", version = "([0-9]+[.][0-9]+[.][0-9]+)"/u)?.[1];
-
-  assert.ok(cryptoVersion, "workspace crypto minimum version must be declared");
+  assert.match(
+    manifest,
+    /^crypto-poseidon2 = \{ package = "reallyme-crypto-poseidon2", version = "\^[0-9]+[.][0-9]+[.][0-9]+"/mu,
+    "workspace Poseidon2 dependency must declare a caret requirement",
+  );
 
   assert.match(script, /crypto_poseidon2_package="reallyme-crypto-poseidon2"/u);
   assert.match(script, /crypto_poseidon2_version="\$\(python3 - "\$\{repo_root\}\/Cargo[.]lock"/u);
