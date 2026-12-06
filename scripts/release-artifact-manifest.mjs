@@ -12,8 +12,8 @@ export const mirrorRoot = resolve(process.env.REALLYME_ZK_R2_MIRROR_ROOT ?? join
 export const artifacts = [
   {
     path: "swiftpm/ReallyMeZKPlatformFFI.xcframework.zip",
-    remotePath: "swift/545dbafb8121f153a49dd206694e7d2f1faf2fc983b89aa484e89ef358a2285a/ReallyMeZKPlatformFFI.xcframework.zip",
-    sha256: "545dbafb8121f153a49dd206694e7d2f1faf2fc983b89aa484e89ef358a2285a",
+    remotePath: "swift/fa8a1e4c9d3e477c9f6b74cafbbc2b5348f3eb391280c2b5fe1387b09464291c/ReallyMeZKPlatformFFI.xcframework.zip",
+    sha256: "fa8a1e4c9d3e477c9f6b74cafbbc2b5348f3eb391280c2b5fe1387b09464291c",
     distribution: true,
     label: "SwiftPM binary target XCFramework",
   },
@@ -47,7 +47,7 @@ export const artifacts = [
   },
   {
     path: "android-platform-jni/arm64-v8a/libreallyme_zk_platform_jni.so",
-    sha256: "a475692775c968ee5c4c15052711f33ba042a72610a120a2a447919c6a354b53",
+    sha256: "e7512760f67c14e6412ebcd2939f53eaff1eab950d5c94a08908b1af7a3ddf66",
     distribution: false,
     label: "Android JNI library before AAR packaging",
   },

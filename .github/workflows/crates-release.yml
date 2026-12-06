@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
+          ref: a7af720ced150139e99c8655d160c89c25ee6fdc # v0.9.17
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
@@ -133,7 +133,17 @@ jobs:
           artifact-ids: ${{ needs.verify-preflight.outputs.package_artifact_ids }}
           github-token: ${{ github.token }}
           digest-mismatch: error
-          path: release-inputs
+          path: reviewed-crates
+          merge-multiple: true
+
+      - name: Download reviewed package attestation
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ needs.verify-preflight.outputs.reviewed_preflight_run_id }}
+          name: reallyme-zk-crates-preflight-${{ needs.verify-preflight.outputs.release_version }}-${{ needs.verify-preflight.outputs.release_sha }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: release-attestation
 
       - name: Admit reviewed package paths
         env:
@@ -145,8 +155,7 @@ jobs:
             echo "::error::The reviewed preflight changed during candidate verification"
             exit 1
           fi
-          mv -- "release-inputs/reallyme-zk-crates-preflight-${RELEASE_VERSION}-${RELEASE_SHA}" release-attestation
-          mv -- "release-inputs/reallyme-zk-crate-archives-${RELEASE_VERSION}-${RELEASE_SHA}" reviewed-crates
+          test -s release-attestation/crates-preflight.json
 
       - name: Revalidate current main immediately before publication
         run: node scripts/verify_release_source.mjs
@@ -185,7 +194,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
+          ref: a7af720ced150139e99c8655d160c89c25ee6fdc # v0.9.17
           path: .release-readiness
           persist-credentials: false
 

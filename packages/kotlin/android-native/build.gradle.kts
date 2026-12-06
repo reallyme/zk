@@ -66,9 +66,9 @@ val publishedAndroidReleaseAar =
     }
 val symbolCheckScript = rootProject.layout.projectDirectory.file("../../scripts/check-platform-ffi-symbols.sh")
 val freshnessCheckScript = rootProject.layout.projectDirectory.file("../../scripts/check-android-platform-jni-freshness.sh")
-val expectedAndroidJniSha256 = "a475692775c968ee5c4c15052711f33ba042a72610a120a2a447919c6a354b53"
+val expectedAndroidJniSha256 = "e7512760f67c14e6412ebcd2939f53eaff1eab950d5c94a08908b1af7a3ddf66"
 val expectedAndroidCppSha256 = "7466ed097631a564ed6bff0b47768caa76bf03270d2047b5a65c03f497b824df"
-val expectedAndroidAarJniSha256 = "a475692775c968ee5c4c15052711f33ba042a72610a120a2a447919c6a354b53"
+val expectedAndroidAarJniSha256 = "e7512760f67c14e6412ebcd2939f53eaff1eab950d5c94a08908b1af7a3ddf66"
 val expectedAndroidAarCppSha256 = "b5d97c38a728afe28d341cda3369f512d35eaf9c680c1b0563cd6a63e395230f"
 val androidJniAarEntryPath = "jni/arm64-v8a/libreallyme_zk_platform_jni.so"
 val androidCppAarEntryPath = "jni/arm64-v8a/libc++_shared.so"

@@ -22,7 +22,7 @@ const coreUrl = usesExternalCore
 const { createReleaseReadinessContext } = await import(coreUrl);
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const releaseReadinessVersion = "0.9.14";
+const releaseReadinessVersion = "0.9.17";
 
 const supportedArguments = new Set([
   "--generated-freshness",
@@ -597,12 +597,12 @@ readiness.assertTextPolicy({
         'unwrap_used = "deny"',
         'expect_used = "deny"',
         'panic = "deny"',
-        'base64 = { version = "0.23.1"',
+        'base64 = { version = "^0.23.1"',
         'buffa = { package = "reallyme-buffa", version = "^0.1.3"',
         'p256 = { version = "0.14.0"',
         'reallyme-codec = { version = "^0.4.7"',
         'rust-version = "1.100"',
-        'sha2 = "0.11.2"',
+        'sha2 = "^0.11.2"',
       ],
       forbidden: [
         '"crates/conformance"',
@@ -1748,7 +1748,7 @@ readiness.assertTextPolicy({
         "demo_stage_fixtures_dispatch_witness_release_prove_and_verify_through_platform_provider",
         "test demo_stage_fixtures_dispatch_witness_release_prove_and_verify_through_platform_provider ... ok",
         "repository: reallyme/ssi",
-        "ref: ce51deafded15b527dc69a47f3a7dae4f84bfd74",
+        "ref: 8bac5bb5a2241d0fa6baf884a0dbedab44518b3a",
         "repository: reallyme/openid4vci",
         "ref: 34e0759d642b2c6a43cb291d963c457d6172d991",
         "repository: reallyme/openid4vp",

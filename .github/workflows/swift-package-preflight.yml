@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
+          ref: a7af720ced150139e99c8655d160c89c25ee6fdc # v0.9.17
           path: .release-readiness
           persist-credentials: false
       - name: Install Node.js
@@ -65,7 +65,7 @@ jobs:
           node scripts/verify_sdk_release_version.mjs "$RELEASE_VERSION"
 
       - name: Install dependency maintenance tools
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
           tool: cargo-audit@0.23.0,cargo-outdated@0.20.0
 
@@ -124,7 +124,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/release-readiness
-          ref: 79dd0b7bb73eecaa654648434b39d74eb6f150fd # v0.9.14
+          ref: a7af720ced150139e99c8655d160c89c25ee6fdc # v0.9.17
           path: .release-readiness
           persist-credentials: false
       - name: Build schema-owned release evidence codec
@@ -172,6 +172,13 @@ jobs:
       - name: Test Swift package with linked binary target
         run: swift test -Xswiftc -warnings-as-errors
 
+      - name: Restore the verified distribution manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mv -- build/native/apple-platform-ffi "${RUNNER_TEMP}/verified-swift-platform-ffi"
+          git restore --source=HEAD -- Package.swift
+
       - name: Enforce repository privacy before artifact upload
         id: privacy_upload_14
         env:
@@ -180,6 +187,11 @@ jobs:
             build/swift/ReallyMeZKPlatformFFI.xcframework.checksum
             build/swift/ReallyMeZKPlatformFFI.xcframework.build.binpb
         run: python3 scripts/check-repository-privacy.py --upload-artifact
+
+      - name: Verify published Swift dependencies
+        shell: bash
+        working-directory: .
+        run: node .release-readiness/scripts/run-consumer-check.mjs --check-package-dependencies swift Package.swift
 
       - name: Verify publication privacy
         shell: bash

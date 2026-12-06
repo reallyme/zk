@@ -29,7 +29,7 @@ const writeLock = (root, lock) => {
 
 const fixtureLock = (source) => ({
   schemaVersion: 1,
-  releaseReadinessVersion: "0.9.14",
+  releaseReadinessVersion: "0.9.17",
   hashedFiles: [
     {
       path: "scripts/check_release_readiness.mjs",
@@ -40,7 +40,7 @@ const fixtureLock = (source) => ({
   requiredFragments: [
     {
       path: "scripts/check_release_readiness.mjs",
-      contains: ["reallyme-release-readiness", "v0.9.14"],
+      contains: ["reallyme-release-readiness", "v0.9.17"],
     },
   ],
 });
@@ -48,7 +48,7 @@ const fixtureLock = (source) => ({
 test("accepts reviewed release-readiness policy lock", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-readiness-policy-lock-"));
   try {
-    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.14\n";
+    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.17\n";
     writeFixtureFile(temporary, "scripts/check_release_readiness.mjs", source);
     writeLock(temporary, fixtureLock(source));
 
@@ -61,7 +61,7 @@ test("accepts reviewed release-readiness policy lock", () => {
 test("rejects drift in locked release-readiness policy source", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-readiness-policy-lock-"));
   try {
-    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.14\n";
+    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.17\n";
     writeFixtureFile(temporary, "scripts/check_release_readiness.mjs", `${source}// drift\n`);
     writeLock(temporary, fixtureLock(source));
 
@@ -79,7 +79,7 @@ test("rejects drift in locked release-readiness policy source", () => {
 test("rejects unlocked required policy fragments", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-readiness-policy-lock-"));
   try {
-    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.14\n";
+    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.17\n";
     const lock = fixtureLock(source);
     lock.requiredFragments[0].path = ".github/workflows/rust-ci.yml";
     writeFixtureFile(temporary, "scripts/check_release_readiness.mjs", source);
@@ -100,7 +100,7 @@ test("rejects unlocked required policy fragments", () => {
 test("rejects traversal paths before reading locked files", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-readiness-policy-lock-"));
   try {
-    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.14\n";
+    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.17\n";
     const lock = fixtureLock(source);
     lock.hashedFiles[0].path = "../outside.mjs";
     writeFixtureFile(temporary, "scripts/check_release_readiness.mjs", source);
@@ -120,7 +120,7 @@ test("rejects traversal paths before reading locked files", () => {
 test("rejects locked files that are symlinks", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-readiness-policy-lock-"));
   try {
-    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.14\n";
+    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.17\n";
     writeFixtureFile(temporary, "outside.mjs", source);
     mkdirSync(join(temporary, "scripts"), { recursive: true });
     symlinkSync("../outside.mjs", join(temporary, "scripts/check_release_readiness.mjs"));
@@ -140,7 +140,7 @@ test("rejects locked files that are symlinks", () => {
 test("rejects locked files below symlinked directories", () => {
   const temporary = mkdtempSync(join(tmpdir(), "zk-readiness-policy-lock-"));
   try {
-    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.14\n";
+    const source = "npm exec -- reallyme-release-readiness --policy-only\n// v0.9.17\n";
     mkdirSync(join(temporary, "real-scripts"), { recursive: true });
     writeFileSync(join(temporary, "real-scripts/check_release_readiness.mjs"), source);
     symlinkSync("real-scripts", join(temporary, "scripts"));

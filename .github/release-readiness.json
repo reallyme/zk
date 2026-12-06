@@ -70,7 +70,6 @@
       "preflight": "crates-package-preflight.yml",
       "publish": "crates-release.yml",
       "artifacts": [
-        "reallyme-zk-crates-preflight-{version}-{sha}",
         "reallyme-zk-crate-archives-{version}-{sha}"
       ]
     },

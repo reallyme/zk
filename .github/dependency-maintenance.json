@@ -1,10 +1,213 @@
 {
   "schema": 1,
-  "exceptions": [],
+  "exceptions": [
+    {
+      "kind": "crate",
+      "path": "Cargo.lock",
+      "name": "generic-array",
+      "current": "0.14.7",
+      "latest": "0.14.9",
+      "reason": "The resolved crypto-common 0.1.7 requires exactly generic-array 0.14.7.",
+      "expires": "2027-01-06"
+    },
+    {
+      "kind": "crate",
+      "path": "fuzz/Cargo.lock",
+      "name": "generic-array",
+      "current": "0.14.7",
+      "latest": "0.14.9",
+      "reason": "The resolved crypto-common 0.1.7 requires exactly generic-array 0.14.7.",
+      "expires": "2027-01-06"
+    }
+  ],
+  "rangeExceptions": [
+    {
+      "ecosystem": "npm",
+      "manifest": "packages/bbjs-provider/package.json",
+      "section": "peerDependencies",
+      "dependency": "@aztec-foundation/bb.js",
+      "requirement": "6.1.0",
+      "reason": "The adapter is qualified against the Barretenberg 6.1.0 proof format and runtime API.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "swift",
+      "manifest": "Package.swift",
+      "section": "sourceControl",
+      "dependency": "swift-protobuf",
+      "requirement": "exact:1.41.0",
+      "reason": "The published Swift runtime must match the SwiftProtobuf generator used for the bundled sources.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk",
+      "section": "dependencies",
+      "dependency": "me.really:zk-proto-codec",
+      "requirement": "0.4.2",
+      "reason": "The provider and its generated protocol bindings are packaged and validated together at the same release version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk",
+      "section": "gradle:dependencies",
+      "dependency": "me.really:zk-proto-codec",
+      "requirement": "sha256:47ec1ddab2abb42d3d29715310050c74c8629e41a1b46729ca44443afeb8bc29",
+      "reason": "The provider and its generated protocol bindings are packaged and validated together at the same release version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk",
+      "section": "dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "2.4.21",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk",
+      "section": "gradle:dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "sha256:ea9b7933d0d3d3d153262350c43d887296d8476884a8d3fc16320e25fbb55e4c",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-android",
+      "section": "dependencies",
+      "dependency": "me.really:zk",
+      "requirement": "0.4.2",
+      "reason": "The provider and its generated protocol bindings are packaged and validated together at the same release version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-android",
+      "section": "gradle:dependencies",
+      "dependency": "me.really:zk",
+      "requirement": "sha256:47ec1ddab2abb42d3d29715310050c74c8629e41a1b46729ca44443afeb8bc29",
+      "reason": "The provider and its generated protocol bindings are packaged and validated together at the same release version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-android",
+      "section": "dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "2.4.21",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-android",
+      "section": "gradle:dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "sha256:ea9b7933d0d3d3d153262350c43d887296d8476884a8d3fc16320e25fbb55e4c",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-codec",
+      "section": "dependencies",
+      "dependency": "me.really:zk-proto-generated",
+      "requirement": "0.4.2",
+      "reason": "The provider and its generated protocol bindings are packaged and validated together at the same release version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-codec",
+      "section": "gradle:dependencies",
+      "dependency": "me.really:zk-proto-generated",
+      "requirement": "sha256:47ec1ddab2abb42d3d29715310050c74c8629e41a1b46729ca44443afeb8bc29",
+      "reason": "The provider and its generated protocol bindings are packaged and validated together at the same release version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-codec",
+      "section": "dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "2.4.21",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-codec",
+      "section": "gradle:dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "sha256:ea9b7933d0d3d3d153262350c43d887296d8476884a8d3fc16320e25fbb55e4c",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-generated",
+      "section": "dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "2.4.21",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-generated",
+      "section": "gradle:dependencies",
+      "dependency": "org.jetbrains.kotlin:kotlin-stdlib",
+      "requirement": "sha256:ea9b7933d0d3d3d153262350c43d887296d8476884a8d3fc16320e25fbb55e4c",
+      "reason": "The publication declares the standard library version used by its pinned Kotlin compiler.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-generated",
+      "section": "dependencies",
+      "dependency": "com.google.protobuf:protobuf-javalite",
+      "requirement": "4.36.2",
+      "reason": "The generated protocol sources are qualified with the Protobuf lite runtimes at the pinned generator version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-generated",
+      "section": "gradle:dependencies",
+      "dependency": "com.google.protobuf:protobuf-javalite",
+      "requirement": "sha256:4866f6227d495970511d6547bc277be99697547f6fd0a04c1feb98dd9b74944e",
+      "reason": "The generated protocol sources are qualified with the Protobuf lite runtimes at the pinned generator version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-generated",
+      "section": "dependencies",
+      "dependency": "com.google.protobuf:protobuf-kotlin-lite",
+      "requirement": "4.36.2",
+      "reason": "The generated protocol sources are qualified with the Protobuf lite runtimes at the pinned generator version.",
+      "expires": "2027-03-06"
+    },
+    {
+      "ecosystem": "maven",
+      "manifest": "me.really:zk-proto-generated",
+      "section": "gradle:dependencies",
+      "dependency": "com.google.protobuf:protobuf-kotlin-lite",
+      "requirement": "sha256:4866f6227d495970511d6547bc277be99697547f6fd0a04c1feb98dd9b74944e",
+      "reason": "The generated protocol sources are qualified with the Protobuf lite runtimes at the pinned generator version.",
+      "expires": "2027-03-06"
+    }
+  ],
   "cargoCaretExceptions": [
     {
       "path": "crates/backend-bb/Cargo.toml",
-      "table": ["dev-dependencies"],
+      "table": [
+        "dev-dependencies"
+      ],
       "dependency": "reallyme-zk-noir-witness-core",
       "package": "reallyme-zk-noir-witness-core",
       "requirement": null,

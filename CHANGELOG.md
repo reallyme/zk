@@ -2,8 +2,10 @@
 
 ## 0.4.2
 
-- Update the Rust crates and native SDKs to ReallyMe Crypto `0.5.2`.
-- Adopt Release Readiness `0.9.14` and declare ReallyMe Cargo dependencies with
+- Update the Rust crates and native SDKs to ReallyMe Crypto `0.5.3`.
+- Update the linked OpenID4VP verifier harness for SSI `0.8.4`, JOSE `0.8.3`,
+  and COSE `0.5.2`.
+- Adopt Release Readiness `0.9.17` and declare public Cargo dependencies with
   explicit caret requirements. Cargo lockfiles record exact resolved versions.
 
 ## 0.4.1
