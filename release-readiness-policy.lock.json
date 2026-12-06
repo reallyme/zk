@@ -925,7 +925,7 @@
     {
       "path": "scripts/test_repository_privacy.py",
       "role": "privacy enforcement regression tests",
-      "sha256": "cea4ed5590946a55676afae317348cedb9d0c12900b4a69387d706262a10af4e"
+      "sha256": "44b8e538b17efbde04f85cf9123599355705b584921f419584005187346fd025"
     },
     {
       "path": "scripts/repository-privacy.mjs",

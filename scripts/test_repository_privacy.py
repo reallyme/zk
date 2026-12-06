@@ -404,6 +404,10 @@ class PrivacyTests(unittest.TestCase):
         self.assertTrue((self.root / "AGENTS.md").is_file())
 
     def test_artifact_uploads_require_their_matching_guard_to_succeed(self):
+        metadata_checks = {
+            "crates-package-preflight.yml": 'crates "$PUBLICATION_PATH"',
+            "swift-package-preflight.yml": "swift Package.swift",
+        }
         uploads = 0
         for path in (ROOT / ".github/workflows").iterdir():
             if path.suffix not in (".yml", ".yaml"):
@@ -418,7 +422,16 @@ class PrivacyTests(unittest.TestCase):
                     self.assertIn('node .release-readiness/scripts/repository-privacy.mjs --artifact "$PUBLICATION_PATH"', guard)
                     self.assertNotRegex(step, r"(?m)^        if:")
                     self.assertNotRegex(guard, r"(?m)^        if:")
-                    guard = steps[index - 2]
+                    guard_index = index - 2
+                    metadata = metadata_checks.get(path.name)
+                    # Release Readiness requires this read-only package check immediately before its privacy guard.
+                    if metadata is not None and (
+                        f"\n        run: node .release-readiness/scripts/run-consumer-check.mjs "
+                        f"--check-package-dependencies {metadata}\n"
+                    ) in steps[guard_index]:
+                        self.assertNotRegex(steps[guard_index], r"(?m)^        (?:if|uses|continue-on-error):")
+                        guard_index -= 1
+                    guard = steps[guard_index]
                     self.assertNotRegex(guard, r"(?m)^        if:")
                 else:
                     self.assertIn("steps.", step)
