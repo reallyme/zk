@@ -20,8 +20,8 @@ use crate::{
     issuer_status::purpose_from_proto,
 };
 
-/// Proofs covered by a status-qualified verification: the four claim stages
-/// and the issuer validity and current-status proof.
+/// Status-qualified verification covers the four claim stages and a proof of
+/// issuer-signed credential validity and current credential status.
 const STATUS_QUALIFIED_STATUS_PROOF_COUNT: usize = 1;
 const MAX_CLAIM_VALUE_BYTES: usize = 64;
 

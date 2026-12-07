@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Issuer validity and current-status evidence for a request-bound claim.
+//! Issuer-signed credential validity and current status evidence for a request-bound claim.
 //!
 //! The four-stage claim bundle and issuer-status proof share a request-scoped
 //! CREDB1 commitment. Credential acceptance requires both verified components
@@ -204,8 +204,8 @@ pub trait ZkIssuerCredentialStatusVerifier: Send + Sync {
     ) -> Result<(), ZkError>;
 }
 
-/// Injected prover for the exact issuer validity and hidden-index status
-/// circuit. Open-stack wallets depend on this trait, never on a BB backend.
+/// Injected prover for the exact circuit for issuer-signed credential validity
+/// and hidden-index status. Open-stack wallets depend on this trait, never on a BB backend.
 pub trait ZkIssuerCredentialStatusProver: Send + Sync {
     /// Prove and verify one pinned fifth stage for the active request.
     fn prove_issuer_credential_status(
@@ -216,8 +216,9 @@ pub trait ZkIssuerCredentialStatusProver: Send + Sync {
     ) -> Result<ZkIssuerCredentialStatusProof, ZkError>;
 }
 
-/// Owned, structurally complete direct/private claim with issuer validity and
-/// current-status proof. Transport adapters must admit both pieces together.
+/// Owned, structurally complete direct/private claim with a proof of
+/// issuer-signed credential validity and current credential status.
+/// Transport adapters must admit both pieces together.
 pub struct ZkStatusQualifiedClaimProofBundle {
     claim_proof_bundle: ZkClaimProofBundle,
     issuer_credential_status: ZkIssuerCredentialStatusProof,
@@ -276,7 +277,7 @@ impl ZkStatusQualifiedClaimProofBundle {
     }
 }
 
-/// Prove all four claim stages and the issuer validity/status stage as one
+/// Prove all four claim stages and the credential validity/status stage as one
 /// typed unit. A product wallet supplies witnesses from its authenticated
 /// selected record and current status opening; the backend resolves pinned
 /// artifacts. Neither proof is exposed to a presentation adapter until the

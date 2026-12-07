@@ -971,8 +971,9 @@ public final class Manifest {
 
   /**
    * <pre>
-   * Holder key exposed by a persona credential evidence proof. The private persona itself
-   * remains hidden when the proof exposes a one-time presentation key.
+   * Selects the presentation signing key exposed by a persona credential evidence proof.
+   * Public mode exposes the persona key. Private mode exposes a one-time key
+   * authorized by the hidden persona. The credential subject key stays hidden.
    * </pre>
    *
    * Protobuf enum {@code reallyme.zk.v1.ZkPersonaCredentialEvidenceMode}
@@ -81727,8 +81728,8 @@ public final class Manifest {
 
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -81737,8 +81738,8 @@ public final class Manifest {
     boolean hasExpectedIssuer();
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -81790,11 +81791,11 @@ public final class Manifest {
   }
   /**
    * <pre>
-   * Complete direct or private credential verification: the four claim proofs,
-   * the issuer validity and current-status proof, and the verifier's current
-   * issuer status list. The verifier application authenticates the status list
-   * signature, issuer, freshness, and rollback floor before supplying it here;
-   * the provider never accepts a status root from the holder's presentation.
+   * Complete direct or private credential verification combines four claim proofs
+   * with a fifth proof of issuer-signed credential validity and current status.
+   * The verifier authenticates the current credential status list, including its
+   * signature under an authorized signer for the credential issuer, freshness,
+   * and rollback floor. The status root comes from that authenticated list.
    * </pre>
    *
    * Protobuf type {@code reallyme.zk.v1.ZkStatusQualifiedClaimProofBundleVerifyOperation}
@@ -81906,8 +81907,8 @@ public final class Manifest {
     private reallyme.zk.v1.Manifest.ZkP256PublicKey expectedIssuer_;
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -81918,8 +81919,8 @@ public final class Manifest {
     }
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -81930,8 +81931,8 @@ public final class Manifest {
     }
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -81943,8 +81944,8 @@ public final class Manifest {
     }
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -81963,8 +81964,8 @@ public final class Manifest {
     }
     /**
      * <pre>
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * </pre>
      *
      * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82269,11 +82270,11 @@ public final class Manifest {
 
     /**
      * <pre>
-     * Complete direct or private credential verification: the four claim proofs,
-     * the issuer validity and current-status proof, and the verifier's current
-     * issuer status list. The verifier application authenticates the status list
-     * signature, issuer, freshness, and rollback floor before supplying it here;
-     * the provider never accepts a status root from the holder's presentation.
+     * Complete direct or private credential verification combines four claim proofs
+     * with a fifth proof of issuer-signed credential validity and current status.
+     * The verifier authenticates the current credential status list, including its
+     * signature under an authorized signer for the credential issuer, freshness,
+     * and rollback floor. The status root comes from that authenticated list.
      * </pre>
      *
      * Protobuf type {@code reallyme.zk.v1.ZkStatusQualifiedClaimProofBundleVerifyOperation}
@@ -82385,8 +82386,8 @@ public final class Manifest {
 
       /**
        * <pre>
-       * Credential issuer for which the verifier authenticated current_issuer_status.
-       * This is the credential issuer key, including when its status signer is delegated.
+       * Credential issuer key for which the verifier authenticated current_issuer_status,
+       * including when the list uses a delegated signing key.
        * </pre>
        *
        * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82397,8 +82398,8 @@ public final class Manifest {
       }
       /**
        * <pre>
-       * Credential issuer for which the verifier authenticated current_issuer_status.
-       * This is the credential issuer key, including when its status signer is delegated.
+       * Credential issuer key for which the verifier authenticated current_issuer_status,
+       * including when the list uses a delegated signing key.
        * </pre>
        *
        * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82409,8 +82410,8 @@ public final class Manifest {
       }
       /**
        * <pre>
-       * Credential issuer for which the verifier authenticated current_issuer_status.
-       * This is the credential issuer key, including when its status signer is delegated.
+       * Credential issuer key for which the verifier authenticated current_issuer_status,
+       * including when the list uses a delegated signing key.
        * </pre>
        *
        * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82422,8 +82423,8 @@ public final class Manifest {
         }
       /**
        * <pre>
-       * Credential issuer for which the verifier authenticated current_issuer_status.
-       * This is the credential issuer key, including when its status signer is delegated.
+       * Credential issuer key for which the verifier authenticated current_issuer_status,
+       * including when the list uses a delegated signing key.
        * </pre>
        *
        * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82436,8 +82437,8 @@ public final class Manifest {
       }
       /**
        * <pre>
-       * Credential issuer for which the verifier authenticated current_issuer_status.
-       * This is the credential issuer key, including when its status signer is delegated.
+       * Credential issuer key for which the verifier authenticated current_issuer_status,
+       * including when the list uses a delegated signing key.
        * </pre>
        *
        * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82449,8 +82450,8 @@ public final class Manifest {
       }
       /**
        * <pre>
-       * Credential issuer for which the verifier authenticated current_issuer_status.
-       * This is the credential issuer key, including when its status signer is delegated.
+       * Credential issuer key for which the verifier authenticated current_issuer_status,
+       * including when the list uses a delegated signing key.
        * </pre>
        *
        * <code>.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];</code>
@@ -82834,7 +82835,7 @@ public final class Manifest {
    * <pre>
    * The typed public statement established only after all five proofs, issuer
    * trust, session binding, presentation expiry, issuer-signed credential
-   * validity, and current issuer status succeed.
+   * validity, and current credential status succeed.
    * </pre>
    *
    * Protobuf type {@code reallyme.zk.v1.ZkStatusQualifiedClaimStatement}
@@ -83192,7 +83193,7 @@ public final class Manifest {
      * <pre>
      * The typed public statement established only after all five proofs, issuer
      * trust, session binding, presentation expiry, issuer-signed credential
-     * validity, and current issuer status succeed.
+     * validity, and current credential status succeed.
      * </pre>
      *
      * Protobuf type {@code reallyme.zk.v1.ZkStatusQualifiedClaimStatement}

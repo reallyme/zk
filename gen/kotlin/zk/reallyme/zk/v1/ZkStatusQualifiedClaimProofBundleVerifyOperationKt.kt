@@ -12,11 +12,11 @@ public inline fun zkStatusQualifiedClaimProofBundleVerifyOperation(block: really
   reallyme.zk.v1.ZkStatusQualifiedClaimProofBundleVerifyOperationKt.Dsl._create(reallyme.zk.v1.Manifest.ZkStatusQualifiedClaimProofBundleVerifyOperation.newBuilder()).apply { block() }._build()
 /**
  * ```
- * Complete direct or private credential verification: the four claim proofs,
- * the issuer validity and current-status proof, and the verifier's current
- * issuer status list. The verifier application authenticates the status list
- * signature, issuer, freshness, and rollback floor before supplying it here;
- * the provider never accepts a status root from the holder's presentation.
+ * Complete direct or private credential verification combines four claim proofs
+ * with a fifth proof of issuer-signed credential validity and current status.
+ * The verifier authenticates the current credential status list, including its
+ * signature under an authorized signer for the credential issuer, freshness,
+ * and rollback floor. The status root comes from that authenticated list.
  * ```
  *
  * Protobuf type `reallyme.zk.v1.ZkStatusQualifiedClaimProofBundleVerifyOperation`
@@ -93,8 +93,8 @@ public object ZkStatusQualifiedClaimProofBundleVerifyOperationKt {
 
     /**
      * ```
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * ```
      *
      * `.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];`
@@ -108,8 +108,8 @@ public object ZkStatusQualifiedClaimProofBundleVerifyOperationKt {
       }
     /**
      * ```
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * ```
      *
      * `.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];`
@@ -119,8 +119,8 @@ public object ZkStatusQualifiedClaimProofBundleVerifyOperationKt {
     }
     /**
      * ```
-     * Credential issuer for which the verifier authenticated current_issuer_status.
-     * This is the credential issuer key, including when its status signer is delegated.
+     * Credential issuer key for which the verifier authenticated current_issuer_status,
+     * including when the list uses a delegated signing key.
      * ```
      *
      * `.reallyme.zk.v1.ZkP256PublicKey expected_issuer = 3 [json_name = "expectedIssuer"];`

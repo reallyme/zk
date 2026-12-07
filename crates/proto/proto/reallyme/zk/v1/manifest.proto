@@ -101,8 +101,9 @@ enum ZkClaimProofBundleKind {
   ZK_CLAIM_PROOF_BUNDLE_KIND_PRIVATE_PERSONA_CLAIM_V1 = 2;
 }
 
-// Holder key exposed by a persona credential evidence proof. The private persona itself
-// remains hidden when the proof exposes a one-time presentation key.
+// Selects the presentation signing key exposed by a persona credential evidence proof.
+// Public mode exposes the persona key. Private mode exposes a one-time key
+// authorized by the hidden persona. The credential subject key stays hidden.
 enum ZkPersonaCredentialEvidenceMode {
   ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_UNSPECIFIED = 0;
   ZK_PERSONA_CREDENTIAL_EVIDENCE_MODE_PUBLIC_PERSONA_V1 = 1;
@@ -1432,16 +1433,16 @@ message ZkProviderOperationRequest {
   }
 }
 
-// Complete direct or private credential verification: the four claim proofs,
-// the issuer validity and current-status proof, and the verifier's current
-// issuer status list. The verifier application authenticates the status list
-// signature, issuer, freshness, and rollback floor before supplying it here;
-// the provider never accepts a status root from the holder's presentation.
+// Complete direct or private credential verification combines four claim proofs
+// with a fifth proof of issuer-signed credential validity and current status.
+// The verifier authenticates the current credential status list, including its
+// signature under an authorized signer for the credential issuer, freshness,
+// and rollback floor. The status root comes from that authenticated list.
 message ZkStatusQualifiedClaimProofBundleVerifyOperation {
   ZkStatusQualifiedClaimProofBundle status_qualified_claim_proof_bundle = 1;
   ZkSessionBinding expected_binding = 2;
-  // Credential issuer for which the verifier authenticated current_issuer_status.
-  // This is the credential issuer key, including when its status signer is delegated.
+  // Credential issuer key for which the verifier authenticated current_issuer_status,
+  // including when the list uses a delegated signing key.
   ZkP256PublicKey expected_issuer = 3;
   repeated ZkP256PublicKey trusted_issuers = 4;
   uint64 verification_time_unix = 5;
@@ -1451,7 +1452,7 @@ message ZkStatusQualifiedClaimProofBundleVerifyOperation {
 
 // The typed public statement established only after all five proofs, issuer
 // trust, session binding, presentation expiry, issuer-signed credential
-// validity, and current issuer status succeed.
+// validity, and current credential status succeed.
 message ZkStatusQualifiedClaimStatement {
   ZkP256PublicKey issuer = 1;
   ZkP256PublicKey persona = 2;

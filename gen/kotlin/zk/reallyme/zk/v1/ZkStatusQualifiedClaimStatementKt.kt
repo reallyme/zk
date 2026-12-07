@@ -14,7 +14,7 @@ public inline fun zkStatusQualifiedClaimStatement(block: reallyme.zk.v1.ZkStatus
  * ```
  * The typed public statement established only after all five proofs, issuer
  * trust, session binding, presentation expiry, issuer-signed credential
- * validity, and current issuer status succeed.
+ * validity, and current credential status succeed.
  * ```
  *
  * Protobuf type `reallyme.zk.v1.ZkStatusQualifiedClaimStatement`

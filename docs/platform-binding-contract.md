@@ -117,15 +117,16 @@ operation and its report are transport contracts and carry no acceptance capabil
 
 The `verify_status_qualified_claim_proof_bundle` operation is the platform
 boundary for credential acceptance. Its request carries the four claim proofs,
-the issuer validity and current-status proof, the active session binding, the
-trusted issuer keys, the verifier clock, and the verifier's current issuer
-status list: root, length, list identifier, URL hash, and purpose. The native
-provider has no network access and no issuer trust store, so the verifier
-application authenticates that status list first, including its signature,
-issuer, freshness, and rollback floor. The provider rejects a request whose
-status list is absent, default-valued, or incomplete. It verifies all five
-proofs, requires the status proof to share the claim bundle's issuer,
-presentation expiry, and request-scoped credential binding, and requires the
+the fifth proof of issuer-signed credential validity and current credential
+status, the active session binding, the trusted issuer keys, the verifier
+clock, and the authenticated status list's root, length, list identifier,
+URL hash, and purpose. The native provider has no network access and no
+issuer trust store, so the verifier application verifies the list signature
+under an authorized signer for the credential issuer and checks freshness and
+the rollback floor first. The provider rejects a request whose status list is
+absent, default-valued, or incomplete. It verifies all five proofs and requires
+the status proof to share the claim bundle's issuer, presentation expiry, and
+request-scoped credential binding. It also requires the
 status proof's root, length, list identifier, URL hash, and purpose to equal
 the supplied list. A status proof that points at a different list or purpose
 fails with a binding mismatch.

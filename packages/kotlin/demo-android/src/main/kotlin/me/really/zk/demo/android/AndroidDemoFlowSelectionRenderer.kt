@@ -91,7 +91,7 @@ internal class AndroidDemoFlowSelectionRenderer(
                 }
 
                 Subject.COMMON_CREDENTIAL_ROOT -> {
-                    "Prove that two issuer credentials share one assured root. " +
+                    "Prove that two issuer-signed credentials share one assured root. " +
                         commonCredentialRootVisibility +
                         "This sample generates and verifies nine request-bound proofs."
                 }
@@ -100,7 +100,7 @@ internal class AndroidDemoFlowSelectionRenderer(
                     when {
                         !privatePersona -> {
                             "Prepare public proof stages once and recheck the same sample proofs. " +
-                                "The sample does not fetch current issuer status or sign a live request."
+                                "The sample does not fetch current credential status or sign a live request."
                         }
 
                         prepared -> {

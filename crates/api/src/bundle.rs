@@ -26,7 +26,7 @@ mod join_tests;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ZkClaimProofBundleKind {
-    /// Claim presented by its hidden credential subject; the selected claim is disclosed.
+    /// Disclosed claim and proof of control of the hidden credential subject key.
     CredentialSubjectClaimV1,
     /// Claim presented through a subject-authorized hidden persona; correlation remains possible.
     PrivatePersonaClaimV1,

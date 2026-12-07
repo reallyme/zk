@@ -98,16 +98,16 @@ transcript is distinct from SSI's general-purpose claim commitment.
 OpenID4VCI carries one base64url-encoded `ReallyMeZkV1Credential` Buffa
 protobuf under `reallyme_zk_v1`. It contains the issuer-signed SSI credential
 envelope, signed status evidence, public proof binding, and verified holder
-key. The credential request carries a separate versioned Buffa issuance
-intent with the proposed claim root, holder key, and commitments to the
-wallet's lineage tag and private opening, plus the salted lineage claim
-digest from which the issuer derives the lineage leaf and recomputes the
-approved claim root. The v1 wire field for that digest is named
-`opaque_lineage_leaf`. The credential response
-does not carry the private root, lineage tag, claim
-values, salts, or Merkle paths. The wallet retains those openings in a
-versioned `ZkCommonCredentialRootPreparedClaims` protobuf. It stores that message and
-the received OpenID4VCI credential envelope together as
+binding key. This profile uses the issuer-authenticated credential subject key
+as the cryptographic holder binding key. The credential request carries a
+separate versioned Buffa issuance intent with the proposed claim root, that
+key, and commitments to the wallet's lineage tag and private opening. It also
+carries the salted lineage claim digest the issuer uses to derive the lineage
+leaf and recompute the approved claim root. The v1 wire field for that digest
+is `opaque_lineage_leaf`. The credential response omits the private root,
+lineage tag, claim values, salts, and Merkle paths. The wallet retains those
+openings in a versioned `ZkCommonCredentialRootPreparedClaims` protobuf. It
+stores that message and the received OpenID4VCI credential envelope together as
 `ZkWalletStoredCredential` inside an authenticated encrypted local record.
 On retrieval, it checks the exact credential-envelope bytes, stored claim
 root, and issuance binding against the authenticated credential, then

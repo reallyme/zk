@@ -42,7 +42,7 @@ enum ZkSubjectBinding {
   ZK_SUBJECT_BINDING_OPTIONAL = 3;
 }
 
-// Whether a circuit proves binding to a wallet/persona key.
+// Whether a circuit proves binding to a persona key.
 enum ZkPersonaBinding {
   ZK_PERSONA_BINDING_UNSPECIFIED = 0;
   ZK_PERSONA_BINDING_REQUIRED = 1;

@@ -507,7 +507,7 @@ impl ::buffa::Enumeration for ZkSubjectBinding {
         ]
     }
 }
-/// Whether a circuit proves binding to a wallet/persona key.
+/// Whether a circuit proves binding to a persona key.
 #[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(i32)]

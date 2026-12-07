@@ -15,10 +15,10 @@ public typealias ZkIssuerStatusPurpose = Manifest.ZkIssuerStatusPurpose
 
 /** Verifier-owned inputs for five-proof, status-qualified claim verification.
  * The provider has no network access and no trust store. Before constructing
- * this request the verifier application must authenticate the issuer status
- * list: its signature, its issuer, its freshness, and its rollback floor.
- * The authenticated list must belong to [expectedIssuer], which is the
- * credential issuer even if a delegated signer authenticates its status list.
+ * this request, the verifier application checks the credential status list's
+ * signature under an authorized signer for [expectedIssuer], and checks its
+ * freshness and rollback floor. The expected issuer continues to identify
+ * the credential issuer key when the list uses a delegated signing key.
  * [currentIssuerStatus] must describe that authenticated list and must never be
  * taken from the holder's presentation.
  */

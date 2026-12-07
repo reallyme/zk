@@ -118,8 +118,8 @@ public class MainActivity : Activity() {
     }
     private val preparedLimitView: TextView by lazy {
         demoText(
-            "Stage checks only. A complete presentation requires independently verified current issuer " +
-                "status, a fresh protected-key signature, and verifier replay protection.",
+            "Stage checks only. A complete presentation requires independently verified current credential status, " +
+                "a fresh signature from the protected presentation key, and verifier replay protection.",
             AndroidDemoUiSpec.captionTextSizeSp,
             Color.DKGRAY,
             false,

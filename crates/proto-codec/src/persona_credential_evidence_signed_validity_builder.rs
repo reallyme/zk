@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Construct the prepared issuer validity and status-pointer proof request.
+//! Construct the prepared proof request for issuer-signed credential validity and status pointer.
 
 use buffa::{EnumValue, MessageField};
 use reallyme_zk_api::{
@@ -41,9 +41,9 @@ pub struct ZkPersonaCredentialEvidenceSignedValidityCredential {
     pub subject_y: [u8; 32],
     /// Raw low-S issuer signature over BINDVLD1.
     pub issuer_validity_status_signature: [u8; 64],
-    /// Inclusive issuer validity start.
+    /// Inclusive start of the issuer-signed credential validity interval.
     pub valid_from_unix: u64,
-    /// Exclusive issuer validity end.
+    /// Exclusive end of the issuer-signed credential validity interval.
     pub valid_until_unix: u64,
     /// Hidden index in the issuer's signed status list.
     pub status_index: u64,
@@ -52,8 +52,8 @@ pub struct ZkPersonaCredentialEvidenceSignedValidityCredential {
 }
 
 /// Build a secret-bearing operation for the exact selected credential. The
-/// prepared interval must fit inside issuer validity and the status pointer
-/// must come from the SSI-validated envelope, not a caller-selected feed.
+/// prepared interval must fit inside the issuer-signed credential validity
+/// interval. The status pointer must come from the SSI-validated envelope.
 pub fn build_persona_credential_evidence_signed_validity_prove_request(
     token: ZkPersonaCredentialEvidenceToken,
     credential: ZkPersonaCredentialEvidenceSignedValidityCredential,

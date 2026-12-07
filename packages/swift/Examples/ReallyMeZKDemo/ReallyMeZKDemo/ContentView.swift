@@ -222,7 +222,7 @@ struct ContentView: View {
         .accessibilityIdentifier("preparedPublicVerifyButton")
       }
       Text(
-        "Stage checks only. A complete presentation requires independently verified current issuer status, a fresh protected-key signature, and verifier replay protection."
+        "Stage checks only. A complete presentation requires independently verified current credential status, a fresh signature from the protected presentation key, and verifier replay protection."
       )
       .font(.caption)
       .foregroundStyle(.secondary)
@@ -289,8 +289,8 @@ struct ContentView: View {
           headline = "Claim proofs verified"
           detail = timingSummary
           updates.append(
-            "Four claim proofs verified. Issuer validity and current status are checked "
-              + "with a separate fifth proof and signed status list."
+            "Four claim proofs verified. Checking issuer-signed credential validity and current status "
+              + "requires a fifth proof and an authenticated status list."
           )
           updates.append("Timing: \(timingSummary)")
           progress = 1

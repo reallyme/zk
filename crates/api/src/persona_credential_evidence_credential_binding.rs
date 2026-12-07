@@ -25,7 +25,8 @@ const FIELD_BYTES: usize = 32;
 const DOMAIN: &[u8; 6] = b"PRECB2";
 const PREIMAGE_BYTES: usize = DOMAIN.len() + (9 * FIELD_BYTES) + (2 * core::mem::size_of::<u64>());
 
-/// P-256 key authenticated by a persona credential evidence claim proof.
+/// P-256 presentation signing key authenticated by the selected-claim proof.
+/// It is the public persona key or a one-time key authorized by a private persona.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ZkPersonaCredentialEvidenceHolderPublicKey {
     /// Big-endian affine x coordinate.
@@ -75,7 +76,7 @@ pub struct ZkPersonaCredentialEvidenceBindingInputs {
     pub holder_key: ZkPersonaCredentialEvidenceHolderPublicKey,
     /// Independent CSPRNG nonce for one prepared token.
     pub token_nonce: [u8; FIELD_BYTES],
-    /// Wallet-selected proof interval proven within issuer validity.
+    /// Wallet-selected proof interval contained in the issuer-signed credential validity interval.
     pub proof_window: ZkPersonaCredentialEvidenceValidityWindow,
 }
 

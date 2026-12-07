@@ -19,9 +19,11 @@ constructs and encodes the shared protobuf envelope.
 
 ## OpenID4VCI
 
-`reallyme/openid4vci` is issuer-focused. Its issuer can produce the signed
-`reallyme_zk_v1` credential and bind it to the wallet's issuance intent. ZK
-presentation proving and verification remain outside issuance.
+The Credential Issuer uses `reallyme/openid4vci` to issue a signed
+`reallyme_zk_v1` credential bound to the wallet's issuance intent. The
+OpenID4VCI Credential Issuer Identifier identifies the issuance service. ZK
+proofs authenticate credential material under a credential issuer signing
+key. ZK presentation proving and verification remain outside issuance.
 
 Allowed:
 

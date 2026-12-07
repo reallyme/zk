@@ -209,7 +209,7 @@ public nonisolated enum Reallyme_Zk_V1_ZkSubjectBinding: SwiftProtobuf.Enum, Swi
 
 }
 
-/// Whether a circuit proves binding to a wallet/persona key.
+/// Whether a circuit proves binding to a persona key.
 public nonisolated enum Reallyme_Zk_V1_ZkPersonaBinding: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0

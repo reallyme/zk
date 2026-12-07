@@ -52,13 +52,13 @@ enum ProofFlowCopy {
         ? "The presenting persona stays hidden."
         : "The presenting persona is public and linkable."
       return
-        "Prove that two issuer credentials share one assured root. \(visibility) This sample generates and verifies nine request-bound proofs."
+        "Prove that two issuer-signed credentials share one assured root. \(visibility) This sample generates and verifies nine request-bound proofs."
     case .persona where timing == .now && personaMode == .privatePersona:
       return "Generate a fresh proof while keeping the persona hidden."
     case .persona:
       return personaMode == .privatePersona
         ? "Prepare a private proof sample, then check it once without new proving. The fixed sample key is not a one-time token stock."
-        : "Prepare public proof stages once and recheck the same sample proofs. The sample does not fetch current issuer status or sign a live request."
+        : "Prepare public proof stages once and recheck the same sample proofs. The sample does not fetch current credential status or sign a live request."
     }
   }
 

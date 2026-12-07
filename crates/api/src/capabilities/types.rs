@@ -16,7 +16,7 @@ pub enum SubjectBinding {
     Optional,
 }
 
-/// Whether the circuit proves binding to a wallet/persona key.
+/// Whether the circuit proves binding to a persona key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PersonaBinding {

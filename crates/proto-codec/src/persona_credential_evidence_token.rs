@@ -29,7 +29,7 @@ pub struct ZkPersonaCredentialEvidenceToken {
     pub holder_key: ZkPersonaCredentialEvidenceHolderPublicKey,
     /// Fresh CSPRNG nonce unique to this prepared token.
     pub token_nonce: [u8; 32],
-    /// Wallet-selected proof interval, later checked inside issuer validity.
+    /// Wallet-selected proof interval checked against the issuer-signed credential validity interval.
     pub proof_window: ZkPersonaCredentialEvidenceValidityWindow,
 }
 

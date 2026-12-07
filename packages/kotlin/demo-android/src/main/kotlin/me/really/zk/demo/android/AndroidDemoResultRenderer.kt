@@ -147,8 +147,8 @@ internal class AndroidDemoResultRenderer(
                 detailView.text = timingSummary
                 statusList.addStatusLine(
                     context,
-                    "Four claim proofs verified. Issuer validity and current status require the fifth proof " +
-                        "and signed status list.",
+                    "Four claim proofs verified. Checking issuer-signed credential validity and current status " +
+                        "requires a fifth proof and an authenticated status list.",
                     bodyTextSizeSp,
                 )
                 statusList.addStatusLine(context, "Timing: $timingSummary", bodyTextSizeSp)

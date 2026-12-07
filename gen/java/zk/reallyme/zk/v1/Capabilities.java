@@ -485,7 +485,7 @@ public final class Capabilities {
 
   /**
    * <pre>
-   * Whether a circuit proves binding to a wallet/persona key.
+   * Whether a circuit proves binding to a persona key.
    * </pre>
    *
    * Protobuf enum {@code reallyme.zk.v1.ZkPersonaBinding}

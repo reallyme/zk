@@ -1355,8 +1355,9 @@ impl ::buffa::Enumeration for ZkClaimProofBundleKind {
         ]
     }
 }
-/// Holder key exposed by a persona credential evidence proof. The private persona itself
-/// remains hidden when the proof exposes a one-time presentation key.
+/// Selects the presentation signing key exposed by a persona credential evidence proof.
+/// Public mode exposes the persona key. Private mode exposes a one-time key
+/// authorized by the hidden persona. The credential subject key stays hidden.
 #[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(i32)]
@@ -41122,11 +41123,11 @@ pub mod zk_provider_operation_request {
     #[doc(inline)]
     pub use super::__buffa::view::oneof::zk_provider_operation_request::Operation as OperationView;
 }
-/// Complete direct or private credential verification: the four claim proofs,
-/// the issuer validity and current-status proof, and the verifier's current
-/// issuer status list. The verifier application authenticates the status list
-/// signature, issuer, freshness, and rollback floor before supplying it here;
-/// the provider never accepts a status root from the holder's presentation.
+/// Complete direct or private credential verification combines four claim proofs
+/// with a fifth proof of issuer-signed credential validity and current status.
+/// The verifier authenticates the current credential status list, including its
+/// signature under an authorized signer for the credential issuer, freshness,
+/// and rollback floor. The status root comes from that authenticated list.
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41153,8 +41154,8 @@ pub struct ZkStatusQualifiedClaimProofBundleVerifyOperation {
         ZkSessionBinding,
         ::buffa::Inline<ZkSessionBinding>,
     >,
-    /// Credential issuer for which the verifier authenticated current_issuer_status.
-    /// This is the credential issuer key, including when its status signer is delegated.
+    /// Credential issuer key for which the verifier authenticated current_issuer_status,
+    /// including when the list uses a delegated signing key.
     ///
     /// Field 3: `expected_issuer`
     #[serde(
@@ -41510,7 +41511,7 @@ pub const __ZK_STATUS_QUALIFIED_CLAIM_PROOF_BUNDLE_VERIFY_OPERATION_JSON_ANY: ::
 };
 /// The typed public statement established only after all five proofs, issuer
 /// trust, session binding, presentation expiry, issuer-signed credential
-/// validity, and current issuer status succeed.
+/// validity, and current credential status succeed.
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize)]
 pub struct ZkStatusQualifiedClaimStatement {

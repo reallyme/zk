@@ -74,8 +74,8 @@ pub enum ZkProviderOperation {
         /// Trusted verifier clock as a Unix timestamp.
         verification_time_unix: u64,
     },
-    /// Verify four claim proofs, the issuer validity and current-status
-    /// proof, and the verifier's authenticated current issuer status list.
+    /// Verify four claim proofs and the proof of issuer-signed credential
+    /// validity and current status against the verifier's authenticated list.
     VerifyStatusQualifiedClaimProofBundle {
         /// Joined claim bundle and issuer-credential-status proof.
         status_qualified_claim_proof_bundle: Box<ZkStatusQualifiedClaimProofBundle>,

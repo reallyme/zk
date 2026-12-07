@@ -42,7 +42,7 @@ check_contract() {
 # Each persisted contract retains an independent, digest-pinned baseline.
 check_contract \
   "crates/proto/baselines/reallyme-zk-v1.binpb" \
-  "2050453c5d0a1ee07b1627021c7cc974bf96665e40e2d6cb2222d8166119a88a" \
+  "1d977e7ea48b8e646c7fe63fb55e776933163caf612a171aee44d82f0a58035c" \
   --path crates/proto/proto/reallyme/zk/v1/capabilities.proto \
   --path crates/proto/proto/reallyme/zk/v1/manifest.proto \
   --path crates/proto/proto/reallyme/zk/v1/zk_service.proto \
@@ -50,7 +50,7 @@ check_contract \
 
 check_contract \
   "crates/proto/baselines/release-evidence-v1.binpb" \
-  "83d00bbf3fe2e43d164cf50460b13c04184575c7a35eb5a6778dd5268386ea42" \
+  "217aa5c92c705f83646a065f4af87316bfb18d8e5417d9a0489908d24b3f0050" \
   --path crates/proto/proto/reallyme/zk/release/v1/evidence.proto \
   --path crates/proto/proto/reallyme/zk/release/v1/qualification.proto \
   --path crates/proto/proto/reallyme/zk/release/v1/native_build.proto
@@ -62,5 +62,5 @@ check_contract \
 
 check_contract \
   "crates/proto/baselines/toolchain-admission-v1.binpb" \
-  "607d7641c64e393638d7c8807d929746cda7f434b8a8193ca1d829ace99d2ea9" \
+  "6369da12c3b827aa56fc7dd7fa142c002ee5c4f0e14ae6e41ac81870cee28c0e" \
   --path crates/proto/proto/reallyme/zk/toolchain/v1/catalog.proto

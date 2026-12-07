@@ -9,7 +9,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ZkCircuitId {
-    /// A selected claim presented by its hidden credential subject.
+    /// A selected claim and proof of control of the hidden credential subject key.
     CredentialSubjectClaimV1,
     /// A selected claim presented through a hidden private persona.
     PrivatePersonaClaimV1,
@@ -83,7 +83,7 @@ impl core::fmt::Display for ZkCredentialHashAlgorithm {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ZkCircuitFamily {
-    /// Selected claim presented by the credential's hidden subject.
+    /// Selected claim and proof of control of the hidden credential subject key.
     CredentialSubjectClaimV1,
     /// Selected claim bound to a hidden private persona.
     PrivatePersonaClaimV1,

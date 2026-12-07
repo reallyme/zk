@@ -15,6 +15,11 @@ evidence: `ZkPresentationBoundClaimBundleVerification` exposes a
 exposes `ZkVerifiedClaimStatement` for credential acceptance. Missing proof,
 verifier, or trusted status authority fails closed.
 
+The direct claim bundle proves control of the issuer-bound credential subject
+key. The private-persona bundle proves control of a persona key authorized by
+that credential subject key. The holder can use such an authorized persona
+even when the holder and credential subject are different entities.
+
 ## Active request
 
 The ZK API receives 32-byte nonce, audience, and optional transaction-data

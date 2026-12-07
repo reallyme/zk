@@ -97,7 +97,7 @@ impl ZkCommonCredentialRootPrivateLineageMaterial {
         Ok(material)
     }
 
-    /// Recheck after decryption using the authenticated issuer and holder keys.
+    /// Recheck after decryption using the authenticated credential issuer and subject keys.
     pub fn validate_against(
         &self,
         issuer_key: ZkIssuerPublicKey,

@@ -550,7 +550,7 @@
     {
       "path": "scripts/check-proto-breaking.sh",
       "role": "public and private protobuf compatibility baseline gate",
-      "sha256": "ab6fc53d341a881096b72f5068ccd1e358ac4c1b54b4faf7c3e8c7da9a0215fe"
+      "sha256": "74ab0473cdf4ae0fe07d09585a73690daefe9be666c0812c852ceed787c62b30"
     },
     {
       "path": "scripts/check-proto-breaking.test.mjs",
@@ -560,7 +560,7 @@
     {
       "path": "crates/proto/baselines/release-evidence-v1.binpb",
       "role": "private persisted release-evidence v1 descriptor",
-      "sha256": "83d00bbf3fe2e43d164cf50460b13c04184575c7a35eb5a6778dd5268386ea42"
+      "sha256": "217aa5c92c705f83646a065f4af87316bfb18d8e5417d9a0489908d24b3f0050"
     },
     {
       "path": ".github/workflows/sealed-release-attestation.yml",
@@ -1025,7 +1025,7 @@
     {
       "path": "crates/proto/baselines/toolchain-admission-v1.binpb",
       "role": "native toolchain compatibility baseline",
-      "sha256": "607d7641c64e393638d7c8807d929746cda7f434b8a8193ca1d829ace99d2ea9"
+      "sha256": "6369da12c3b827aa56fc7dd7fa142c002ee5c4f0e14ae6e41ac81870cee28c0e"
     },
     {
       "path": "crates/backend-bb/build_support/catalog.rs",

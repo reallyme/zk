@@ -11,22 +11,22 @@ let reallyMeZKIssuerStatusDigestByteCount = 32
 /// Largest issuer status list length a verifier may supply.
 let reallyMeZKMaxIssuerStatusListLength: UInt64 = 1_000_000
 
-/// Four claim proofs plus the issuer validity and current-status proof.
+/// Four claim proofs plus the proof of issuer-signed credential validity and current status.
 let reallyMeZKStatusQualifiedVerifiedProofCount: UInt32 = 5
 
 /// Verifier-owned inputs for status-qualified claim bundle verification.
 ///
 /// The provider has no network access and no trust store. Before building this
-/// request the verifier application must authenticate the issuer status list:
-/// its signature, its issuer, its freshness, and its rollback floor. The status
-/// list must be authenticated for `expectedIssuer`, the credential issuer key
-/// even when the status list uses a delegated signing key. The status
-/// list values must never be taken from the holder's presentation.
+/// request, the verifier application checks the credential status list's
+/// signature under an authorized signer for `expectedIssuer`, and checks its
+/// freshness and rollback floor. The expected issuer continues to identify
+/// the credential issuer key when the list uses a delegated signing key.
+/// The status list values must never be taken from the holder's presentation.
 public struct ReallyMeZKStatusQualifiedClaimBundleVerifyRequest: CustomStringConvertible,
   CustomDebugStringConvertible, Equatable, Sendable
 {
   public let expectedSessionBinding: Reallyme_Zk_V1_ZkSessionBinding
-  /// Credential issuer for which the verifier authenticated the current status list.
+  /// Credential issuer key for which the verifier authenticated the current status list.
   public let expectedIssuer: Reallyme_Zk_V1_ZkP256PublicKey
   public let trustedIssuers: [Reallyme_Zk_V1_ZkP256PublicKey]
   public let verificationTimeUnix: UInt64
