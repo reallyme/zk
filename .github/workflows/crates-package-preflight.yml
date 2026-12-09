@@ -75,7 +75,7 @@ jobs:
         run: scripts/check-proto-breaking.sh
 
       - name: Install dependency maintenance tools
-        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-audit@0.23.0,cargo-outdated@0.20.0
 
@@ -140,7 +140,7 @@ jobs:
           node-version: "26"
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-audit@0.23.0
 
@@ -183,7 +183,7 @@ jobs:
           echo "REALLYME_BARRETENBERG_LIB_DIR=${bb_dir}" >>"${GITHUB_ENV}"
 
       - name: Install pinned Rust API compatibility checker
-        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-semver-checks@0.52.0
 
