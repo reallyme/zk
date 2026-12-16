@@ -25,8 +25,8 @@ sourceSets {
 }
 
 dependencies {
-    api("com.google.protobuf:protobuf-javalite:4.36.2")
-    api("com.google.protobuf:protobuf-kotlin-lite:4.36.2")
+    api("com.google.protobuf:protobuf-javalite:4.37.0")
+    api("com.google.protobuf:protobuf-kotlin-lite:4.37.0")
 }
 
 publishing {
