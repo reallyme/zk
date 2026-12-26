@@ -85,7 +85,7 @@ fn one_hundred_same_credential_tokens_have_distinct_public_joins(
             .map_err(|_| {
                 crate::errors::ZkError::new(crate::errors::ZkErrorReason::BackendFailure)
             })?;
-        let uncompressed = crypto_p256::decompress_p256(&compressed).map_err(|_| {
+        let uncompressed = crypto_p256::decompress_public_key(&compressed).map_err(|_| {
             crate::errors::ZkError::new(crate::errors::ZkErrorReason::BackendFailure)
         })?;
         assert_eq!(uncompressed.len(), 65);
@@ -103,9 +103,9 @@ fn one_hundred_same_credential_tokens_have_distinct_public_joins(
             x: holder_x,
             y: holder_y,
         };
-        token_inputs.token_nonce = nonce;
+        token_inputs.token_nonce = *nonce;
         assert!(holder_keys.insert(compressed));
-        assert!(nonces.insert(nonce));
+        assert!(nonces.insert(*nonce));
         let sha_binding = derive_persona_credential_evidence_binding(
             ZkCredentialHashAlgorithm::Sha256,
             ZkPersonaCredentialEvidenceBindingInputs {

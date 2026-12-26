@@ -340,7 +340,7 @@ fn status_leaf(chunk: &[u8; 32]) -> [u8; 32] {
     let mut preimage = Zeroizing::new([0_u8; 38]);
     preimage[..6].copy_from_slice(b"RMCSL1");
     preimage[6..].copy_from_slice(chunk);
-    sha256(&preimage[..]).into_bytes()
+    *sha256(&preimage[..]).as_bytes()
 }
 
 fn status_node(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
@@ -348,7 +348,7 @@ fn status_node(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
     preimage[..6].copy_from_slice(b"RMCSN1");
     preimage[6..38].copy_from_slice(left);
     preimage[38..].copy_from_slice(right);
-    sha256(&preimage[..]).into_bytes()
+    *sha256(&preimage[..]).as_bytes()
 }
 
 fn status_root(length: u64, top: &[u8; 32]) -> [u8; 32] {
@@ -356,5 +356,5 @@ fn status_root(length: u64, top: &[u8; 32]) -> [u8; 32] {
     preimage[..6].copy_from_slice(b"RMCSR1");
     preimage[6..14].copy_from_slice(&length.to_be_bytes());
     preimage[14..].copy_from_slice(top);
-    sha256(&preimage[..]).into_bytes()
+    *sha256(&preimage[..]).as_bytes()
 }

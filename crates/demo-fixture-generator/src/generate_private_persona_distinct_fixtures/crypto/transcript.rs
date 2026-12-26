@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, Poseidon2Digest, MAX_INPUT_BYTES};
+use crypto_poseidon2::{hash_bytes as poseidon2_hash_bytes, MAX_INPUT_BYTES};
 use reallyme_zk_api::circuits::ZkCredentialHashAlgorithm;
 use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
@@ -164,7 +164,7 @@ pub(super) fn circuit_hash(
                 preimage.extend_from_slice(part);
             }
             poseidon2_hash_bytes(preimage.as_slice())
-                .map(Poseidon2Digest::into_bytes)
+                .map(|digest| *digest.as_bytes())
                 .map_err(|_| FixtureError::Crypto)
         }
         _ => Err(FixtureError::CircuitContract),

@@ -2,11 +2,9 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Issuer-signed credential validity and current status evidence for a request-bound claim.
-//!
 //! The four-stage claim bundle and issuer-status proof share a request-scoped
-//! CREDB1 commitment. Credential acceptance requires both verified components
-//! and an independently authenticated issuer status feed.
+//! CREDB1 commitment. Accepting a claim requires verification of both proofs
+//! and independent authentication of the issuer status feed.
 
 #[path = "credential_status_verification/verified_statement.rs"]
 mod verified_statement;

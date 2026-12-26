@@ -69,9 +69,9 @@ pub fn derive_common_credential_root_credential_binding(
 ) -> Result<[u8; FIELD_BYTES], ZkError> {
     let preimage = credential_binding_preimage(&inputs)?;
     match credential_hash_algorithm {
-        ZkCredentialHashAlgorithm::Sha256 => Ok(sha2_256_digest(preimage.as_slice()).into_bytes()),
+        ZkCredentialHashAlgorithm::Sha256 => Ok(*sha2_256_digest(preimage.as_slice()).as_bytes()),
         ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage.as_slice())
-            .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
+            .map(|digest| *digest.as_bytes())
             .map_err(crate::error::map_poseidon2_error),
     }
 }

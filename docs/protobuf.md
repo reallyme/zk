@@ -289,7 +289,7 @@ The generation config follows the ReallyMe convention:
   downstream consumer SDKs or runtime packages.
 
 This repository expects `protoc-gen-reallyme-buffa` and
-`protoc-gen-reallyme-buffa-packaging` `0.1.3`.
+`protoc-gen-reallyme-buffa-packaging` `0.1.7`.
 
 The Buf configuration generates borrowed-only Rust views and disables JSON
 export for sensitive views and their containing messages. The generation
@@ -301,10 +301,9 @@ Use a zero unknown-field allowance when admitting untrusted operation and
 artifact bytes. Raw bindings retain unknown fields so validation can also
 detect them on a generated value supplied by an enclosing message. For
 example, artifact-manifest conversion compares the generated manifest with
-the encoding of its admitted fields, including nested capabilities. Buffa
-0.1.3 requires disabling unknown-field storage on messages that opt into
-its native recursive cleanup. Its native JSON denial selector applies to
-views. The generation driver still enforces whole-message JSON denial on
+the encoding of its admitted fields, including nested capabilities. The
+generation driver preserves unknown-field detection and cleanup and
+enforces whole-message JSON denial on
 owned witnesses, including empty ones.
 
 ## Identity and version compatibility

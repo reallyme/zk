@@ -32,7 +32,7 @@ pub fn persona_credential_evidence_private_token_authorization_digest(
 ) -> [u8; 32] {
     let nonce = Zeroizing::new(token_nonce);
     let preimage = authorization_preimage(&holder_key, &nonce, proof_window);
-    sha2_256_digest(preimage.as_slice()).into_bytes()
+    *sha2_256_digest(preimage.as_slice()).as_bytes()
 }
 
 fn authorization_preimage(

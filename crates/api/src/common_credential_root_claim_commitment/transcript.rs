@@ -48,7 +48,7 @@ pub(super) fn append_claim(
         .map_err(|_| invalid(ZkCommonCredentialRootClaimCommitmentReason::SizeExceeded))?;
     owned_value.extend_from_slice(value);
     openings.push(ZkCommonCredentialRootClaimOpening {
-        name_hash,
+        name_hash: *name_hash,
         value: owned_value,
         salt: *salt,
         leaf_index,
@@ -190,9 +190,9 @@ fn digest(
     preimage: &[u8],
 ) -> Result<[u8; HASH_BYTES], ZkCommonCredentialRootClaimCommitmentError> {
     match credential_hash_algorithm {
-        ZkCredentialHashAlgorithm::Sha256 => Ok(sha256(preimage).into_bytes()),
+        ZkCredentialHashAlgorithm::Sha256 => Ok(*sha256(preimage).as_bytes()),
         ZkCredentialHashAlgorithm::Poseidon2 => poseidon2_hash_bytes(preimage)
-            .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
+            .map(|digest| *digest.as_bytes())
             .map_err(|_| invalid(ZkCommonCredentialRootClaimCommitmentReason::HashFailed)),
     }
 }

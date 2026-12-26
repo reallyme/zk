@@ -6,7 +6,7 @@
 set -eu
 
 EXPECTED_BUF_VERSION="1.76.0"
-EXPECTED_BUFFA_VERSION="0.1.3"
+EXPECTED_BUFFA_VERSION="0.1.7"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 BUF_VERSION="$(buf --version)"

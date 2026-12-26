@@ -135,7 +135,7 @@ jobs:
         timeout-minutes: 15
         run: |
           rustup show active-toolchain
-          cargo install --locked kani-verifier --version 0.68.0
+          cargo install --locked kani-verifier --version 0.69.0
           cargo kani setup
           cargo fetch --locked --target x86_64-unknown-linux-gnu
       - name: Verify proof obligations

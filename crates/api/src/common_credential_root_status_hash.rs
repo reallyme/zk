@@ -85,7 +85,7 @@ fn hash_node(domain: &[u8; DOMAIN_BYTES], left: &Hash, right: &Hash) -> Hash {
 }
 
 fn hash_preimage(preimage: &[u8]) -> Hash {
-    sha256(preimage).into_bytes()
+    *sha256(preimage).as_bytes()
 }
 
 #[cfg(kani)]

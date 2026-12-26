@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+- Update the five Rust crates to ReallyMe Crypto `0.6.1` and regenerate the
+  Rust protobuf bindings with ReallyMe Buffa `0.1.7`.
+- Clarify the distinction between the persona key and the one-time
+  presentation key in the SDK documentation and protobuf comments.
+
 ## 0.4.2
 
 - Update the Rust crates and native SDKs to ReallyMe Crypto `0.5.3`.

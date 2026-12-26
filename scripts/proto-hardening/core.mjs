@@ -958,6 +958,38 @@ function hardenUnknownFieldOwners(source, messageCount) {
   return source;
 }
 
+// Serde flatten cannot be combined with deny_unknown_fields. Preserve
+// Buffa's schema-specific union dispatch and duplicate checks. Decode into
+// an owned, wiping message so an error never exposes a partial replacement
+// through deserialize_in_place.
+function ownedUnionDecoder(decoder, messageName) {
+  const prelude = `        Self::deserialize_in_place(d, &mut result)?;
+        ::core::result::Result::Ok(result)
+    }
+    fn deserialize_in_place<__D: ::serde::Deserializer<'de>>(
+        d: __D,
+        place: &mut Self,
+    ) -> ::core::result::Result<(), __D::Error> {
+`;
+  const visitor = `        ::buffa::Message::clear(place);
+        let __visitor = __BuffaVisitor(place);`;
+  const end = `            d.deserialize_map(__visitor)
+        }
+    }
+}`;
+  if (!decoder.includes(prelude) || !decoder.includes(visitor) ||
+      !decoder.endsWith(end) || !decoder.includes("multiple oneof fields set")) {
+    fail(`unrecognized union decoder for ${messageName}`);
+  }
+  return decoder.replace(prelude, "")
+    .replace(visitor, "        let __visitor = __BuffaVisitor(&mut result);")
+    .replace(end, `            d.deserialize_map(__visitor)
+        }?;
+        ::core::result::Result::Ok(result)
+    }
+}`);
+}
+
 function hardenOwnedMessages(contracts) {
   let source = hardenUnknownFieldOwners(
     routeSensitiveByteDeserializers(
@@ -987,26 +1019,32 @@ function hardenOwnedMessages(contracts) {
       structStart,
     );
 
-    const deserializeMarker = `impl<'de> ::serde::Deserialize<'de> for ${messageName} {`;
-    if (!source.includes(deserializeMarker)) {
-      const serdeDerive = "#[derive(::serde::Serialize, ::serde::Deserialize)]";
-      const deriveIndex = source.slice(0, structStart).lastIndexOf(serdeDerive);
-      if (deriveIndex < 0) {
-        fail(`${messageName} is missing generated serde Deserialize derive`);
+    // The generated in-place visitor mutates the destination before the
+    // complete document is validated. Keep sensitive fields in wiping owners
+    // until the whole message has been accepted, including all nested values.
+    const pattern = new RegExp(
+      `^impl<'de> ::serde::Deserialize<'de>\\s+for ${messageName} \\{`,
+      "gmu",
+    );
+    const matches = [...source.matchAll(pattern)];
+    if (matches.length !== 1 || matches[0].index < structEnd) {
+      fail(`missing unique generated decoder for ${messageName}`);
+    }
+    const start = matches[0].index;
+    const end = findMatchingBrace(source, source.indexOf("{", start));
+    const decoder = source.slice(start, end + 1);
+    if (decoder.includes("fn deserialize_in_place<")) {
+      if (!decoder.includes(".next_key_seed(::buffa::json_helpers::StringKeySeed)")) {
+        fail(`unrecognized generated visitor for ${messageName}`);
       }
-      source =
-        source.slice(0, deriveIndex) +
-        "#[derive(::serde::Serialize)]" +
-        source.slice(deriveIndex + serdeDerive.length);
-      const implIndex = source.indexOf(`impl ${messageName} {`, structStart);
-      if (implIndex < 0) {
-        fail(`missing inherent impl for ${messageName}`);
-      }
-      source = `${source.slice(0, implIndex)}${deserializeImpl(
-        messageName,
-        fields,
-        descriptors,
-      )}${source.slice(implIndex)}`;
+      const replacement = fields.some(field => field.serdeAttr.includes("#[serde(flatten)]"))
+        ? ownedUnionDecoder(decoder, messageName)
+        : deserializeImpl(messageName, fields, descriptors).trimEnd();
+      source = source.slice(0, start) + replacement + source.slice(end + 1);
+    } else if (!decoder.includes("struct Wire {") &&
+               !decoder.includes("let __visitor = __BuffaVisitor(&mut result);") &&
+               decoder !== binaryOnlyDeserializeImpl(messageName).trimEnd()) {
+      fail(`unexpected sensitive decoder for ${messageName}`);
     }
     source = redactMessageDebug(source, messageName, descriptors, structStart);
     source = hardenSensitiveScalarMerges(
@@ -1302,10 +1340,10 @@ function enforceStrictProtoJson() {
   );
   source = source.replaceAll(
     `                        _ => {
-                            map.next_value::<serde::de::IgnoredAny>()?;
+                            map.next_value::<::serde::de::IgnoredAny>()?;
                         }`,
     `                        _ => {
-                            return Err(serde::de::Error::custom("unknown field"));
+                            return Err(::serde::de::Error::custom("unknown field"));
                         }`,
   );
   source = source.replaceAll(
@@ -1324,6 +1362,18 @@ function enforceStrictProtoJson() {
     "        self.__buffa_unknown_fields.clear();",
     "        __reallyme_zeroize_unknown_fields(&mut self.__buffa_unknown_fields);",
   );
+  // Empty messages have no match arms. Reject the first field before
+  // consuming its value, including a nested or arbitrarily large object.
+  source = source.replace(
+    /while let ::core::option::Option::Some\(key\) = map\s*\.next_key_seed\(::buffa::json_helpers::StringKeySeed\)\?\s*\{\s*if key\.as_str\(\) == ::buffa::json_helpers::SERDE_JSON_NUMBER_KEY \{[^{}]+\}\s*let _ = key;\s*map\.next_value::<::serde::de::IgnoredAny>\(\)\?;/gu,
+    visitor => visitor.replace(/^while/u, "if").replace(
+      "map.next_value::<::serde::de::IgnoredAny>()?;",
+      'return Err(::serde::de::Error::custom("unknown field"));',
+    ),
+  );
+  if (source.includes("IgnoredAny")) {
+    fail(`${generatedPath} still accepts unknown JSON fields`);
+  }
   if (source.includes("::buffa::alloc::format!(")) {
     fail(`${generatedPath} still contains formatted ProtoJSON errors`);
   }

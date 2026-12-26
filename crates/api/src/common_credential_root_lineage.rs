@@ -221,7 +221,7 @@ pub fn derive_common_credential_root_v1_lineage(
     let fields = Zeroizing::new([
         issuer_key.x,
         issuer_key.y,
-        did_hash,
+        *did_hash,
         subject_key.x,
         subject_key.y,
         *nonce,
@@ -235,22 +235,23 @@ pub fn derive_common_credential_root_v1_lineage(
         chunk.copy_from_slice(field);
     }
     let context_hash = sha256(context.as_slice()).into_bytes();
-    let mut extract_salt = Zeroizing::new(sha256(EXTRACT_DOMAIN).into_bytes());
-    let ikm = HkdfInputKeyMaterial::from_slice(root);
-    let salt = HkdfSalt::from_slice(extract_salt.as_slice());
-    let info = HkdfInfo::from_slice(&context_hash);
+    let mut extract_salt = sha256(EXTRACT_DOMAIN).into_bytes();
+    let failed = |_| ZkCommonCredentialRootLineageError {
+        reason: ZkCommonCredentialRootLineageReason::DerivationFailed,
+    };
+    let ikm = HkdfInputKeyMaterial::from_slice(root).map_err(failed)?;
+    let salt = HkdfSalt::from_slice(extract_salt.as_slice()).map_err(failed)?;
+    let info = HkdfInfo::from_slice(context_hash.as_slice()).map_err(failed)?;
     let output = crypto_hkdf::derive::<FIELD_BYTES>(&DeriveRequest {
         suite: HkdfSuite::Sha2_256,
         ikm: &ikm,
         salt: Some(&salt),
         info: &info,
     })
-    .map_err(|_| ZkCommonCredentialRootLineageError {
-        reason: ZkCommonCredentialRootLineageReason::DerivationFailed,
-    })?;
+    .map_err(failed)?;
     extract_salt.zeroize();
     Ok(ZkCommonCredentialRootDerivedLineage {
-        context_hash,
+        context_hash: *context_hash,
         tag: output.into_zeroizing(),
     })
 }

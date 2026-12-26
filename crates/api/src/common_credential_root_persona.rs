@@ -211,12 +211,12 @@ fn persona_session_binding_preimage(
 }
 
 fn sha256_digest(preimage: &[u8]) -> [u8; FIELD_BYTES] {
-    sha2_256_digest(preimage).into_bytes()
+    *sha2_256_digest(preimage).as_bytes()
 }
 
 fn poseidon2_digest(preimage: &[u8]) -> Result<[u8; FIELD_BYTES], ZkError> {
     poseidon2_hash_bytes(preimage)
-        .map(crypto_poseidon2::Poseidon2Digest::into_bytes)
+        .map(|digest| *digest.as_bytes())
         .map_err(crate::error::map_poseidon2_error)
 }
 

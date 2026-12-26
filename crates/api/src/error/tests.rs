@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crypto_poseidon2::Poseidon2Error;
+use crypto_core::CryptoError;
 
 use super::{
     map_poseidon2_error, ZkBackendErrorReason, ZkBindingErrorReason, ZkError, ZkErrorKind,
@@ -48,17 +48,14 @@ const ALL_REASONS: &[(ZkErrorReason, u32)] = &[
 fn poseidon2_errors_preserve_zk_reason_codes() {
     for (primitive, expected) in [
         (
-            Poseidon2Error::PRIMITIVE_RESOURCE_LIMIT_EXCEEDED,
+            CryptoError::PRIMITIVE_RESOURCE_LIMIT_EXCEEDED,
             ZkErrorReason::ClaimPayloadTooLarge,
         ),
         (
-            Poseidon2Error::PRIMITIVE_INVALID_LENGTH,
+            CryptoError::PRIMITIVE_INVALID_LENGTH,
             ZkErrorReason::LengthOverflow,
         ),
-        (
-            Poseidon2Error::BACKEND_INTERNAL,
-            ZkErrorReason::BackendFailure,
-        ),
+        (CryptoError::BACKEND_INTERNAL, ZkErrorReason::BackendFailure),
     ] {
         assert_eq!(map_poseidon2_error(primitive).reason(), expected);
     }

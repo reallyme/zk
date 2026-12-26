@@ -63,7 +63,7 @@ pub fn persona_credential_evidence_claim_selector_digest(
         u8::try_from(claim_value.len()).map_err(|_| ZkError::new(ZkErrorReason::LengthOverflow))?;
     preimage.push(value_length);
     preimage.extend_from_slice(claim_value);
-    Ok(sha2_256_digest(preimage.as_slice()).into_bytes())
+    Ok(*sha2_256_digest(preimage.as_slice()).as_bytes())
 }
 
 #[cfg(test)]

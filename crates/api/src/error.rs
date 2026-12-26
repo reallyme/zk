@@ -2,16 +2,16 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crypto_poseidon2::Poseidon2Error;
+use crypto_core::CryptoError;
 use thiserror::Error;
 
 use crate::error_reason::ZkErrorReason;
 
-pub(crate) const fn map_poseidon2_error(error: Poseidon2Error) -> ZkError {
+pub(crate) const fn map_poseidon2_error(error: CryptoError) -> ZkError {
     // Preserve the ZK wire reasons when translating the primitive's typed errors.
     ZkError::new(match error {
-        Poseidon2Error::PRIMITIVE_RESOURCE_LIMIT_EXCEEDED => ZkErrorReason::ClaimPayloadTooLarge,
-        Poseidon2Error::PRIMITIVE_INVALID_LENGTH => ZkErrorReason::LengthOverflow,
+        CryptoError::PRIMITIVE_RESOURCE_LIMIT_EXCEEDED => ZkErrorReason::ClaimPayloadTooLarge,
+        CryptoError::PRIMITIVE_INVALID_LENGTH => ZkErrorReason::LengthOverflow,
         _ => ZkErrorReason::BackendFailure,
     })
 }

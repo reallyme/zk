@@ -749,7 +749,7 @@ test("Swift binary release promotes the pinned XCFramework verified by preflight
   assert.match(preflight, /runs-on: xcode-27/u);
   assert.match(
     preflight,
-    /uses: dtolnay\/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8[^\n]*\n +with:\n +toolchain: 1[.]100[.]1\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
+    /uses: dtolnay\/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31[^\n]*\n +with:\n +toolchain: 1[.]100[.]1\n +components: llvm-tools-preview[\s\S]*?name: Verify SwiftPM manifest and pinned release archive/u,
   );
   assert.doesNotMatch(preflight, /scripts\/build_swift_xcframework[.]sh/u);
   assert.match(preflight, /REALLYME_ZK_ARTIFACT_TRANSPORT: r2/u);

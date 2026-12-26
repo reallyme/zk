@@ -81,7 +81,7 @@ fn signed_fixture() -> Result<
     let mut leaf = [0_u8; 38];
     leaf[..6].copy_from_slice(b"RMSTL2");
     leaf[6..].copy_from_slice(&id);
-    let status_root = sha256(&leaf).into_bytes();
+    let status_root = *sha256(&leaf).as_bytes();
     let status_digest =
         ZkRootStatusSnapshot::signing_digest_for_fields(status_root, NOW - 1, NOW + 60, 7);
     let status_digest = crypto_p256::P256Sha256Digest::new(status_digest);

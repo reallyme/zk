@@ -40,7 +40,7 @@ fn leaf(id: &[u8; 32]) -> [u8; 32] {
     let mut preimage = [0_u8; 38];
     preimage[..6].copy_from_slice(b"RMSTL2");
     preimage[6..].copy_from_slice(id);
-    sha256(&preimage).into_bytes()
+    *sha256(&preimage).as_bytes()
 }
 
 fn node(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
@@ -48,7 +48,7 @@ fn node(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
     preimage[..6].copy_from_slice(b"RMSTN1");
     preimage[6..38].copy_from_slice(left);
     preimage[38..].copy_from_slice(right);
-    sha256(&preimage).into_bytes()
+    *sha256(&preimage).as_bytes()
 }
 
 fn signed_root(root: [u8; 32]) -> Result<ZkVerifiedRootStatusSnapshot, TestError> {

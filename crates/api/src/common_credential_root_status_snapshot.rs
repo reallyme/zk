@@ -185,13 +185,13 @@ impl ZkRootStatusSnapshot {
         expires_unix: u64,
         sequence: u64,
     ) -> [u8; FIELD_BYTES] {
-        sha256(&signing_preimage(
+        *sha256(&signing_preimage(
             status_root,
             issued_unix,
             expires_unix,
             sequence,
         ))
-        .into_bytes()
+        .as_bytes()
     }
 
     /// The active-set root committed by the authority signature.

@@ -5,12 +5,12 @@
     {
       "path": "scripts/check_release_readiness.mjs",
       "role": "consumer release-readiness policy declaration",
-      "sha256": "f0159fc640a1e975378bb7f5c4fad2cc17d6247dabcb197890a91def7afae9e2"
+      "sha256": "8ccc2561b0114ce69eef2670c076cab67343e11f20cc7aa911b27d1884e46548"
     },
     {
       "path": ".github/dependency-maintenance.json",
       "role": "ReallyMe Cargo dependency exceptions",
-      "sha256": "c5ce3e152e3a00ddb57f98cc4ba4eb621cb1bc4149ebd5c923d4e6a8ad44ad2e"
+      "sha256": "e5d0f139a875cf6834292483739e8f88aaef340b04517496588f9239b049c150"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",
@@ -40,7 +40,7 @@
     {
       "path": "scripts/ci-workflow-policy.test.mjs",
       "role": "workflow policy tests",
-      "sha256": "1c8a1c7da8e2f1af7314a7d2e335f5cb8e25942ae6984e51778d59a7181084b3"
+      "sha256": "0c8452a7e67b8c848f5a1081bb1e2d7af2d21bb28367e98539bab4a4c64b49ec"
     },
     {
       "path": "scripts/build_swift_xcframework.sh",
@@ -90,37 +90,37 @@
     {
       "path": ".github/workflows/rust-ci.yml",
       "role": "primary policy and exact-commit CI workflow",
-      "sha256": "edbbe7eb32acf892ab4b0f08ea1900638eeda719f7bba1cb2674158bf6a20960"
+      "sha256": "047ba013c37366ffc47c75ed63dc8c8bb1c5b6438603f167545c97d2a4bacb33"
     },
     {
       "path": ".github/workflows/fuzz.yml",
       "role": "fuzz policy workflow",
-      "sha256": "a0969555afe04803c5681a3540a5c62b1e5beeccf64675de299c3205861cb7ed"
+      "sha256": "cff8b91d629f9d291c1d1338779065d1da6f41abec0e0e505d810878575fb623"
     },
     {
       "path": ".github/workflows/sealed-release-attestation-policy.yml",
       "role": "release policy workflow",
-      "sha256": "89a96e42b8bdba1d85cd248b0498a2b0b39b7fdab08dd1af5be14414a0128e76"
+      "sha256": "dcf4a5c9caf3247b0ca3c71d48d426674f6d82d23bae01527bd15a83fcf05122"
     },
     {
       "path": ".github/workflows/crates-package-preflight.yml",
       "role": "crates package preflight workflow",
-      "sha256": "fa744b410366fa011c703ceb244e7c3fe54c57a585edf3e0fb876f3f27fbc112"
+      "sha256": "b9d4ff717b7837a29672ff77cebab3d96a0ef1444532fbbcb53a311fecaf1a4b"
     },
     {
       "path": ".github/workflows/protobuf-ci.yml",
       "role": "generated-freshness workflow",
-      "sha256": "7330daf7b486b3cc9aed3c2f881c40d47cd47c29d947f588954560843dfe70f1"
+      "sha256": "3fcf9c63c182e45806a00220567126c8b17c622efa722860bfcbe5871a5f61fe"
     },
     {
       "path": ".github/workflows/swift-package-preflight.yml",
       "role": "Swift binary package preflight workflow",
-      "sha256": "7a942d95218b417e9ff85124f15c8fb628850c758b2eb078d636f3d243a61f0c"
+      "sha256": "15d001dbb82da7732299441d490c2a894139281ef87f3cedf7acbe56b18098f9"
     },
     {
       "path": ".github/workflows/swift-package-release.yml",
       "role": "Swift binary package release workflow",
-      "sha256": "7e9f11226491aa44c4b919fbcf2b903745222c221d81dd0be4ddb85a0599849a"
+      "sha256": "59141ea1de866a41217b4aea391f8fdb73914aafa54c79fd52c40945fb0e2a21"
     },
     {
       "path": "scripts/test-modern-soundness-regressions.sh",
@@ -290,7 +290,7 @@
     {
       "path": ".github/workflows/crates-release.yml",
       "role": "reviewed crate publication workflow",
-      "sha256": "3b8871ddb0632d9043a146bedebd2c138fcaf6fbedd7897c497112b812b9da4b"
+      "sha256": "9ad7da6890a388fde3acffc3d3ca95f68a5758629718050b3abfda85be34c419"
     },
     {
       "path": "scripts/publish_github_release.mjs",
@@ -400,12 +400,12 @@
     {
       "path": ".github/workflows/release-readiness.yml",
       "role": "pinned release-readiness policy lane",
-      "sha256": "a964c206c3c053d1cfa1c5c530810fa015d441dd63ddb01f3e825bfe0c4db83a"
+      "sha256": "4d0779651e19e8aea5e130d92dc6d25fb0e5c2e55e77abd60924c7ede863415b"
     },
     {
       "path": ".github/workflows/fuzz-ci.yml",
       "role": "bounded fuzz lane and lockfile verification",
-      "sha256": "54d54d3709f2609c48de0216e04f5018ec094979183b7643986906d3908736d4"
+      "sha256": "fe13abe7deb4952a000c623841a5202e9fbdab0032204658c64d8db896ff341a"
     },
     {
       "path": "scripts/check-spdx-headers.mjs",
@@ -455,7 +455,7 @@
     {
       "path": "scripts/proto-hardening/core.mjs",
       "role": "retained generated-code compatibility protections",
-      "sha256": "a1d4b3008a2b1acda53987440ae98da87756e4362940b9e4b5f5cc20dbace621"
+      "sha256": "39d883b9c7cd4f7316f61f7199ba0cb6cbb3dc952d0eae803f25989c11f48bb5"
     },
     {
       "path": "buf.release.gen.yaml",
@@ -485,12 +485,12 @@
     {
       "path": "scripts/harden-release-evidence-generated.mjs",
       "role": "strict generated release ProtoJSON decoding",
-      "sha256": "b3596536f1ba3ae27e0e1c20afa9752b99662fa46ccab72d161f94ab179b06d4"
+      "sha256": "9c315c2aead70b556a4bea0c1b04de3730f024632a330a7784c0f0b702ea6ac4"
     },
     {
       "path": "scripts/generate-zk-platform-protos.sh",
       "role": "pinned runtime and release protobuf generation",
-      "sha256": "2411cef9998c281645e2a04b6857560250b80d94613609b65f4d18aa2f93b090"
+      "sha256": "5384426543e4d4674f06453e6eb71b7bdf947c397ce92d9857ed047f00594b66"
     },
     {
       "path": "crates/release-process/src/release_evidence/error.rs",
@@ -525,17 +525,17 @@
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.evidence.__view.rs",
       "role": "schema-owned release evidence validation and persistence",
-      "sha256": "fbf1979b73b1bf6084a0dea723053bbe23fa784d59ecae7bc975e3e528719d6e"
+      "sha256": "94dad477e9a39c497ca2637375f0f6e14ea6fdf35c341db8e087f81b89f95754"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.mod.rs",
       "role": "schema-owned release evidence validation and persistence",
-      "sha256": "c5814ed3e5ec2ed06d1ddf0e7efaff159bb541e093621eb882eb34e1dfc5d956"
+      "sha256": "559d1a4f6dcdf4ee53def9db5eb3430386ec786d79924f5b2737df04529b5237"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.evidence.rs",
       "role": "schema-owned release evidence validation and persistence",
-      "sha256": "14877fe860295d5ecaf233bae5bdc58d822185b7982727267d790d808f5d0008"
+      "sha256": "e0459677efa79783449b4b0a7969d521ee6bd06ff34675d455cf82ee6b404107"
     },
     {
       "path": "crates/release-process/src/release_evidence.rs",
@@ -565,7 +565,7 @@
     {
       "path": ".github/workflows/sealed-release-attestation.yml",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "0cf1f5e696e8735082612a9ef6917a07f5d8f4adbc14b86436d979cef304138c"
+      "sha256": "90eec51a574a558dd14ec4235b8f16208c89bae074ef1ee6a298ed1ef82bf998"
     },
     {
       "path": "crates/proto/proto/reallyme/zk/release/v1/native_build.proto",
@@ -605,42 +605,42 @@
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.__oneof.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "2b82128d97361ff7c50597f42f10ee097aaca53b0bffcaf60b97ee75f82549ce"
+      "sha256": "f51e894cf98ddb6e0f8db617d5f6a684fe2656a5c0cd5d5d1f2cfc0b224bf909"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.__view.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "5359b0b0794edc7104b64fa3c3c9bbdae51047eb78349901a712a7af9b32bfbe"
+      "sha256": "d04fa01f9c30e83f3ab94591d98e828565f557e6dedd8043f3e77fa24157a4fc"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.__view_oneof.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "16903968c7a82c637372c7152d007be9173bcd5f4199370f6564f257a45c8903"
+      "sha256": "ec00e669abf019348e92ae37f44d8e2b4cb6eaf5c777c94ca2f96556b4eea3c3"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.native_build.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "746429670c8d9f0ad344b96fc113273411a9d6656a947986532d090cc48cd4be"
+      "sha256": "f99d3e333acee7cf1d072026ca4a217883430d8dbd19546a389d5e45fbc17d30"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.__oneof.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "8ae289d1f36f7c4e31e361ae959da116707b22c6d91bfe31605b2bee6904786c"
+      "sha256": "2d17800a88a60ef9945f0e20fa1955f365dc61f07e4226577bac06f2ec004caa"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.__view.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "9031b193ac1d2df87fad63df17bf8c3db3ff6c6c147dde3eeb71f127e55ff109"
+      "sha256": "e6bd17ce0be9043cd04a49365662af619bcfb079c2fab7c3e47d03e1fb2a2738"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.__view_oneof.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "a56c7b6ef7b6ffc225cb6f43929ed6bc5d5060077d103fb349eb0a8b631fd0ec"
+      "sha256": "4ff47bfb29fb68a0c28ec08151121dc3f338cfae75993642b2b8b4031f4c8bf0"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/reallyme.zk.release.v1.qualification.rs",
       "role": "schema-owned release provenance production and validation",
-      "sha256": "00a0799ce4a5cfb139ad3ca47122401fc41c258fc4664541a77fe293f78f726a"
+      "sha256": "576e906b5e96b7bad3bcc9d1174192e01380d540416e0d2011f3c82dddc41714"
     },
     {
       "path": "crates/release-process/src/release_evidence/native_build.rs",
@@ -760,17 +760,17 @@
     {
       "path": "crates/release-process/src/release_evidence/generated/fixture/reallyme.zk.fixture.v1.inventory.__view.rs",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "7628138f844c124fa3ad66467b272f9ea3089c5900e2aebe924879c328712b28"
+      "sha256": "f835299b04cd1dec4d0beb138971762532673ebcc9c2cf89da137c6a3523a59e"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/fixture/reallyme.zk.fixture.v1.inventory.rs",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "42fe120229a8c945ffad066dee76fb8d1ad93aede5ce1cccd70fcecf4a19ad83"
+      "sha256": "c4b053d27cbf47f77793fcc601fc11676d4c1df49e813ab0ba44694d0fd2c8e1"
     },
     {
       "path": "crates/release-process/src/release_evidence/generated/fixture/reallyme.zk.fixture.v1.mod.rs",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "6fbd16d7dda36aa209d5d877841485eaa70563360c974980d358126188ab353f"
+      "sha256": "f1f583b274e636aa4dd0e3897fde7f7560789a82ae4e5b91044ef9db67fc2c2a"
     },
     {
       "path": "gen/java/zk-fixture/reallyme/zk/fixture/v1/Inventory.java",
@@ -785,7 +785,7 @@
     {
       "path": "packages/kotlin/demo-android/build.gradle.kts",
       "role": "protobuf fixture integrity and release validation",
-      "sha256": "b5c5b0298141f08e5ac6284770d076f69c027b5835bc010be632ee50a1e2c8a8"
+      "sha256": "1053fb284e1ef8b27fc77bc7449e5df4fed25a35b90ee03ad054bf8239d45744"
     },
     {
       "path": "packages/kotlin/demo-android/src/main/kotlin/me/really/zk/demo/android/AndroidDemoCommonCredentialRootAssets.kt",
@@ -1120,7 +1120,7 @@
     {
       "path": "packages/kotlin/build.gradle.kts",
       "role": "canonical platform contract implementation",
-      "sha256": "e0fcb8b318fc00771e81896ef2f05735e727620fc60924466ac44ab741ffd3df"
+      "sha256": "475e60370168b070ac36aece81ca712f0d7278941bcf0384dc6e69088c87a578"
     },
     {
       "path": "crates/proto-codec/src/platform_abi.rs",
@@ -1215,7 +1215,7 @@
     {
       "path": ".github/workflows/prepare-ci-artifacts.yml",
       "role": "trusted R2 preparation of digest-pinned public CI inputs",
-      "sha256": "8816cbc7bd8b621943895b083f8845233c97c209ad74f4a4d2715ade9b413d29"
+      "sha256": "dfd839e188667f2a29c1adb934eba3dbb6ab403c571c8b907c0b30b41c117cd2"
     },
     {
       "path": "scripts/ci-artifact-bootstrap.test.mjs",

@@ -105,9 +105,9 @@ reallyme-openid4vp-formats = { path = "../../../openid4vp/crates/formats", defau
 reallyme-openid4vp-runtime = { path = "../../../openid4vp/crates/runtime", default-features = false, features = ["native"] }
 reallyme-openid4vp-types = { path = "../../../openid4vp/crates/types", default-features = false }
 reallyme-openid4vp-wallet = { path = "../../../openid4vp/crates/wallet", default-features = false, features = ["native", "jose"] }
-reallyme-crypto = { version = "^0.5.3", default-features = false, features = ["dispatch", "ed25519", "jwk", "p256", "native"] }
-crypto-p256 = { package = "reallyme-crypto-p256", version = "^0.5.3", default-features = false, features = ["native"] }
-crypto-csprng = { package = "reallyme-crypto-csprng", version = "^0.5.3", default-features = false, features = ["native"] }
+reallyme-crypto = { version = "^0.6.1", default-features = false, features = ["dispatch", "ed25519", "jwk", "p256", "native"] }
+crypto-p256 = { package = "reallyme-crypto-p256", version = "^0.6.1", default-features = false, features = ["native"] }
+crypto-csprng = { package = "reallyme-crypto-csprng", version = "^0.6.1", default-features = false, features = ["native"] }
 reallyme-jose = { version = "^0.8.3", default-features = false, features = ["jose-crypto"] }
 reallyme-openid-oauth = { version = "^0.8.4" }
 reallyme-sd-jwt = { version = "^0.8.4", default-features = false, features = ["native"] }
@@ -119,9 +119,9 @@ reallyme-zk-platform-ffi = { path = "../../crates/platform-ffi", features = ["na
 reallyme-zk-proto = { path = "../../crates/proto", features = ["generated"] }
 reallyme-zk-proto-codec = { path = "../../crates/proto-codec", features = ["native"] }
 reallyme-zk-noir-witness-core = { path = "../../crates/noir-witness-core", default-features = false }
-buffa = { package = "reallyme-buffa", version = "^0.1.3", features = ["json", "zeroize"] }
+buffa = { package = "reallyme-buffa", version = "^0.1.7", features = ["json", "zeroize"] }
 libc = "0.2.191"
-reallyme-codec = { version = "^0.4.7" }
+reallyme-codec = { version = "^0.5.2" }
 secrecy = "0.10.3"
 serde_json = "1.0.154"
 sha2 = "0.11.2"

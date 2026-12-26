@@ -103,7 +103,7 @@ impl Digest32 {
     /// Computes the SHA-256 digest for artifact bytes.
     #[must_use]
     pub fn sha256(bytes: &[u8]) -> Self {
-        Self(crypto_sha2_256::digest(bytes).into_bytes())
+        Self(*crypto_sha2_256::digest(bytes).as_bytes())
     }
 
     /// Returns the digest bytes.
@@ -161,7 +161,7 @@ pub fn exact_source_artifact_identity(
         preimage.extend_from_slice(segment);
     }
     Ok(ZkArtifactSetIdentity::from_bytes(
-        crypto_sha2_256::digest(&preimage).into_bytes(),
+        *crypto_sha2_256::digest(&preimage).as_bytes(),
     ))
 }
 

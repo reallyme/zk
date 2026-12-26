@@ -512,3 +512,37 @@ fn structured_error_round_trips_with_buffa_json() {
 mod provider_operations;
 #[path = "generated_tests/sensitive_bindings.rs"]
 mod sensitive_bindings;
+
+#[test]
+fn proof_package_json_requires_a_single_identity_and_rejects_unknown_fields() {
+    use reallyme_zk_proto::generated::proto::reallyme::zk::v1::ZkPlatformCrsBuffers;
+
+    for input in [
+        r#"{"artifact_manifest_sha256":{}}"#,
+        r#"{"artifactManifestSha256":{}}"#,
+        r#"{"artifactSetIdentitySha256":{}}"#,
+    ] {
+        let parsed = serde_json::from_str::<ZkProofPackage>(input).unwrap();
+        assert!(parsed.artifact_identity.is_some());
+    }
+    for input in [
+        r#"{"artifact_manifest_sha256":{},"artifactManifestSha256":{}}"#,
+        r#"{"artifactManifestSha256":{},"artifactSetIdentitySha256":{}}"#,
+        r#"{"proof":"AQID","foreign":{"nested":true}}"#,
+        r#"{"proof":"AQID","proof":null}"#,
+    ] {
+        assert!(serde_json::from_str::<ZkProofPackage>(input).is_err());
+    }
+    assert!(serde_json::from_str::<ZkPlatformCrsBuffers>("{}").is_ok());
+    assert!(serde_json::from_str::<ZkPlatformCrsBuffers>(r#"{"extra":[]}"#).is_err());
+}
+
+#[test]
+fn failed_in_place_json_read_preserves_the_previous_proof() {
+    use serde::Deserialize;
+
+    let mut owner = serde_json::from_str::<ZkProofPackage>(r#"{"proof":"AQID"}"#).unwrap();
+    let mut decoder = serde_json::Deserializer::from_str(r#"{"proof":"BAUG","unknown":true}"#);
+    assert!(ZkProofPackage::deserialize_in_place(&mut decoder, &mut owner).is_err());
+    assert_eq!(owner.proof, [1, 2, 3]);
+}

@@ -9,7 +9,10 @@ use buffa::{
 use reallyme_zk_api::errors::ZkErrorReason;
 use reallyme_zk_proto::generated::proto::reallyme::zk::v1 as pb;
 
-use super::{decode_generated_bounded, parse, EXACT_MESSAGE_RECURSION_LIMIT};
+use super::{
+    decode_generated_bounded, decode_generated_bounded_with_element_memory_limit, parse,
+    parse_with_element_memory_limit, EXACT_MESSAGE_RECURSION_LIMIT,
+};
 
 const FIRST_DIGEST: [u8; 32] = [0x2c; 32];
 const SECOND_DIGEST: [u8; 32] = [0xb1; 32];
@@ -21,6 +24,27 @@ const CIRCUIT_NAME_FIELD: u32 = 2;
 enum Identity {
     Manifest,
     ArtifactSet,
+}
+
+impl Identity {
+    // Wire lengths and heap charges are independent. Each distinct boxed
+    // child costs its in-memory size, even when its wire payload is empty.
+    fn child_bytes(self) -> usize {
+        match self {
+            Self::Manifest => core::mem::size_of::<pb::ZkArtifactManifestDigest>(),
+            Self::ArtifactSet => core::mem::size_of::<pb::ZkArtifactSetIdentity>(),
+        }
+    }
+}
+
+fn decode_identity<M: Message>(wire: &[u8], heap: usize) -> Result<M, ZkErrorReason> {
+    decode_generated_bounded_with_element_memory_limit(
+        wire,
+        wire.len(),
+        EXACT_MESSAGE_RECURSION_LIMIT,
+        heap,
+    )
+    .map_err(|error| error.reason())
 }
 
 #[test]
@@ -82,9 +106,14 @@ fn check_identity_arms<M: Message>(
     {
         let mut original = Vec::new();
         put_frame(&mut original, first_field, &first_payload);
-        let canonical =
-            decode_generated_bounded::<M>(&original, original.len(), EXACT_MESSAGE_RECURSION_LIMIT)
-                .expect("one identity is canonical");
+        let first_heap = first_kind.child_bytes();
+        let below = first_heap.checked_sub(1).expect("nonempty identity owner");
+        assert_eq!(
+            decode_identity::<M>(&original, below).err(),
+            Some(ZkErrorReason::MalformedProtobuf)
+        );
+        let canonical = decode_identity::<M>(&original, first_heap)
+            .expect("one identity is canonical at its exact allocation limit");
         assert_eq!(
             identity(&canonical),
             Some((first_kind, FIRST_DIGEST.as_slice()))
@@ -108,9 +137,36 @@ fn check_identity_arms<M: Message>(
         ] {
             let mut alias = original.clone();
             put_frame(&mut alias, field, payload);
-            let merged = parse::<M>(&alias, alias.len(), EXACT_MESSAGE_RECURSION_LIMIT)
-                .expect("the protobuf parser can normalize competing identities");
+            let heap = if field == first_field {
+                first_heap
+            } else {
+                first_heap
+                    .checked_add(other_kind.child_bytes())
+                    .expect("two identity owners")
+            };
+            let parse_alias = |limit| {
+                parse_with_element_memory_limit::<M>(
+                    &alias,
+                    alias.len(),
+                    EXACT_MESSAGE_RECURSION_LIMIT,
+                    limit,
+                )
+            };
+            assert_eq!(
+                parse_alias(heap.checked_sub(1).expect("nonempty identity owners"))
+                    .err()
+                    .map(|error| error.reason()),
+                Some(ZkErrorReason::MalformedProtobuf)
+            );
+            let merged =
+                parse_alias(heap).expect("the protobuf parser can normalize competing identities");
             assert_eq!(identity(&merged), Some(expected));
+            // Ensure rejection is due to noncanonical wire bytes even with
+            // sufficient allocation budget for both identities.
+            assert_eq!(
+                decode_identity::<M>(&alias, heap).err(),
+                Some(ZkErrorReason::MalformedProtobuf)
+            );
             assert_noncanonical::<M>(&alias);
         }
     }
