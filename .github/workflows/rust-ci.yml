@@ -111,7 +111,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/ssi
-          ref: 8bac5bb5a2241d0fa6baf884a0dbedab44518b3a # reallyme-ssi-v0.8.4
+          ref: a988658923c318ce2c998839698b6fd71e7bb060 # reallyme-ssi-v0.9.3
           path: ssi
           fetch-depth: 1
           persist-credentials: false
@@ -120,7 +120,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/openid4vci
-          ref: 34e0759d642b2c6a43cb291d963c457d6172d991
+          ref: 2d22b8b9ac7f769227081bc7027407a4ead3dbbb
           path: openid4vci
           fetch-depth: 1
           persist-credentials: false
@@ -129,7 +129,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: reallyme/openid4vp
-          ref: bf6582d89b87fdf545ad9bef433af90b81dd7200
+          ref: 917bd0769762c4f9bfe663dc3cd6bf9ae33febf8
           path: openid4vp
           fetch-depth: 1
           persist-credentials: false
