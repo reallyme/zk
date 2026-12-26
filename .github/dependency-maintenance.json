@@ -18,6 +18,51 @@
       "latest": "0.14.9",
       "reason": "The resolved crypto-common 0.1.7 requires exactly generic-array 0.14.7.",
       "expires": "2027-01-06"
+    },
+    {
+      "kind": "crate",
+      "path": "Cargo.lock",
+      "name": "js-sys",
+      "current": "0.3.107",
+      "latest": "0.3.108",
+      "reason": "wasm-bindgen 0.2.131 introduces scalar comparisons that cause E0283 in ark-ff 0.6.0 on wasm32-unknown-unknown. This version matches the required wasm-bindgen 0.2.130.",
+      "expires": "2027-01-08"
+    },
+    {
+      "kind": "crate",
+      "path": "Cargo.lock",
+      "name": "wasm-bindgen",
+      "current": "0.2.130",
+      "latest": "0.2.131",
+      "reason": "wasm-bindgen 0.2.131 introduces scalar comparisons that cause E0283 in ark-ff 0.6.0 on wasm32-unknown-unknown.",
+      "expires": "2027-01-08"
+    },
+    {
+      "kind": "crate",
+      "path": "Cargo.lock",
+      "name": "wasm-bindgen-macro",
+      "current": "0.2.130",
+      "latest": "0.2.131",
+      "reason": "wasm-bindgen 0.2.131 introduces scalar comparisons that cause E0283 in ark-ff 0.6.0 on wasm32-unknown-unknown. This version matches the required wasm-bindgen 0.2.130.",
+      "expires": "2027-01-08"
+    },
+    {
+      "kind": "crate",
+      "path": "Cargo.lock",
+      "name": "wasm-bindgen-macro-support",
+      "current": "0.2.130",
+      "latest": "0.2.131",
+      "reason": "wasm-bindgen 0.2.131 introduces scalar comparisons that cause E0283 in ark-ff 0.6.0 on wasm32-unknown-unknown. This version matches the required wasm-bindgen 0.2.130.",
+      "expires": "2027-01-08"
+    },
+    {
+      "kind": "crate",
+      "path": "Cargo.lock",
+      "name": "wasm-bindgen-shared",
+      "current": "0.2.130",
+      "latest": "0.2.131",
+      "reason": "wasm-bindgen 0.2.131 introduces scalar comparisons that cause E0283 in ark-ff 0.6.0 on wasm32-unknown-unknown. This version matches the required wasm-bindgen 0.2.130.",
+      "expires": "2027-01-08"
     }
   ],
   "rangeExceptions": [
@@ -213,6 +258,19 @@
       "requirement": null,
       "reason": "Cargo omits the versionless private witness test dependency from the published backend manifest.",
       "expires": "2027-03-04"
+    },
+    {
+      "path": "crates/api/Cargo.toml",
+      "table": [
+        "target",
+        "cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))",
+        "dependencies"
+      ],
+      "dependency": "wasm-bindgen",
+      "package": "wasm-bindgen",
+      "requirement": "=0.2.130",
+      "reason": "wasm-bindgen 0.2.131 introduces scalar comparisons that cause E0283 in ark-ff 0.6.0 on wasm32-unknown-unknown. The target-specific optional dependency protects fresh Wasm consumers.",
+      "expires": "2027-01-08"
     }
   ]
 }

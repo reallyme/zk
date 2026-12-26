@@ -23,7 +23,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 [features]
 default = []
 native = ["crypto-csprng/native", "crypto-p256/native", "crypto-poseidon2/native"]
-wasm = ["crypto-csprng/wasm", "crypto-p256/wasm", "crypto-poseidon2/wasm"]
+wasm = ["crypto-csprng/wasm", "crypto-p256/wasm", "crypto-poseidon2/wasm", "dep:wasm-bindgen"]
 
 [dependencies]
 crypto-core = { workspace = true }
@@ -36,6 +36,12 @@ secrecy = { workspace = true }
 subtle = { workspace = true }
 thiserror = { workspace = true }
 zeroize = { workspace = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+# The JS entropy backend pulls in wasm-bindgen through getrandom. The scalar
+# comparisons added in 0.2.131 break type inference in ark-ff 0.6.0 on Wasm.
+# Constrain fresh consumer builds as well as the workspace lock.
+wasm-bindgen = { version = "=0.2.130", optional = true, default-features = false }
 
 [lints]
 workspace = true

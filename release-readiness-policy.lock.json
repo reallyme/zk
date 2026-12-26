@@ -10,7 +10,7 @@
     {
       "path": ".github/dependency-maintenance.json",
       "role": "ReallyMe Cargo dependency exceptions",
-      "sha256": "e5d0f139a875cf6834292483739e8f88aaef340b04517496588f9239b049c150"
+      "sha256": "43904508b54385406095a4fa883d861964a7b96e22231311ff7702293b7d5ed3"
     },
     {
       "path": "scripts/check-platform-facade-pins.mjs",

@@ -89,9 +89,11 @@ Runtime features:
 - `native`: compiles the native filesystem artifact store and the direct-linked
   prover/verifier backend. The shim and Barretenberg static archives remain
   explicit build inputs rather than repository-vendored binaries.
-- `wasm`: compiles the platform-neutral backend contract for downstream WASM
-  integration; Identity owns WebAssembly composition, with an optional
-  `packages/bbjs-provider` adapter in this repository for the external runtime.
+- `wasm` selects the platform-neutral backend contract. For
+  `wasm32-unknown-unknown`, enable the `wasm` feature on `reallyme-zk-api`
+  in the consuming application too. It selects the JavaScript entropy
+  provider. Identity owns WebAssembly composition and can use the optional
+  `packages/bbjs-provider` adapter for the external runtime.
 - `dev-cli`: local circuit iteration only.
 
 The `bb` CLI shell-out path is allowed only behind a dev-only feature for
