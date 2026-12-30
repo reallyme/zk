@@ -13,7 +13,7 @@ import org.gradle.language.base.artifact.SourcesArtifact
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 plugins {
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     id("com.android.application") version "9.5.3" apply false
     id("com.android.library") version "9.5.3" apply false
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
@@ -36,8 +36,8 @@ val ktlintEngineVersion = "1.8.0"
 // libraries. Constraints raise those tools' floors without changing SDK APIs.
 val buildToolSecurityConstraints =
     listOf(
-        "ch.qos.logback:logback-classic:1.6.8",
-        "ch.qos.logback:logback-core:1.6.8",
+        "ch.qos.logback:logback-classic:1.6.10",
+        "ch.qos.logback:logback-core:1.6.10",
         "com.google.guava:guava:33.8.0-jre",
         "org.apache.commons:commons-lang3:3.22.0",
         "org.apache.httpcomponents:httpclient:4.5.14",
